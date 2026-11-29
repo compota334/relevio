@@ -30,15 +30,11 @@ disappears from this index along with the branch.
 
 ## Active lanes
 
-Branches with handoffs that still exist and are not yet merged into `origin/main`.
-
-| Branch | Dev(s) | Last handoff | Areas | Ahead of main | Note |
-|--------|--------|--------------|-------|---------------|------|
-| `index-merged-by-content` | NICO | 2026-11-28_relevio-v0250-publicada-tablero-y-avisos.md | README.md, scripts/relevio-handoffs-lib.sh, scripts/relevio-trace.sh, tests/install.sh | 5 |  |
+_No active lanes: every branch with a handoff is merged into `origin/main`, or its branch is gone._
 
 ## Catalog
 
-Every session, oldest first (11 in total).
+Every session, oldest first (12 in total).
 
 | Date | Session (conversation name) | Handoff file | Dev | Branch | Areas | Commits | Topics | Summary |
 |------|-----------------------------|--------------|-----|--------|-------|---------|--------|---------|
@@ -53,3 +49,4 @@ Every session, oldest first (11 in total).
 | 2026-11-26 | 26-11-26 relevio v0.25.0 prueba real con Backblaze B2 | 2026-11-26_relevio-v0250-prueba-real-con-backblaze-b2.md | NICO | `session-archive` | README.md, scripts/relevio-archive-remote.sh, scripts/relevio-archive-stamps.sh, scripts/relevio-archive.sh, tests/install.sh, tests/pty-drive.py | 110d135..4307d09 | relevio, archivo-encriptado, backblaze-b2, rclone, sha1, prueba-real, pull, restore, opentimestamps, setup, usabilidad, pty | Prueba real de v0.25.0 contra Backblaze B2 pasada de punta a punta (connect, verify, pull, restore con huella identica, pull con recovery, stamp now) y tres arreglos que salieron de ella (setup con 2 pedidos de contrasena, suma sha1 para B2, sellos que encolan lo ya archivado); faltan proof y proof-check, la limpieza, sacar el PR de borrador y los releases |
 | 2026-11-28 | 28-11-26 relevio v0.25.0 PR listo, tablero y avisos | 2026-11-28_relevio-v0250-pr-listo-tablero-y-avisos.md | NICO | `session-archive` | scripts/relevio-archive-remote.sh, scripts/relevio-archive-stamps.sh, scripts/relevio-archive.sh, tests/install.sh, tests/pty-drive.py | 17285c9..a71c1fb | relevio, archivo-encriptado, opentimestamps, proof, limpieza, revisiones, pr, release, tablero, patch-id, context-warn, modo-autonomo | Prueba de v0.25.0 cerrada (sello confirmado en Bitcoin, proof y proof-check), limpieza de B2 y Drive, tercera ronda de revisiones con sus arreglos, PR #2 fuera de borrador, borradores de las releases, y dos ramas nuevas desde main: tablero por contenido (patch-id) y avisos de 85-99% sin auto-compact |
 | 2026-11-28 | 28-11-26 relevio v0.25.0 publicada, tablero y avisos | 2026-11-28_relevio-v0250-publicada-tablero-y-avisos.md | NICO | `index-merged-by-content` | README.md, scripts/relevio-handoffs-lib.sh, scripts/relevio-trace.sh, tests/install.sh | ee24c71..f0504e2 | relevio, release, v0.24.8, v0.25.0, merge, tablero, patch-id, git-cherry, commit-vacio, trace, context-warn, zcode, revisiones | PR #2 mergeado y releases v0.24.8 y v0.25.0 publicadas; las ramas del tablero por contenido (PR #3) y de los avisos de 85-99% (PR #4) pasaron las tres revisiones con arreglos y quedaron con PR abierto |
+| 2026-11-28 | 28-11-26 relevio v0.25.1, README nuevo y requisitos | 2026-11-28_relevio-v0251-readme-y-requisitos.md | NICO | `handoff-2026-11-28` | none | none | relevio, release, v0.25.1, readme, docs, onboarding, jq, git-init, requisitos, check-links, terminal-ui, pendientes | v0.25.1 publicada, README reescrito con la referencia en docs/ (PR #6), avisos fuertes cuando falta jq o git y requisitos en el README (PR #7), todo mergeado; quedan como pendientes la terminal con colores, el comando de chequeo, la rama unica sin remoto, Windows y la v0.25.2 |
