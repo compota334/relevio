@@ -20,7 +20,8 @@ HOLD_END = 5.0
 SIZE = 15
 PAD = 18
 
-lines = open(src).read().splitlines()
+with open(src) as f:
+    lines = f.read().splitlines()
 head = json.loads(lines[0])
 events = [json.loads(l) for l in lines[1:]]
 for i in range(len(events) - 1):
@@ -46,13 +47,13 @@ FB = [(cmap(p), ImageFont.truetype(p, SIZE)) for p in FALLBACK]
 EMOJI_CMAP = cmap(EMOJI)
 emoji_font = ImageFont.truetype(EMOJI, 109)
 _emoji_cache = {}
-def emoji_img(ch, h):
+def emoji_img(ch):
     if ch not in _emoji_cache:
         im = Image.new("RGBA", (136, 128), (0, 0, 0, 0))
         ImageDraw.Draw(im).text((0, 0), ch, font=emoji_font, embedded_color=True)
         im = im.crop(im.getbbox())
-        r = h / im.height
-        _emoji_cache[ch] = im.resize((max(1, round(im.width * r)), h), Image.LANCZOS)
+        r = SIZE / im.height
+        _emoji_cache[ch] = im.resize((max(1, round(im.width * r)), SIZE), Image.LANCZOS)
     return _emoji_cache[ch]
 def pick(ch, isbold):
     o = ord(ch)
@@ -82,10 +83,7 @@ def color(c, default):
     if c in NAMED:
         return NAMED[c]
     if len(c) == 6:
-        try:
-            return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
-        except ValueError:
-            pass
+        return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
     return default
 
 
@@ -111,7 +109,7 @@ def draw(screen):
             if f is not None:
                 d.text((px, py + 2), data, font=f, fill=fg)
             elif ord(data[0]) in EMOJI_CMAP:
-                e = emoji_img(data[0], SIZE)
+                e = emoji_img(data[0])
                 img.paste(e, (px, py + 3), e)
     return img
 
@@ -148,20 +146,18 @@ class DimScreen(pyte.Screen):
 screen = DimScreen(W, H)
 stream = pyte.Stream(screen)
 frames = []  # (file, duration)
-n = 0
 for i, (t, _, data) in enumerate(events):
     stream.feed(data)
     nxt = events[i + 1][0] if i + 1 < len(events) else None
     if nxt is not None and nxt - t < FPS_MIN_STEP:
         continue  # batch output that arrives together
     gap = HOLD_END if nxt is None else min(nxt - t, MAXGAP)
-    f = os.path.join(outdir, "f%05d.png" % n)
+    f = os.path.join(outdir, "f%05d.png" % len(frames))
     draw(screen).save(f)
     frames.append((f, max(gap, FPS_MIN_STEP)))
-    n += 1
 
 with open(os.path.join(outdir, "list.txt"), "w") as fl:
     for f, dur in frames:
         fl.write("file '%s'\nduration %.3f\n" % (os.path.basename(f), dur))
     fl.write("file '%s'\n" % os.path.basename(frames[-1][0]))  # concat needs the last frame twice
-print("frames", n, "seconds", round(sum(d for _, d in frames), 1))
+print("frames", len(frames), "seconds", round(sum(d for _, d in frames), 1))

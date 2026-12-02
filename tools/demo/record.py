@@ -44,7 +44,8 @@ last_out = time.time()
 
 
 def save():
-    with open(out, "w") as f:
+    # The cast is a full session transcript: readable by its owner only.
+    with os.fdopen(os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(json.dumps({"version": 2, "width": COLS, "height": ROWS,
                             "env": {"TERM": "xterm-256color"}}) + "\n")
         for e in events:

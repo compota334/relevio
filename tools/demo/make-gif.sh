@@ -7,7 +7,8 @@
 #
 # It runs a real session (it costs tokens and appears in your session list) in
 # auto permission mode, because nobody is there to answer a permission prompt.
-# Needs: claude, ffmpeg, uv, and the DejaVu and Noto fonts.
+# Needs: claude, ffmpeg, uv, and the DejaVu and Noto fonts. pyte is pinned:
+# render.py overrides its SGR parsing to keep faint text.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
@@ -16,7 +17,7 @@ for t in claude ffmpeg uv; do
 done
 venv="$here/.venv"
 [ -x "$venv/bin/python" ] || uv venv -q "$venv"
-VIRTUAL_ENV="$venv" uv pip install -q pyte pillow fonttools
+VIRTUAL_ENV="$venv" uv pip install -q pyte==0.8.2 pillow==13.0.0 fonttools==4.68.0
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 python3 "$here/record.py" "$repo" "$work/demo.cast" "/kickoff reply in English"
