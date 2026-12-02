@@ -2,3 +2,6 @@
 .claude/
 CLAUDE.md
 *.bak
+
+# Demo tooling venv
+tools/demo/.venv/

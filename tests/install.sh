@@ -1036,6 +1036,16 @@ check "archive: every literal failure reason fits the 150-character notice" \
 # example cannot show columns the board does not have.
 check "README: its sample board has the generator's exact header" \
   "$(grep -cxF "$(sed -n "s/^ *echo '\(| Branch | Dev(s) |.*\)'$/\1/p" "$REPO/scripts/relevio-index.sh")" "$REPO/README.md")" "1"
+# One pitch, written once: the README's opening paragraph is the source, and
+# the plugin listing copies it word for word. The GitHub repo description is
+# set from the same text and caps it at 350 characters.
+lead="$(awk 'NR>2 && /^$/{exit} NR>2' "$REPO/README.md" | tr '\n' ' ' | sed 's/\*\*//g; s/ *$//')"
+check "README: the plugin.json description is the README's opening paragraph" \
+  "$(jq -r .description "$REPO/.claude-plugin/plugin.json")" "$lead"
+check "README: ... and so is the marketplace listing's" \
+  "$(jq -r '.plugins[0].description' "$REPO/.claude-plugin/marketplace.json")" "$lead"
+check "README: ... which fits GitHub's 350-character repo description" \
+  "$([ "${#lead}" -le 350 ] && echo fits || echo "${#lead} chars")" "fits"
 if command -v python3 >/dev/null 2>&1; then
   check "docs: every link resolves, every doc is linked from the README" \
     "$(python3 -I "$REPO/tests/check_links.py" "$REPO")" "ok"
