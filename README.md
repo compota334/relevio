@@ -6,6 +6,8 @@ the agent how full its context window is, and makes every session end with a
 written handoff that the next one starts from. Nothing one conversation
 learned is lost to the next. For Claude Code and ZCode.
 
+![A real Claude Code session opening with /kickoff: it reads the last handoff, checks the branch, the version and the archive, lists the pending work and asks where to continue](docs/assets/demo.gif)
+
 ## Quick start
 
 **You need:** Linux or macOS, a project that is a git repository (`git init`
