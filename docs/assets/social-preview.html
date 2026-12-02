@@ -1,7 +1,5 @@
 <!doctype html>
-<!-- Source of social-preview.png (1280x640, GitHub's social preview size).
-     Regenerate (this chromium clips the bottom of the viewport, so render taller and crop):
-     chromium --headless=new --hide-scrollbars --screenshot=raw.png --window-size=1280,800 social-preview.html && ffmpeg -i raw.png -vf crop=1280:640:0:0 social-preview.png -->
+<!-- Source of social-preview.png (1280x640). Rebuild: bash tools/demo/make-social-preview.sh -->
 <html><head><meta charset="utf-8"><style>
 *{margin:0;box-sizing:border-box}
 body{width:1280px;height:640px;background:#0d1117;color:#e6edf3;font-family:"DejaVu Sans",Arial,sans-serif;padding:64px 72px;display:flex;flex-direction:column;justify-content:space-between}

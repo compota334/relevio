@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Rebuild docs/assets/demo.gif from a REAL Claude Code session: record.py opens
+# claude in a pseudo-terminal at the repo root and types the kickoff, render.py
+# draws each screen, ffmpeg turns the frames into a GIF.
+#
+#   bash tools/demo/make-gif.sh
+#
+# It runs a real session (it costs tokens and appears in your session list) in
+# auto permission mode, because nobody is there to answer a permission prompt.
+# Needs: claude, ffmpeg, uv, and the DejaVu and Noto fonts.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$here/../.." && pwd)"
+for t in claude ffmpeg uv; do
+  command -v "$t" >/dev/null || { echo "make-gif: '$t' is not installed" >&2; exit 1; }
+done
+venv="$here/.venv"
+[ -x "$venv/bin/python" ] || uv venv -q "$venv"
+VIRTUAL_ENV="$venv" uv pip install -q pyte pillow fonttools
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+python3 "$here/record.py" "$repo" "$work/demo.cast" "/kickoff reply in English"
+"$venv/bin/python" "$here/render.py" "$work/demo.cast" "$work/frames"
+# 8 frames per second, 800 px wide and 48 colors keep it near 1.4 MB: the
+# plugin copies the whole repository on every install.
+(cd "$work/frames" && ffmpeg -v error -y -f concat -safe 0 -i list.txt \
+  -vf "fps=8,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=48:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+  -loop 0 "$repo/docs/assets/demo.gif")
+echo "make-gif: wrote docs/assets/demo.gif ($(du -h "$repo/docs/assets/demo.gif" | cut -f1)). Look at it before committing: it shows whatever the session printed."
