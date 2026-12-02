@@ -1,9 +1,10 @@
 # relevio
 
-Session memory for AI coding agents. An agent forgets everything when its
-context window fills; relevio makes every session end with a written handoff
-and every new session start from it, so nothing one conversation learned is
-lost to the next. For Claude Code and ZCode.
+**Claude Code deletes your conversations after 30 days, and auto-compact
+throws away the detail of the ones it keeps.** relevio turns both off, tells
+the agent how full its context window is, and makes every session end with a
+written handoff that the next one starts from. Nothing one conversation
+learned is lost to the next. For Claude Code and ZCode.
 
 ## Quick start
 
