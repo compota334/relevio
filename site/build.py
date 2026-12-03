@@ -392,7 +392,9 @@ def build(out, indexnow=None):
              "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
              "about": {"@type": "SoftwareApplication", "name": "relevio", "url": PAGE}},
             {"{{TITLE}}": html.escape(a["title"]), "{{DESCRIPTION}}": html.escape(a["description"]),
-             "{{BODY}}": a["body"], "{{PUBLISHED}}": a["published"], "{{UPDATED}}": a["updated"]}))
+             "{{BODY}}": a["body"], "{{PUBLISHED}}": a["published"], "{{UPDATED}}": a["updated"],
+             "{{RELATED}}": "".join('<li><a href="../%s/">%s</a></li>' % (o["slug"], html.escape(o["title"]))
+                                    for o in posts if o is not a)}))
     short, full = llms(lead, commands, items, posts)
     write(out, "llms.txt", short)
     write(out, "llms-full.txt", full)

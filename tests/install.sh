@@ -1123,6 +1123,8 @@ for u in locs[1:]:
     p = os.path.join(site, u.split("/relevio/", 1)[1], "index.html")
     if not re.search(r'"datePublished": "\d{4}-\d{2}-\d{2}", "dateModified": "\d{4}-\d{2}-\d{2}"', open(p).read()):
         bad.append("[no dates in %s]" % u)
+    if len(re.findall(r'<li><a href="\.\./[a-z0-9-]+/">', open(p).read())) != len(locs) - 2:
+        bad.append("[related guides incomplete in %s]" % u)
 if not os.path.isfile(os.path.join(site, r["key"] + ".txt")): bad.append("[indexnow key file not published]")
 print(" ".join(bad) if qs and titles else "nothing to look for")
 PY

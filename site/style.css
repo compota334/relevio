@@ -40,3 +40,4 @@ article h1{color:var(--text);font-size:clamp(30px,5vw,42px);line-height:1.2;marg
 article .desc{color:var(--muted);font-size:19px;margin:0 0 8px}
 article .meta{color:var(--muted);font-size:14px;margin:0 0 28px}
 article h2{font-size:24px;margin:40px 0 10px}
+.related{margin-top:56px;border-top:1px solid var(--line)}
