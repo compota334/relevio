@@ -19,11 +19,13 @@ lists (whose items may hold a code block), code blocks, `code`, **bold** and
 Anything else stops the build with the file and line that has it, instead of
 rendering wrong.
 """
+import datetime
 import html
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import textwrap
 
@@ -252,7 +254,9 @@ def articles(commands):
         body_html, texts = blocks(body, start, name, headings=True)
         if not texts:
             fail(name + ": the article has no text")
-        out.append(dict(fields, slug=slug_, body=body_html, markdown=full.strip()))
+        published, updated = dates(path)
+        out.append(dict(fields, slug=slug_, body=body_html, markdown=full.strip(),
+                        published=published, updated=updated))
     if not out:
         fail("site/articles/ has no articles")
     return out
@@ -310,6 +314,24 @@ def llms(lead, commands, items, posts):
     return short, full
 
 
+def dates(path):
+    """(first published, last updated) of a file, from git: an article's dates
+    are when its file was added and last changed. A file git has not seen yet
+    is dated today. A shallow clone would date everything to its one commit,
+    so it stops the build."""
+    def git(*args):
+        r = subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True, text=True)
+        if r.returncode != 0:
+            fail("git %s failed: %s" % (" ".join(args), r.stderr.strip()))
+        return r.stdout.strip()
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        fail("article dates need the full git history: check out with fetch-depth: 0")
+    days = git("log", "--follow", "--format=%cs", "--", path).split()
+    if not days or git("status", "--porcelain", "--", path):
+        days = [datetime.date.today().isoformat()] + days
+    return days[-1], days[0]
+
+
 def write(out, name, text):
     with open(os.path.join(out, name), "w", encoding="utf-8") as f:
         f.write(text)
@@ -351,7 +373,8 @@ def build(out, indexnow=None):
         "{{FAQ}}": faq_html,
         "{{ARTICLES}}": "".join(
             '<li><a href="articles/%s/">%s</a><p>%s</p></li>'
-            % (a["slug"], html.escape(a["title"]), html.escape(a["description"])) for a in posts),
+            % (a["slug"], html.escape(a["title"]), html.escape(a["description"]))
+            for a in sorted(posts, key=lambda a: a["updated"], reverse=True)),
     })
     missing = [a for _, a in NAV_ANCHORS if 'id="%s"' % a not in home]
     if missing:
@@ -365,10 +388,11 @@ def build(out, indexnow=None):
             "article.html", "../../", a["title"], a["description"], a["canonical_url"], "article",
             {"@context": "https://schema.org", "@type": "TechArticle",
              "headline": a["title"], "description": a["description"], "url": a["canonical_url"],
+             "datePublished": a["published"], "dateModified": a["updated"],
              "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
              "about": {"@type": "SoftwareApplication", "name": "relevio", "url": PAGE}},
             {"{{TITLE}}": html.escape(a["title"]), "{{DESCRIPTION}}": html.escape(a["description"]),
-             "{{BODY}}": a["body"]}))
+             "{{BODY}}": a["body"], "{{PUBLISHED}}": a["published"], "{{UPDATED}}": a["updated"]}))
     short, full = llms(lead, commands, items, posts)
     write(out, "llms.txt", short)
     write(out, "llms-full.txt", full)
@@ -377,10 +401,12 @@ def build(out, indexnow=None):
         for n in names:
             shutil.copy(os.path.join(src, n), os.path.join(out, n))
     urls = [PAGE] + [a["canonical_url"] for a in posts]
+    lastmod = [max(a["updated"] for a in posts)] + [a["updated"] for a in posts]
     write(out, "robots.txt", "User-agent: *\nAllow: /\nSitemap: " + PAGE + "sitemap.xml\n")
     write(out, "sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n'
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-          + "".join("<url><loc>" + u + "</loc></url>" for u in urls) + "</urlset>\n")
+          + "".join("<url><loc>%s</loc><lastmod>%s</lastmod></url>" % (u, d) for u, d in zip(urls, lastmod))
+          + "</urlset>\n")
     print("site/build.py: wrote %s (%d FAQ entries, %d articles)" % (out, len(items), len(posts)))
     if indexnow:
         with open(indexnow, "w", encoding="utf-8") as f:
