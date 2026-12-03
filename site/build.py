@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import sys
+import textwrap
 
 SITE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(SITE)
@@ -126,13 +127,17 @@ def blocks(lines, start, source="README.md", headings=False):
         stripped = line.strip()
         item = re.match(r"(\d+\.|-) (.*)", line)
         if items and stripped and not line.startswith("  ") and not item:
+            if lines[i - 1].strip():
+                fail("%s line %d: indent the continuation of a list item, or leave a blank line before"
+                     " a new paragraph" % (source, n))
             close_list()
         if stripped.startswith(FENCE):
             flush()
             end = next((j for j in range(i + 1, len(lines)) if lines[j].strip() == FENCE), None)
             if end is None:
                 fail("%s line %d: code block never closed" % (source, n))
-            (items[-1] if items else out).append(code_block([x.strip() for x in lines[i + 1:end]]))
+            code = textwrap.dedent("\n".join(lines[i + 1:end])).split("\n")
+            (items[-1] if items else out).append(code_block(code))
             i = end + 1
             continue
         # A list line starts an item only after a blank line or another item:
@@ -148,7 +153,7 @@ def blocks(lines, start, source="README.md", headings=False):
         elif headings and line.startswith("## "):
             close_list()
             out.append('<h2 id="%s">%s</h2>' % (slug(line[3:]), inline(line[3:].strip())))
-        elif re.match(r"\s*([*+] |>|\||#)", line):
+        elif re.match(r"\s*([*+] |>|\||#)", line) or "![" in line:
             fail("%s line %d: unsupported Markdown for the page: %s" % (source, n, stripped))
         elif stripped:
             para.append(stripped)
@@ -229,14 +234,15 @@ def articles(commands):
             fail("%s: canonical_url must be %s" % (name, own[names.index(slug_) + 1]))
         if any(line.startswith("# ") for line in body):
             fail(name + ": the title comes from the front matter; the body has no '# ' heading")
-        text = "\n".join(body)
-        for url in re.findall(LINK, text):
+        full = "\n".join(body)
+        prose = re.sub(r"^\s*```.*?^\s*```", "", full, flags=re.S | re.M)
+        for url in re.findall(LINK, prose):
             target = url[1]
             if not target.startswith("https://"):
                 fail("%s: link %s must be a full https:// address (the dev.to copy needs it)" % (name, target))
             if target.startswith(PAGE) and target.split("#")[0] not in own:
                 fail("%s: link %s points at a page this site does not have" % (name, target))
-        for cmd in re.findall(r"^\s*(/plugin .*)$", text, re.M):
+        for cmd in re.findall(r"^\s*(/plugin .*)$", full, re.M):
             if cmd.strip() not in commands:
                 fail("%s: '%s' is not one of the README's install commands" % (name, cmd.strip()))
         body_html, texts = blocks(body, start, name, headings=True)
