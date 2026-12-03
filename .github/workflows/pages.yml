@@ -5,7 +5,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: [README.md, site/**, docs/assets/demo.gif, docs/assets/social-preview.png, .github/workflows/pages.yml]
+    paths: [README.md, site/**, .claude-plugin/plugin.json, docs/assets/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:

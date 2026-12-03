@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Rebuild docs/assets/demo.gif from a REAL Claude Code session: record.py opens
-# claude in a pseudo-terminal at the repo root and types the kickoff, render.py
-# draws each screen, ffmpeg turns the frames into a GIF.
+# Rebuild docs/assets/demo.gif (and demo.mp4, for the website) from a REAL
+# Claude Code session: record.py opens claude in a pseudo-terminal at the repo
+# root and types the kickoff, render.py draws each screen, ffmpeg turns the
+# frames into a GIF and the GIF into a video.
 #
 #   bash tools/demo/make-gif.sh
 #
@@ -27,4 +28,7 @@ python3 "$here/record.py" "$repo" "$work/demo.cast" "/kickoff reply in English"
 (cd "$work/frames" && ffmpeg -v error -y -f concat -safe 0 -i list.txt \
   -vf "fps=8,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=48:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
   -loop 0 "$repo/docs/assets/demo.gif")
-echo "make-gif: wrote docs/assets/demo.gif ($(du -h "$repo/docs/assets/demo.gif" | cut -f1)). Look at it before committing: it shows whatever the session printed."
+# The website shows the same recording as a video: about a quarter of the GIF.
+ffmpeg -v error -y -i "$repo/docs/assets/demo.gif" -movflags +faststart -pix_fmt yuv420p \
+  -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 28 -preset veryslow "$repo/docs/assets/demo.mp4"
+echo "make-gif: wrote docs/assets/demo.gif ($(du -h "$repo/docs/assets/demo.gif" | cut -f1)) and demo.mp4 ($(du -h "$repo/docs/assets/demo.mp4" | cut -f1)). Look at them before committing: they show whatever the session printed."

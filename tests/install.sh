@@ -1047,30 +1047,40 @@ check "README: ... and so is the marketplace listing's" \
 check "README: ... which fits GitHub's 350-character repo description" \
   "$([ "${#lead}" -le 350 ] && echo fits || echo "${#lead} chars")" "fits"
 # The website is built from the README (site/build.py), so its words cannot
-# drift: the opening paragraph, the install commands and every FAQ question
-# must reach the page, and Markdown the builder does not understand must stop
-# the build instead of rendering wrong.
+# drift: the opening paragraph, every Quick start command and every FAQ
+# question must reach the page, read from the README here rather than typed
+# into the test, and Markdown the builder does not understand must stop the
+# build instead of rendering wrong.
 if command -v python3 >/dev/null 2>&1; then
   out="$(mktemp -d)"
   python3 -I "$REPO/site/build.py" "$out/site" >/dev/null 2>&1
   check "site: builds from the README" "$?" "0"
-  check "site: carries the README's opening sentence" \
-    "$(grep -c '<p class="lead"><strong>Claude Code deletes your conversations after 30 days' "$out/site/index.html")" "1"
-  check "site: carries the install commands" \
-    "$(grep -c '/plugin install relevio@relevio' "$out/site/index.html")" "1"
-  missing=""
-  while IFS= read -r q; do
-    grep -qF ">${q//&/&amp;}</a></h3>" "$out/site/index.html" || missing="$missing [$q]"
-  done < <(awk '/^## FAQ$/{f=1;next} f&&/^## /{exit} f&&/^### /{sub(/^### /,"");print}' "$REPO/README.md")
-  check "site: every FAQ question of the README is on the page" "${missing:-all}" "all"
-  check "site: ships the GIF and the share image" \
-    "$(ls "$out/site/demo.gif" "$out/site/social-preview.png" 2>/dev/null | wc -l)" "2"
-  bad="$out/bad"; mkdir -p "$bad/docs"
-  cp -r "$REPO/site" "$bad/site"; cp -r "$REPO/docs/assets" "$bad/docs/assets"
+  page="$out/site/index.html"
+  check "site: carries the README's opening paragraph" \
+    "$(grep -o '<p class="lead">.*</p>' "$page" | sed 's/<[^>]*>//g')" "$lead"
+  # Each Quick start command line and each FAQ question, HTML-escaped as the
+  # page writes it; prints the ones missing from the page.
+  missing="$(python3 -I - "$REPO/README.md" "$page" <<'PY'
+import html, re, sys
+readme = open(sys.argv[1], encoding="utf-8").read()
+page = open(sys.argv[2], encoding="utf-8").read()
+quick = readme.split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
+cmds = [c.strip() for block in re.findall(r"```\n(.*?)\n\s*```", quick, re.S) for c in block.split("\n")]
+faq = readme.split("\n## FAQ\n", 1)[1].split("\n## ", 1)[0]
+qs = re.findall(r"^### (.*)$", faq, re.M)
+want = [html.escape(c) for c in cmds] + [">" + html.escape(q) + "</a></h3>" for q in qs]
+print(" ".join("[%s]" % w for w in want if w not in page) if cmds and qs else "nothing to look for")
+PY
+)"
+  check "site: every Quick start command and FAQ question is on the page" "${missing:-all}" "all"
+  check "site: ships the demo video and the share image" \
+    "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | wc -l)" "2"
+  bad="$out/bad"; mkdir -p "$bad/.claude-plugin"
+  cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
   sed '/^## FAQ$/,/^## /s/^No\. relevio runs locally/- No. relevio runs locally/' "$REPO/README.md" > "$bad/README.md"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
-  check "site: a list in the FAQ stops the build, naming the line" \
-    "$(printf '%s' "$msg" | grep -c 'unsupported Markdown for the page')" "1"
+  check "site: a bullet list in the FAQ stops the build, naming the line" \
+    "$(printf '%s' "$msg" | grep -c 'line [0-9]*: unsupported Markdown for the page')" "1"
   rm -rf "$out"
 else
   echo "  SKIP  site: build (no python3)"; SKIPS=$((SKIPS + 1))
