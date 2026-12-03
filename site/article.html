@@ -11,8 +11,13 @@
 <article>
 <h1>{{TITLE}}</h1>
 <p class="desc">{{DESCRIPTION}}</p>
+<p class="meta">Published <time datetime="{{PUBLISHED}}">{{PUBLISHED}}</time> · updated <time datetime="{{UPDATED}}">{{UPDATED}}</time></p>
 {{BODY}}
 </article>
+<nav class="related" aria-label="More guides">
+<h2>More guides</h2>
+<ul class="articles">{{RELATED}}</ul>
+</nav>
 </main>
 {{FOOT}}
 </body>

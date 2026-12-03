@@ -1053,7 +1053,7 @@ check "README: ... which fits GitHub's 350-character repo description" \
 # build instead of rendering wrong.
 if command -v python3 >/dev/null 2>&1; then
   out="$(mktemp -d)"
-  python3 -I "$REPO/site/build.py" "$out/site" >/dev/null 2>&1
+  python3 -I "$REPO/site/build.py" "$out/site" --indexnow "$out/indexnow.json" >/dev/null 2>&1
   check "site: builds from the README" "$?" "0"
   page="$out/site/index.html"
   check "site: carries the README's opening paragraph" \
@@ -1092,6 +1092,37 @@ PY
     grep -q "/articles/$s/</loc>" "$out/site/sitemap.xml" || missing="$missing [sitemap $s]"
   done
   check "site: every article has its page, a home page link and a sitemap entry" "${missing:-all}" "all"
+  # For AI agents: llms.txt maps the site (every FAQ question and article),
+  # llms-full.txt carries their text, and the IndexNow request lists exactly
+  # the pages of the sitemap.
+  missing="$(python3 -I - "$REPO" "$out/site" <<'PY'
+import json, os, re, sys
+repo, site = sys.argv[1], sys.argv[2]
+readme = open(os.path.join(repo, "README.md"), encoding="utf-8").read()
+faq = readme.split("\n## FAQ\n", 1)[1].split("\n## ", 1)[0]
+qs = re.findall(r"^### (.*)$", faq, re.M)
+titles = [re.search(r'^title: "?(.*?)"?$', open(os.path.join(repo, "site/articles", f), encoding="utf-8").read(), re.M).group(1)
+          for f in sorted(os.listdir(os.path.join(repo, "site/articles"))) if f.endswith(".md")]
+short = open(os.path.join(site, "llms.txt"), encoding="utf-8").read()
+full = open(os.path.join(site, "llms-full.txt"), encoding="utf-8").read()
+bad = ["[llms.txt %s]" % t for t in qs + titles if "[%s](" % t not in short]
+bad += ["[llms-full.txt %s]" % t for t in qs + titles if "\n## %s\n" % t not in full]
+r = json.load(open(os.path.join(site, "..", "indexnow.json")))
+locs = re.findall(r"<loc>([^<]+)</loc>", open(os.path.join(site, "sitemap.xml")).read())
+if r["urlList"] != locs: bad.append("[indexnow urls differ from sitemap]")
+if len(re.findall(r"<lastmod>\d{4}-\d{2}-\d{2}</lastmod>", open(os.path.join(site, "sitemap.xml")).read())) != len(locs):
+    bad.append("[sitemap entry without lastmod]")
+for u in locs[1:]:
+    html_ = open(os.path.join(site, u.split("/relevio/", 1)[1], "index.html"), encoding="utf-8").read()
+    if not re.search(r'"datePublished": "\d{4}-\d{2}-\d{2}", "dateModified": "\d{4}-\d{2}-\d{2}"', html_):
+        bad.append("[no dates in %s]" % u)
+    if len(re.findall(r'<li><a href="\.\./[a-z0-9-]+/">', html_)) != len(locs) - 2:
+        bad.append("[related guides incomplete in %s]" % u)
+if not os.path.isfile(os.path.join(site, r["key"] + ".txt")): bad.append("[indexnow key file not published]")
+print(" ".join(bad) if qs and titles else "nothing to look for")
+PY
+)"
+  check "site: llms.txt, llms-full.txt, IndexNow, dates and related guides cover every page" "${missing:-all}" "all"
   cp "$REPO/README.md" "$bad/README.md"
   first="$(ls "$bad"/site/articles/*.md | head -1)"
   sed -i 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
@@ -1107,6 +1138,16 @@ PY
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: an article whose install command differs from the README stops the build" \
     "$(printf '%s' "$msg" | grep -c "is not one of the README's install commands")" "1"
+  cp "$REPO/site/articles/$(basename "$first")" "$first"
+  sed "/articles\/$(basename "$first" .md)\/)\$/d" "$REPO/README.md" > "$bad/README.md"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: a README Guides list missing an article stops the build" \
+    "$(printf '%s' "$msg" | grep -c 'README.md ## Guides (line [0-9]*) does not list')" "1"
+  printf -- '- [Gone](https://compota334.github.io/relevio/articles/gone/)\n' > "$bad/extra"
+  sed "/^## Guides\$/r $bad/extra" "$REPO/README.md" > "$bad/README.md"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: a README Guides link to a missing article stops the build" \
+    "$(printf '%s' "$msg" | grep -c 'Guides links to https://compota334.github.io/relevio/articles/gone/, which is not an article')" "1"
   rm -rf "$out"
 else
   echo "  SKIP  site: build (no python3)"; SKIPS=$((SKIPS + 1))

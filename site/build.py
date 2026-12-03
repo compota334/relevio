@@ -19,11 +19,13 @@ lists (whose items may hold a code block), code blocks, `code`, **bold** and
 Anything else stops the build with the file and line that has it, instead of
 rendering wrong.
 """
+import datetime
 import html
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import textwrap
 
@@ -31,9 +33,13 @@ SITE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(SITE)
 REPO = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8"))["repository"]
 OWNER, NAME = REPO.rstrip("/").split("/")[-2:]
-PAGE = "https://%s.github.io/%s/" % (OWNER, NAME)
+HOST = OWNER + ".github.io"
+PAGE = "https://%s/%s/" % (HOST, NAME)
 ASSETS = ["demo.mp4", "social-preview.png"]
 STATIC = ["site.js"]
+# IndexNow key: public by design (published as <key>.txt), it only proves that
+# requests about pages under this site come from its owner.
+INDEXNOW_KEY = "0d35ba040bb047c90d56e729e3c4a020"
 ARTICLES = os.path.join(SITE, "articles")
 FRONT_KEYS = {"title", "published", "description", "tags", "canonical_url"}
 LINK = r"\[([^\]]+)\]\(([^)\s]+)\)"
@@ -248,7 +254,7 @@ def articles(commands):
         body_html, texts = blocks(body, start, name, headings=True)
         if not texts:
             fail(name + ": the article has no text")
-        out.append(dict(fields, slug=slug_, body=body_html))
+        out.append(dict(fields, slug=slug_, body=body_html, markdown=full.strip(), path=path))
     if not out:
         fail("site/articles/ has no articles")
     return out
@@ -268,8 +274,60 @@ def faq(lines):
         answer, texts = blocks(body[a + 1:b], start + a + 1)
         if not texts:
             fail("README.md FAQ question has no answer: " + q)
-        items.append((q, answer, " ".join(texts)))
+        items.append((q, answer, " ".join(texts), "\n".join(body[a + 1:b]).strip()))
     return items
+
+
+def demote(md):
+    """Move ## headings down a level, outside code blocks only."""
+    out, fence = [], False
+    for line in md.split("\n"):
+        if line.strip().startswith(FENCE):
+            fence = not fence
+        out.append("#" + line if not fence and line.startswith("## ") else line)
+    return "\n".join(out)
+
+
+def llms(lead, commands, items, posts):
+    """llms.txt (llmstxt.org): a map of the site for AI agents, and
+    llms-full.txt with the full Markdown of the FAQ and the articles, so an
+    agent that lands here can answer from it without parsing HTML."""
+    short = "\n\n".join([
+        "# relevio",
+        "> " + plain(lead),
+        "Install it from inside Claude Code:\n\n```\n%s\n```" % "\n".join(commands),
+        "The next steps are in the [Quick start](%s#install)." % PAGE,
+        "## FAQ\n\n" + "\n".join("- [%s](%s#%s)" % (plain(q), PAGE, slug(q)) for q, *_ in items),
+        "## Articles\n\n" + "\n".join(
+            "- [%s](%s): %s" % (a["title"], a["canonical_url"], a["description"]) for a in posts),
+        "## Source\n\n- [GitHub repository](%s)\n"
+        "- [Full text of this site for language models](%sllms-full.txt)" % (REPO, PAGE),
+    ]) + "\n"
+    # Each source sits under its own ## title; an article's own ## headings
+    # move down a level so the outline stays unambiguous.
+    absolute = lambda md: re.sub(LINK, lambda m: "[%s](%s)" % (m.group(1), link_target(m.group(2))), md)
+    full = short + "".join("\n## %s\n\n%s\n" % (plain(q), absolute(md)) for q, _, _, md in items) + "".join(
+        "\n## %s\n\n%s\n\n%s\n" % (a["title"], a["canonical_url"], demote(a["markdown"]))
+        for a in posts)
+    return short, full
+
+
+def git(*args):
+    r = subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True, text=True)
+    if r.returncode != 0:
+        fail("git %s failed: %s" % (" ".join(args), r.stderr.strip()))
+    return r.stdout.strip()
+
+
+def dates(*paths):
+    """(first published, last updated) of a set of files, from git: when the
+    oldest was added and when any last changed. A file git has not seen yet,
+    or one with uncommitted changes, counts as changed today. Needs the full
+    history (checked once per build in build())."""
+    days = git("log", "--format=%cs", "--", *paths).split()
+    if not days or git("status", "--porcelain", "--", *paths):
+        days = [datetime.date.today().isoformat()] + days
+    return min(days), max(days)
 
 
 def write(out, name, text):
@@ -277,7 +335,7 @@ def write(out, name, text):
         f.write(text)
 
 
-def build(out):
+def build(out, indexnow=None):
     lines = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read().split("\n")
     if lines[0] != "# relevio":
         fail("README.md does not start with '# relevio'")
@@ -291,9 +349,25 @@ def build(out):
 
     faq_html = "\n".join(
         '<section class="q" id="{id}"><h3><a href="#{id}">{q}</a></h3>{a}</section>'
-        .format(id=slug(q), q=inline(q), a=answer) for q, answer, _ in items)
-    commands = re.findall(r"^\s*(/plugin .*)$", "\n".join(quick), re.M)
-    posts = articles([c.strip() for c in commands])
+        .format(id=slug(q), q=inline(q), a=answer) for q, answer, _, _ in items)
+    commands = [c.strip() for c in re.findall(r"^\s*(/plugin .*)$", "\n".join(quick), re.M)]
+    posts = articles(commands)
+    # The README lists every article under ## Guides (GitHub ranks the README
+    # well); the list must name exactly the articles that exist.
+    guides, gstart = section(lines, "Guides")
+    listed = {m[1] for m in re.findall(LINK, "\n".join(guides)) if m[1].startswith(PAGE + "articles/")}
+    have = {a["canonical_url"] for a in posts}
+    for a in posts:
+        if "[%s](%s)" % (a["title"], a["canonical_url"]) not in "\n".join(guides):
+            fail("README.md ## Guides (line %d) does not list [%s](%s)" % (gstart, a["title"], a["canonical_url"]))
+    for url in sorted(listed - have):
+        fail("README.md ## Guides links to %s, which is not an article" % url)
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        fail("article dates need the full git history: check out with fetch-depth: 0")
+    for a in posts:
+        # Renames are not followed: a renamed article is a new page.
+        a["published"], a["updated"] = dates(a["path"])
+    posts.sort(key=lambda a: a["updated"], reverse=True)
     home = page("template.html", "", "relevio: keep Claude Code from deleting and compacting your conversations",
                 plain(lead), PAGE, "website", [
         {"@context": "https://schema.org", "@type": "SoftwareApplication",
@@ -304,7 +378,7 @@ def build(out):
         {"@context": "https://schema.org", "@type": "FAQPage",
          "mainEntity": [{"@type": "Question", "name": plain(q),
                          "acceptedAnswer": {"@type": "Answer", "text": text}}
-                        for q, _, text in items]},
+                        for q, _, text, _ in items]},
     ], {
         "{{LEAD}}": inline(lead),
         "{{REPO}}": REPO,
@@ -313,7 +387,8 @@ def build(out):
         "{{FAQ}}": faq_html,
         "{{ARTICLES}}": "".join(
             '<li><a href="articles/%s/">%s</a><p>%s</p></li>'
-            % (a["slug"], html.escape(a["title"]), html.escape(a["description"])) for a in posts),
+            % (a["slug"], html.escape(a["title"]), html.escape(a["description"]))
+            for a in posts),
     })
     missing = [a for _, a in NAV_ANCHORS if 'id="%s"' % a not in home]
     if missing:
@@ -327,22 +402,42 @@ def build(out):
             "article.html", "../../", a["title"], a["description"], a["canonical_url"], "article",
             {"@context": "https://schema.org", "@type": "TechArticle",
              "headline": a["title"], "description": a["description"], "url": a["canonical_url"],
+             "datePublished": a["published"], "dateModified": a["updated"],
              "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
              "about": {"@type": "SoftwareApplication", "name": "relevio", "url": PAGE}},
             {"{{TITLE}}": html.escape(a["title"]), "{{DESCRIPTION}}": html.escape(a["description"]),
-             "{{BODY}}": a["body"]}))
+             "{{BODY}}": a["body"], "{{PUBLISHED}}": a["published"], "{{UPDATED}}": a["updated"],
+             "{{RELATED}}": "".join('<li><a href="../%s/">%s</a></li>' % (o["slug"], html.escape(o["title"]))
+                                    for o in posts if o is not a)}))
+    short, full = llms(lead, commands, items, posts)
+    write(out, "llms.txt", short)
+    write(out, "llms-full.txt", full)
+    write(out, INDEXNOW_KEY + ".txt", INDEXNOW_KEY)
     for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC)):
         for n in names:
             shutil.copy(os.path.join(src, n), os.path.join(out, n))
-    urls = [PAGE] + [a["canonical_url"] for a in posts]
+    # The home page is built from the README and its template, and lists the articles.
+    home_updated = max([dates("README.md", "site/template.html", "site/style.css")[1]] + [a["updated"] for a in posts])
+    pages = [(PAGE, home_updated)] + [
+        (a["canonical_url"], a["updated"]) for a in posts]
+    urls = [u for u, _ in pages]
     write(out, "robots.txt", "User-agent: *\nAllow: /\nSitemap: " + PAGE + "sitemap.xml\n")
     write(out, "sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n'
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-          + "".join("<url><loc>" + u + "</loc></url>" for u in urls) + "</urlset>\n")
+          + "".join("<url><loc>%s</loc><lastmod>%s</lastmod></url>" % p for p in pages)
+          + "</urlset>\n")
     print("site/build.py: wrote %s (%d FAQ entries, %d articles)" % (out, len(items), len(posts)))
+    if indexnow:
+        with open(indexnow, "w", encoding="utf-8") as f:
+            json.dump({"host": HOST, "key": INDEXNOW_KEY, "keyLocation": PAGE + INDEXNOW_KEY + ".txt",
+                       "urlList": urls}, f)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        fail("usage: build.py <out dir>")
-    build(sys.argv[1])
+    import argparse
+    args = argparse.ArgumentParser(description="Build relevio's website.")
+    args.add_argument("out", help="output directory")
+    args.add_argument("--indexnow", metavar="FILE",
+                      help="also write the IndexNow request for every page (the Pages workflow sends it)")
+    a = args.parse_args()
+    build(a.out, a.indexnow)

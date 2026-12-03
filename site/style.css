@@ -37,5 +37,7 @@ nav.top .home{color:var(--text);font-weight:700;margin-right:auto}
 .articles p{margin:4px 0 0;color:var(--muted)}
 .articles li{margin:14px 0}
 article h1{color:var(--text);font-size:clamp(30px,5vw,42px);line-height:1.2;margin:0 0 12px}
-article .desc{color:var(--muted);font-size:19px;margin:0 0 28px}
+article .desc{color:var(--muted);font-size:19px;margin:0 0 8px}
+article .meta{color:var(--muted);font-size:14px;margin:0 0 28px}
 article h2{font-size:24px;margin:40px 0 10px}
+.related{margin-top:56px;border-top:1px solid var(--line)}

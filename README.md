@@ -205,6 +205,17 @@ encrypted archive stays in `~/.relevio/` unless you choose to keep a copy off
 the machine or turn on timestamps (which send only fingerprints, never
 content). relevio is free and open source under the [MIT](LICENSE) license.
 
+## Guides
+
+Longer answers, with the manual fix first and the sources linked:
+
+- [Claude Code deletes your conversations after 30 days: how to stop it](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)
+- [Can you recover deleted Claude Code conversations?](https://compota334.github.io/relevio/articles/recover-deleted-claude-code-conversations/)
+- [How to turn off auto-compact in Claude Code, and what to do instead](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)
+- [Claude Code context window full: what happens and how to keep working](https://compota334.github.io/relevio/articles/claude-code-context-window-full/)
+- [How to continue a Claude Code session the next day without losing context](https://compota334.github.io/relevio/articles/continue-claude-code-session-next-day/)
+- [Claude Code session memory and handoff tools compared](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/)
+
 ## Install
 
 There are two ways to get relevio: as a **Claude Code plugin** (simplest,
