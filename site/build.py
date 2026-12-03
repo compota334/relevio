@@ -22,7 +22,8 @@ import sys
 SITE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(SITE)
 REPO = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8"))["repository"]
-PAGE = "https://compota334.github.io/relevio/"
+OWNER, NAME = REPO.rstrip("/").split("/")[-2:]
+PAGE = "https://%s.github.io/%s/" % (OWNER, NAME)
 ASSETS = ["demo.mp4", "social-preview.png"]
 LINK = r"\[([^\]]+)\]\(([^)\s]+)\)"
 FENCE = "```"
@@ -117,7 +118,9 @@ def blocks(lines, start):
             (items[-1] if items else out).append(code_block([x.strip() for x in lines[i + 1:end]]))
             i = end + 1
             continue
-        m = re.match(r"\d+\. (.*)", line)
+        # A numbered line starts an item only after a blank line or another
+        # item: inside a paragraph it is a wrapped sentence ("2026. ...").
+        m = None if para and not items else re.match(r"\d+\. (.*)", line)
         if m:
             flush()
             items.append([])

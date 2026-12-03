@@ -198,9 +198,12 @@ plugged into Claude Code are recognized with their real window size.
 
 ### Does it send my code or conversations anywhere?
 
-No. relevio runs locally as shell scripts in your project. The encrypted
-archive stays in `~/.relevio/` unless you choose to add a copy off the
-machine. relevio is free and open source under the [MIT](LICENSE) license.
+No. relevio runs locally in your project and sends no code or conversation
+anywhere. Out of the box its only network call is `/kickoff` reading the
+published version number from GitHub, to tell you when an update exists. The
+encrypted archive stays in `~/.relevio/` unless you choose to keep a copy off
+the machine or turn on timestamps (which send only fingerprints, never
+content). relevio is free and open source under the [MIT](LICENSE) license.
 
 ## Install
 
