@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Template of an article page. The words come from site/articles/<slug>.md:
+     build with python3 site/build.py <out dir>. -->
+<html lang="en">
+<head>
+{{HEAD}}
+</head>
+<body>
+{{NAV}}
+<main>
+<article>
+<h1>{{TITLE}}</h1>
+<p class="desc">{{DESCRIPTION}}</p>
+{{BODY}}
+</article>
+</main>
+{{FOOT}}
+</body>
+</html>
