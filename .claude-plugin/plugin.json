@@ -1,7 +1,7 @@
 {
   "name": "relevio",
   "displayName": "Relevio",
-  "version": "0.25.1",
+  "version": "0.25.2",
   "icon": "https://raw.githubusercontent.com/compota334/relevio/main/icon.png",
   "commands": "commands",
   "description": "Claude Code deletes your conversations after 30 days, and auto-compact throws away the detail of the ones it keeps. relevio turns both off, tells the agent how full its context window is, and makes every session end with a written handoff that the next one starts from. Nothing one conversation learned is lost to the next. For Claude Code and ZCode.",
