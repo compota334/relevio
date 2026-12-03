@@ -1143,6 +1143,11 @@ PY
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: a README Guides list missing an article stops the build" \
     "$(printf '%s' "$msg" | grep -c 'README.md ## Guides (line [0-9]*) does not list')" "1"
+  printf -- '- [Gone](https://compota334.github.io/relevio/articles/gone/)\n' > "$bad/extra"
+  sed "/^## Guides\$/r $bad/extra" "$REPO/README.md" > "$bad/README.md"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: a README Guides link to a missing article stops the build" \
+    "$(printf '%s' "$msg" | grep -c 'Guides links to https://compota334.github.io/relevio/articles/gone/, which is not an article')" "1"
   rm -rf "$out"
 else
   echo "  SKIP  site: build (no python3)"; SKIPS=$((SKIPS + 1))

@@ -416,7 +416,9 @@ def build(out, indexnow=None):
     for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC)):
         for n in names:
             shutil.copy(os.path.join(src, n), os.path.join(out, n))
-    pages = [(PAGE, dates("README.md", "site/template.html", "site/style.css")[1])] + [
+    # The home page is built from the README and its template, and lists the articles.
+    home_updated = max([dates("README.md", "site/template.html", "site/style.css")[1]] + [a["updated"] for a in posts])
+    pages = [(PAGE, home_updated)] + [
         (a["canonical_url"], a["updated"]) for a in posts]
     urls = [u for u, _ in pages]
     write(out, "robots.txt", "User-agent: *\nAllow: /\nSitemap: " + PAGE + "sitemap.xml\n")
