@@ -34,6 +34,7 @@ OWNER, NAME = REPO.rstrip("/").split("/")[-2:]
 PAGE = "https://%s.github.io/%s/" % (OWNER, NAME)
 ASSETS = ["demo.mp4", "social-preview.png"]
 STATIC = ["site.js"]
+INDEXNOW = re.compile(r"^[0-9a-f]{32}\.txt$")  # IndexNow key file: <key>.txt holding <key>
 ARTICLES = os.path.join(SITE, "articles")
 FRONT_KEYS = {"title", "published", "description", "tags", "canonical_url"}
 LINK = r"\[([^\]]+)\]\(([^)\s]+)\)"
@@ -248,7 +249,7 @@ def articles(commands):
         body_html, texts = blocks(body, start, name, headings=True)
         if not texts:
             fail(name + ": the article has no text")
-        out.append(dict(fields, slug=slug_, body=body_html))
+        out.append(dict(fields, slug=slug_, body=body_html, markdown=full.strip()))
     if not out:
         fail("site/articles/ has no articles")
     return out
@@ -270,6 +271,22 @@ def faq(lines):
             fail("README.md FAQ question has no answer: " + q)
         items.append((q, answer, " ".join(texts)))
     return items
+
+
+def llms(lead, commands, items, posts):
+    """llms.txt (llmstxt.org): a map of the site for AI agents, and
+    llms-full.txt with the full text of the FAQ and the articles, so an agent
+    that lands here can answer from it without parsing HTML."""
+    faq_links = "".join("- [%s](%s#%s)\n" % (plain(q), PAGE, slug(q)) for q, _, _ in items)
+    art_links = "".join("- [%s](%s): %s\n" % (a["title"], a["canonical_url"], a["description"]) for a in posts)
+    short = ("# relevio\n\n> %s\n\nrelevio is a free, open source (MIT) Claude Code plugin. Install it from"
+             " inside Claude Code:\n\n```\n%s\n```\n\nThe next steps are in the [Quick start](%s#install)."
+             "\n\n## FAQ\n\n%s\n## Articles\n\n%s\n## Source\n\n- [GitHub repository](%s)\n"
+             "- [Full text of this site for language models](%sllms-full.txt)\n"
+             % (plain(lead), "\n".join(commands), PAGE, faq_links, art_links, REPO, PAGE))
+    full = short + "".join("\n## %s\n\n%s\n" % (plain(q), text) for q, _, text in items) + "".join(
+        "\n## %s\n\n%s\n%s\n" % (a["title"], a["canonical_url"], a["markdown"]) for a in posts)
+    return short, full
 
 
 def write(out, name, text):
@@ -331,7 +348,13 @@ def build(out):
              "about": {"@type": "SoftwareApplication", "name": "relevio", "url": PAGE}},
             {"{{TITLE}}": html.escape(a["title"]), "{{DESCRIPTION}}": html.escape(a["description"]),
              "{{BODY}}": a["body"]}))
-    for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC)):
+    keys = [f for f in os.listdir(SITE) if INDEXNOW.match(f)]
+    if len(keys) != 1 or open(os.path.join(SITE, keys[0]), encoding="utf-8").read() != keys[0][:-4]:
+        fail("site/ needs exactly one IndexNow key file <key>.txt whose content is <key>")
+    short, full = llms(lead, [c.strip() for c in commands], items, posts)
+    write(out, "llms.txt", short)
+    write(out, "llms-full.txt", full)
+    for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC + keys)):
         for n in names:
             shutil.copy(os.path.join(src, n), os.path.join(out, n))
     urls = [PAGE] + [a["canonical_url"] for a in posts]
@@ -340,9 +363,17 @@ def build(out):
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
           + "".join("<url><loc>" + u + "</loc></url>" for u in urls) + "</urlset>\n")
     print("site/build.py: wrote %s (%d FAQ entries, %d articles)" % (out, len(items), len(posts)))
+    return urls, keys[0][:-4]
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        fail("usage: build.py <out dir>")
-    build(sys.argv[1])
+    # --indexnow <file> also writes the IndexNow request that tells Bing and
+    # the other IndexNow engines every page of the site; the Pages workflow
+    # sends it after each deploy.
+    if len(sys.argv) not in (2, 4) or (len(sys.argv) == 4 and sys.argv[2] != "--indexnow"):
+        fail("usage: build.py <out dir> [--indexnow <request file>]")
+    urls, key = build(sys.argv[1])
+    if len(sys.argv) == 4:
+        host = PAGE.split("/")[2]
+        with open(sys.argv[3], "w", encoding="utf-8") as f:
+            json.dump({"host": host, "key": key, "keyLocation": PAGE + key + ".txt", "urlList": urls}, f)

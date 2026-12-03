@@ -40,3 +40,20 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Tells Bing and the other IndexNow engines (which feed several AI search
+  # tools) that the site's pages changed, so they recrawl them now instead of
+  # whenever they get around to it. The key file is public by design: it only
+  # proves that requests for pages under this site come from its owner.
+  indexnow:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -I site/build.py _site --indexnow indexnow.json
+      - run: >-
+          curl -fsS --max-time 30 -X POST https://api.indexnow.org/indexnow
+          -H 'Content-Type: application/json; charset=utf-8' --data @indexnow.json
+          -o /dev/null -w 'IndexNow answered HTTP %{http_code}\n'
