@@ -254,9 +254,7 @@ def articles(commands):
         body_html, texts = blocks(body, start, name, headings=True)
         if not texts:
             fail(name + ": the article has no text")
-        published, updated = dates(path)
-        out.append(dict(fields, slug=slug_, body=body_html, markdown=full.strip(),
-                        published=published, updated=updated))
+        out.append(dict(fields, slug=slug_, body=body_html, markdown=full.strip(), path=path))
     if not out:
         fail("site/articles/ has no articles")
     return out
@@ -314,22 +312,22 @@ def llms(lead, commands, items, posts):
     return short, full
 
 
-def dates(path):
-    """(first published, last updated) of a file, from git: an article's dates
-    are when its file was added and last changed. A file git has not seen yet
-    is dated today. A shallow clone would date everything to its one commit,
-    so it stops the build."""
-    def git(*args):
-        r = subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True, text=True)
-        if r.returncode != 0:
-            fail("git %s failed: %s" % (" ".join(args), r.stderr.strip()))
-        return r.stdout.strip()
-    if git("rev-parse", "--is-shallow-repository") == "true":
-        fail("article dates need the full git history: check out with fetch-depth: 0")
-    days = git("log", "--follow", "--format=%cs", "--", path).split()
-    if not days or git("status", "--porcelain", "--", path):
+def git(*args):
+    r = subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True, text=True)
+    if r.returncode != 0:
+        fail("git %s failed: %s" % (" ".join(args), r.stderr.strip()))
+    return r.stdout.strip()
+
+
+def dates(*paths):
+    """(first published, last updated) of a set of files, from git: when the
+    oldest was added and when any last changed. A file git has not seen yet,
+    or one with uncommitted changes, counts as changed today. Needs the full
+    history (checked once per build in build())."""
+    days = git("log", "--format=%cs", "--", *paths).split()
+    if not days or git("status", "--porcelain", "--", *paths):
         days = [datetime.date.today().isoformat()] + days
-    return days[-1], days[0]
+    return min(days), max(days)
 
 
 def write(out, name, text):
@@ -354,6 +352,22 @@ def build(out, indexnow=None):
         .format(id=slug(q), q=inline(q), a=answer) for q, answer, _, _ in items)
     commands = [c.strip() for c in re.findall(r"^\s*(/plugin .*)$", "\n".join(quick), re.M)]
     posts = articles(commands)
+    # The README lists every article under ## Guides (GitHub ranks the README
+    # well); the list must name exactly the articles that exist.
+    guides, gstart = section(lines, "Guides")
+    listed = {m[1] for m in re.findall(LINK, "\n".join(guides)) if m[1].startswith(PAGE + "articles/")}
+    have = {a["canonical_url"] for a in posts}
+    for a in posts:
+        if "[%s](%s)" % (a["title"], a["canonical_url"]) not in "\n".join(guides):
+            fail("README.md ## Guides (line %d) does not list [%s](%s)" % (gstart, a["title"], a["canonical_url"]))
+    for url in sorted(listed - have):
+        fail("README.md ## Guides links to %s, which is not an article" % url)
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        fail("article dates need the full git history: check out with fetch-depth: 0")
+    for a in posts:
+        # Renames are not followed: a renamed article is a new page.
+        a["published"], a["updated"] = dates(a["path"])
+    posts.sort(key=lambda a: a["updated"], reverse=True)
     home = page("template.html", "", "relevio: keep Claude Code from deleting and compacting your conversations",
                 plain(lead), PAGE, "website", [
         {"@context": "https://schema.org", "@type": "SoftwareApplication",
@@ -374,7 +388,7 @@ def build(out, indexnow=None):
         "{{ARTICLES}}": "".join(
             '<li><a href="articles/%s/">%s</a><p>%s</p></li>'
             % (a["slug"], html.escape(a["title"]), html.escape(a["description"]))
-            for a in sorted(posts, key=lambda a: a["updated"], reverse=True)),
+            for a in posts),
     })
     missing = [a for _, a in NAV_ANCHORS if 'id="%s"' % a not in home]
     if missing:
@@ -402,12 +416,13 @@ def build(out, indexnow=None):
     for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC)):
         for n in names:
             shutil.copy(os.path.join(src, n), os.path.join(out, n))
-    urls = [PAGE] + [a["canonical_url"] for a in posts]
-    lastmod = [max(a["updated"] for a in posts)] + [a["updated"] for a in posts]
+    pages = [(PAGE, dates("README.md", "site/template.html", "site/style.css")[1])] + [
+        (a["canonical_url"], a["updated"]) for a in posts]
+    urls = [u for u, _ in pages]
     write(out, "robots.txt", "User-agent: *\nAllow: /\nSitemap: " + PAGE + "sitemap.xml\n")
     write(out, "sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n'
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-          + "".join("<url><loc>%s</loc><lastmod>%s</lastmod></url>" % (u, d) for u, d in zip(urls, lastmod))
+          + "".join("<url><loc>%s</loc><lastmod>%s</lastmod></url>" % p for p in pages)
           + "</urlset>\n")
     print("site/build.py: wrote %s (%d FAQ entries, %d articles)" % (out, len(items), len(posts)))
     if indexnow:

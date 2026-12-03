@@ -1110,26 +1110,19 @@ bad += ["[llms-full.txt %s]" % t for t in qs + titles if "\n## %s\n" % t not in 
 r = json.load(open(os.path.join(site, "..", "indexnow.json")))
 locs = re.findall(r"<loc>([^<]+)</loc>", open(os.path.join(site, "sitemap.xml")).read())
 if r["urlList"] != locs: bad.append("[indexnow urls differ from sitemap]")
-guides = readme.split("\n## Guides\n", 1)[1].split("\n## ", 1)[0] if "\n## Guides\n" in readme else ""
-for f in sorted(os.listdir(os.path.join(repo, "site/articles"))):
-    if f.endswith(".md"):
-        t = open(os.path.join(repo, "site/articles", f), encoding="utf-8").read()
-        link = "[%s](%s)" % (re.search(r'^title: "?(.*?)"?$', t, re.M).group(1),
-                             re.search(r"^canonical_url: (.*)$", t, re.M).group(1))
-        if link not in guides: bad.append("[README Guides misses %s]" % f)
 if len(re.findall(r"<lastmod>\d{4}-\d{2}-\d{2}</lastmod>", open(os.path.join(site, "sitemap.xml")).read())) != len(locs):
     bad.append("[sitemap entry without lastmod]")
 for u in locs[1:]:
-    p = os.path.join(site, u.split("/relevio/", 1)[1], "index.html")
-    if not re.search(r'"datePublished": "\d{4}-\d{2}-\d{2}", "dateModified": "\d{4}-\d{2}-\d{2}"', open(p).read()):
+    html_ = open(os.path.join(site, u.split("/relevio/", 1)[1], "index.html"), encoding="utf-8").read()
+    if not re.search(r'"datePublished": "\d{4}-\d{2}-\d{2}", "dateModified": "\d{4}-\d{2}-\d{2}"', html_):
         bad.append("[no dates in %s]" % u)
-    if len(re.findall(r'<li><a href="\.\./[a-z0-9-]+/">', open(p).read())) != len(locs) - 2:
+    if len(re.findall(r'<li><a href="\.\./[a-z0-9-]+/">', html_)) != len(locs) - 2:
         bad.append("[related guides incomplete in %s]" % u)
 if not os.path.isfile(os.path.join(site, r["key"] + ".txt")): bad.append("[indexnow key file not published]")
 print(" ".join(bad) if qs and titles else "nothing to look for")
 PY
 )"
-  check "site: llms.txt, llms-full.txt, IndexNow, dates and README Guides cover every page" "${missing:-all}" "all"
+  check "site: llms.txt, llms-full.txt, IndexNow, dates and related guides cover every page" "${missing:-all}" "all"
   cp "$REPO/README.md" "$bad/README.md"
   first="$(ls "$bad"/site/articles/*.md | head -1)"
   sed -i 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
@@ -1145,6 +1138,11 @@ PY
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: an article whose install command differs from the README stops the build" \
     "$(printf '%s' "$msg" | grep -c "is not one of the README's install commands")" "1"
+  cp "$REPO/site/articles/$(basename "$first")" "$first"
+  sed "/articles\/$(basename "$first" .md)\/)\$/d" "$REPO/README.md" > "$bad/README.md"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: a README Guides list missing an article stops the build" \
+    "$(printf '%s' "$msg" | grep -c 'README.md ## Guides (line [0-9]*) does not list')" "1"
   rm -rf "$out"
 else
   echo "  SKIP  site: build (no python3)"; SKIPS=$((SKIPS + 1))
