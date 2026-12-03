@@ -5,3 +5,6 @@ CLAUDE.md
 
 # Demo tooling venv
 tools/demo/.venv/
+
+# Python bytecode
+__pycache__/
