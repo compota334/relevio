@@ -6,8 +6,11 @@ The README is the only home of the home page's words: the page takes its
 opening paragraph, the demo's description, the whole "Quick start" section and
 the "FAQ" section, and fills them into site/template.html. Each article lives
 in site/articles/<slug>.md, whose front matter is dev.to's, so the same file
-is pasted there as a draft pointing back here (canonical_url). Nothing is
-copied by hand, so the site cannot drift from its sources. GitHub Pages runs
+is pasted there as a draft pointing back here (canonical_url). The home
+page's words cannot drift from the README; an article's install commands are
+checked against the README's Quick start, and its links to this site against
+the pages that exist. The `published` field is dev.to's (draft or not): on
+this site every article is published. GitHub Pages runs
 this on every push to main (.github/workflows/pages.yml).
 
 Only a small Markdown subset is understood: paragraphs, numbered and bulleted
@@ -29,7 +32,7 @@ REPO = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encod
 OWNER, NAME = REPO.rstrip("/").split("/")[-2:]
 PAGE = "https://%s.github.io/%s/" % (OWNER, NAME)
 ASSETS = ["demo.mp4", "social-preview.png"]
-STATIC = ["style.css", "site.js"]
+STATIC = ["site.js"]
 ARTICLES = os.path.join(SITE, "articles")
 FRONT_KEYS = {"title", "published", "description", "tags", "canonical_url"}
 LINK = r"\[([^\]]+)\]\(([^)\s]+)\)"
@@ -74,6 +77,12 @@ def inline(text):
 def plain(text):
     """The same subset reduced to text, for meta tags and structured data."""
     return re.sub(r"`|\*\*", "", re.sub(LINK, r"\1", text))
+
+
+def jsonld(obj):
+    """Structured data for a <script> block: "</" escaped, so no text inside
+    it can close the tag."""
+    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
 
 
 def section(lines, heading):
@@ -128,7 +137,7 @@ def blocks(lines, start, source="README.md", headings=False):
             continue
         # A list line starts an item only after a blank line or another item:
         # inside a paragraph it is a wrapped sentence ("2026. ...").
-        if item and not (para and not items):
+        if item and (items or not para):
             new_kind = "ul" if item.group(1) == "-" else "ol"
             if items and new_kind != kind:
                 close_list()
@@ -150,9 +159,8 @@ def blocks(lines, start, source="README.md", headings=False):
     return "".join(out), texts
 
 
-def front_matter(path):
+def front_matter(path, name):
     """(fields, body lines, index of the first body line) of an article."""
-    name = os.path.relpath(path, ROOT)
     lines = open(path, encoding="utf-8").read().split("\n")
     if lines[0] != "---" or "---" not in lines[1:]:
         fail(name + ": must start with a '---' front matter block")
@@ -180,36 +188,61 @@ def fill(template, fills):
     return re.sub(r"\{\{\w+\}\}", lambda m: fills[m.group(0)], page)
 
 
-def nav(prefix):
-    """The top menu; `prefix` leads from the page back to the home page."""
-    links = [("relevio", "", "home"), ("Install", "#install", ""), ("FAQ", "#faq", ""),
-             ("Articles", "#articles", "")]
-    return ('<nav class="top">' + "".join(
-        '<a%s href="%s">%s</a>' % (' class="%s"' % c if c else "", (prefix + h) or "./", t)
-        for t, h, c in links) + '<a href="' + REPO + '">GitHub</a></nav>')
+NAV_ANCHORS = [("Install", "install"), ("FAQ", "faq"), ("Articles", "articles")]
 
 
-def articles():
-    """(slug, fields, body html) of every site/articles/*.md, by file name."""
-    out = []
-    for f in sorted(os.listdir(ARTICLES)):
-        if not f.endswith(".md"):
-            continue
-        path = os.path.join(ARTICLES, f)
+def nav(root):
+    """The top menu; `root` leads from the page back to the home page."""
+    return ('<nav class="top"><a class="home" href="%s">relevio</a>' % (root or "./")
+            + "".join('<a href="%s#%s">%s</a>' % (root, a, t) for t, a in NAV_ANCHORS)
+            + '<a href="%s">GitHub</a></nav>' % REPO)
+
+
+def page(template, root, title, description, url, og_type, data, fills):
+    """A whole page: the shared head and foot (site/head.html, site/foot.html,
+    with the stylesheet inlined) around `template` filled with `fills`."""
+    style = open(os.path.join(SITE, "style.css"), encoding="utf-8").read()
+    common = {"{{ROOT}}": root, "{{REPO}}": REPO}
+    return fill(template, dict(fills, **{
+        "{{HEAD}}": fill("head.html", {
+            "{{TITLE}}": html.escape(title), "{{DESCRIPTION}}": html.escape(description),
+            "{{CANONICAL}}": url, "{{OGTYPE}}": og_type, "{{PAGE}}": PAGE,
+            "{{JSONLD}}": jsonld(data), "{{STYLE}}": style}),
+        "{{NAV}}": nav(root),
+        "{{FOOT}}": fill("foot.html", common),
+    }))
+
+
+def articles(commands):
+    """Every site/articles/*.md, by file name, as its front matter fields plus
+    "slug" and "body" (html). `commands` are the README's install commands: an
+    article that shows them must show them as the README does."""
+    out, names = [], sorted(f[:-3] for f in os.listdir(ARTICLES) if f.endswith(".md"))
+    own = [PAGE] + [PAGE + "articles/" + n + "/" for n in names]
+    for slug_ in names:
+        path = os.path.join(ARTICLES, slug_ + ".md")
         name = os.path.relpath(path, ROOT)
-        fields, body, start = front_matter(path)
-        slug_ = f[:-3]
+        fields, body, start = front_matter(path, name)
         if not re.match(r"^[a-z0-9]+(-[a-z0-9]+)*$", slug_):
             fail(name + ": the file name must be lowercase words joined by '-'")
-        want = PAGE + "articles/" + slug_ + "/"
-        if fields["canonical_url"] != want:
-            fail("%s: canonical_url must be %s" % (name, want))
+        if fields["canonical_url"] != own[names.index(slug_) + 1]:
+            fail("%s: canonical_url must be %s" % (name, own[names.index(slug_) + 1]))
         if any(line.startswith("# ") for line in body):
             fail(name + ": the title comes from the front matter; the body has no '# ' heading")
+        text = "\n".join(body)
+        for url in re.findall(LINK, text):
+            target = url[1]
+            if not target.startswith("https://"):
+                fail("%s: link %s must be a full https:// address (the dev.to copy needs it)" % (name, target))
+            if target.startswith(PAGE) and target.split("#")[0] not in own:
+                fail("%s: link %s points at a page this site does not have" % (name, target))
+        for cmd in re.findall(r"^\s*(/plugin .*)$", text, re.M):
+            if cmd.strip() not in commands:
+                fail("%s: '%s' is not one of the README's install commands" % (name, cmd.strip()))
         body_html, texts = blocks(body, start, name, headings=True)
         if not texts:
             fail(name + ": the article has no text")
-        out.append((slug_, fields, body_html))
+        out.append(dict(fields, slug=slug_, body=body_html))
     if not out:
         fail("site/articles/ has no articles")
     return out
@@ -253,7 +286,10 @@ def build(out):
     faq_html = "\n".join(
         '<section class="q" id="{id}"><h3><a href="#{id}">{q}</a></h3>{a}</section>'
         .format(id=slug(q), q=inline(q), a=answer) for q, answer, _ in items)
-    jsonld = json.dumps([
+    commands = re.findall(r"^\s*(/plugin .*)$", "\n".join(quick), re.M)
+    posts = articles([c.strip() for c in commands])
+    home = page("template.html", "", "relevio: keep Claude Code from deleting and compacting your conversations",
+                plain(lead), PAGE, "website", [
         {"@context": "https://schema.org", "@type": "SoftwareApplication",
          "name": "relevio", "applicationCategory": "DeveloperApplication",
          "operatingSystem": "Linux, macOS", "url": PAGE, "codeRepository": REPO,
@@ -263,49 +299,36 @@ def build(out):
          "mainEntity": [{"@type": "Question", "name": plain(q),
                          "acceptedAnswer": {"@type": "Answer", "text": text}}
                         for q, _, text in items]},
-    ], ensure_ascii=False).replace("</", "<\\/")
-
-    posts = articles()
-    page = fill("template.html", {
+    ], {
         "{{LEAD}}": inline(lead),
-        "{{DESCRIPTION}}": html.escape(plain(lead)),
+        "{{REPO}}": REPO,
         "{{DEMO}}": html.escape(demo),
         "{{QUICKSTART}}": quick_html,
         "{{FAQ}}": faq_html,
         "{{ARTICLES}}": "".join(
             '<li><a href="articles/%s/">%s</a><p>%s</p></li>'
-            % (s_, html.escape(f["title"]), html.escape(f["description"])) for s_, f, _ in posts),
-        "{{NAV}}": nav(""),
-        "{{JSONLD}}": jsonld,
-        "{{PAGE}}": PAGE,
-        "{{REPO}}": REPO,
+            % (a["slug"], html.escape(a["title"]), html.escape(a["description"])) for a in posts),
     })
+    missing = [a for _, a in NAV_ANCHORS if 'id="%s"' % a not in home]
+    if missing:
+        fail("the menu links to #%s, which the home page does not have" % ", #".join(missing))
 
     os.makedirs(out, exist_ok=True)
-    write(out, "index.html", page)
-    for s_, f, body_html in posts:
-        url = f["canonical_url"]
-        os.makedirs(os.path.join(out, "articles", s_), exist_ok=True)
-        write(out, os.path.join("articles", s_, "index.html"), fill("article.html", {
-            "{{TITLE}}": html.escape(f["title"]),
-            "{{DESCRIPTION}}": html.escape(f["description"]),
-            "{{CANONICAL}}": url,
-            "{{BODY}}": body_html,
-            "{{NAV}}": nav("../../"),
-            "{{JSONLD}}": json.dumps(
-                {"@context": "https://schema.org", "@type": "TechArticle",
-                 "headline": f["title"], "description": f["description"], "url": url,
-                 "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
-                 "about": {"@type": "SoftwareApplication", "name": "relevio", "url": PAGE}},
-                ensure_ascii=False).replace("</", "<\\/"),
-            "{{PAGE}}": PAGE,
-            "{{REPO}}": REPO,
-        }))
-    for a in ASSETS:
-        shutil.copy(os.path.join(ROOT, "docs", "assets", a), os.path.join(out, a))
-    for a in STATIC:
-        shutil.copy(os.path.join(SITE, a), os.path.join(out, a))
-    urls = [PAGE] + [f["canonical_url"] for _, f, _ in posts]
+    write(out, "index.html", home)
+    for a in posts:
+        os.makedirs(os.path.join(out, "articles", a["slug"]), exist_ok=True)
+        write(out, os.path.join("articles", a["slug"], "index.html"), page(
+            "article.html", "../../", a["title"], a["description"], a["canonical_url"], "article",
+            {"@context": "https://schema.org", "@type": "TechArticle",
+             "headline": a["title"], "description": a["description"], "url": a["canonical_url"],
+             "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
+             "about": {"@type": "SoftwareApplication", "name": "relevio", "url": PAGE}},
+            {"{{TITLE}}": html.escape(a["title"]), "{{DESCRIPTION}}": html.escape(a["description"]),
+             "{{BODY}}": a["body"]}))
+    for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC)):
+        for n in names:
+            shutil.copy(os.path.join(src, n), os.path.join(out, n))
+    urls = [PAGE] + [a["canonical_url"] for a in posts]
     write(out, "robots.txt", "User-agent: *\nAllow: /\nSitemap: " + PAGE + "sitemap.xml\n")
     write(out, "sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n'
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'

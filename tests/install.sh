@@ -1098,6 +1098,15 @@ PY
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: an article whose canonical_url is not its own page stops the build" \
     "$(printf '%s' "$msg" | grep -c 'canonical_url must be https://')" "1"
+  cp "$REPO/site/articles/$(basename "$first")" "$first"
+  sed -i 's|(https://compota334.github.io/relevio/)|(https://compota334.github.io/relevio/articles/gone/)|; s|^/plugin install relevio@relevio$|/plugin install relevio@elsewhere|' "$first"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: an article linking to a page the site does not have stops the build" \
+    "$(printf '%s' "$msg" | grep -c 'points at a page this site does not have')" "1"
+  sed -i 's|articles/gone/)|)|' "$first"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: an article whose install command differs from the README stops the build" \
+    "$(printf '%s' "$msg" | grep -c "is not one of the README's install commands")" "1"
   rm -rf "$out"
 else
   echo "  SKIP  site: build (no python3)"; SKIPS=$((SKIPS + 1))
