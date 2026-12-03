@@ -34,7 +34,7 @@ _No active lanes: every branch with a handoff is merged into `origin/main`, or i
 
 ## Catalog
 
-Every session, oldest first (13 in total).
+Every session, oldest first (14 in total).
 
 | Date | Session (conversation name) | Handoff file | Dev | Branch | Areas | Commits | Topics | Summary |
 |------|-----------------------------|--------------|-----|--------|-------|---------|--------|---------|
@@ -51,3 +51,4 @@ Every session, oldest first (13 in total).
 | 2026-11-28 | 28-11-26 relevio v0.25.0 publicada, tablero y avisos | 2026-11-28_relevio-v0250-publicada-tablero-y-avisos.md | NICO | `index-merged-by-content` | README.md, scripts/relevio-handoffs-lib.sh, scripts/relevio-trace.sh, tests/install.sh | ee24c71..f0504e2 | relevio, release, v0.24.8, v0.25.0, merge, tablero, patch-id, git-cherry, commit-vacio, trace, context-warn, zcode, revisiones | PR #2 mergeado y releases v0.24.8 y v0.25.0 publicadas; las ramas del tablero por contenido (PR #3) y de los avisos de 85-99% (PR #4) pasaron las tres revisiones con arreglos y quedaron con PR abierto |
 | 2026-11-28 | 28-11-26 relevio v0.25.1, README nuevo y requisitos | 2026-11-28_relevio-v0251-readme-y-requisitos.md | NICO | `handoff-2026-11-28` | none | none | relevio, release, v0.25.1, readme, docs, onboarding, jq, git-init, requisitos, check-links, terminal-ui, pendientes | v0.25.1 publicada, README reescrito con la referencia en docs/ (PR #6), avisos fuertes cuando falta jq o git y requisitos en el README (PR #7), todo mergeado; quedan como pendientes la terminal con colores, el comando de chequeo, la rama unica sin remoto, Windows y la v0.25.2 |
 | 2026-12-02 | 02-12-26 relevio difusion fase 1 | 2026-12-02_relevio-difusion-fase-1.md | NICO | `handoff-2026-12-02` | none | none | relevio, marketing, difusion, readme, gif, social-preview, tagline, tools-demo, pty, pyte, github-description, estrategia | Sesion de marketing: estrategia de difusion en 4 fases, y la fase 1 hecha y mergeada (README que abre con el problema, GIF de una sesion real, imagen para compartir subida, un solo pitch en README, plugin y repo, herramientas del GIF en tools/demo) en los PR #9 y #10 |
+| 2026-12-03 | 03-12-26 relevio difusion fase 2, pagina, articulos y v0.25.2 | 2026-12-03_relevio-difusion-fase-2-pagina-articulos-v0252.md | NICO | `handoff-2026-12-03` | none | none | relevio, marketing, difusion, faq, github-pages, sitio, articulos, devto, seo, release, v0.25.2, awesome-lists, issues-claude-code, context-warn, subagentes | FAQ en el README, pagina web en GitHub Pages generada desde el README con seccion de articulos (dos publicados), release v0.25.2, comentario en el issue #59248 de Claude Code y diagnostico del aviso raro de context-warn con subagentes |
