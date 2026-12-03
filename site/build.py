@@ -235,7 +235,7 @@ def articles(commands):
         if any(line.startswith("# ") for line in body):
             fail(name + ": the title comes from the front matter; the body has no '# ' heading")
         full = "\n".join(body)
-        prose = re.sub(r"^\s*```.*?^\s*```", "", full, flags=re.S | re.M)
+        prose = re.sub(r"^\s*```.*?^\s*```\s*$", "", full, flags=re.S | re.M)
         for url in re.findall(LINK, prose):
             target = url[1]
             if not target.startswith("https://"):
