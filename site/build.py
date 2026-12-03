@@ -276,6 +276,16 @@ def faq(lines):
     return items
 
 
+def demote(md):
+    """Move ## headings down a level, outside code blocks only."""
+    out, fence = [], False
+    for line in md.split("\n"):
+        if line.strip().startswith(FENCE):
+            fence = not fence
+        out.append("#" + line if not fence and line.startswith("## ") else line)
+    return "\n".join(out)
+
+
 def llms(lead, commands, items, posts):
     """llms.txt (llmstxt.org): a map of the site for AI agents, and
     llms-full.txt with the full Markdown of the FAQ and the articles, so an
@@ -295,7 +305,7 @@ def llms(lead, commands, items, posts):
     # move down a level so the outline stays unambiguous.
     absolute = lambda md: re.sub(LINK, lambda m: "[%s](%s)" % (m.group(1), link_target(m.group(2))), md)
     full = short + "".join("\n## %s\n\n%s\n" % (plain(q), absolute(md)) for q, _, _, md in items) + "".join(
-        "\n## %s\n\n%s\n\n%s\n" % (a["title"], a["canonical_url"], re.sub(r"(?m)^## ", "### ", a["markdown"]))
+        "\n## %s\n\n%s\n\n%s\n" % (a["title"], a["canonical_url"], demote(a["markdown"]))
         for a in posts)
     return short, full
 
