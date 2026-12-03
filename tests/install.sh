@@ -1077,10 +1077,27 @@ PY
     "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | wc -l)" "2"
   bad="$out/bad"; mkdir -p "$bad/.claude-plugin"
   cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
-  sed '/^## FAQ$/,/^## /s/^No\. relevio runs locally/- No. relevio runs locally/' "$REPO/README.md" > "$bad/README.md"
+  sed '/^## FAQ$/,/^## /s/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/README.md" > "$bad/README.md"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
-  check "site: a bullet list in the FAQ stops the build, naming the line" \
-    "$(printf '%s' "$msg" | grep -c 'line [0-9]*: unsupported Markdown for the page')" "1"
+  check "site: a quote block in the FAQ stops the build, naming the line" \
+    "$(printf '%s' "$msg" | grep -c 'README.md line [0-9]*: unsupported Markdown for the page')" "1"
+  # Articles: one page per site/articles/*.md, listed on the home page and in
+  # the sitemap. Their front matter is dev.to's, so canonical_url must be the
+  # page's own address or the dev.to copy would point elsewhere.
+  missing=""
+  for f in "$REPO"/site/articles/*.md; do
+    s="$(basename "$f" .md)"
+    [ -f "$out/site/articles/$s/index.html" ] || missing="$missing [page $s]"
+    grep -q "href=\"articles/$s/\"" "$page" || missing="$missing [home $s]"
+    grep -q "/articles/$s/</loc>" "$out/site/sitemap.xml" || missing="$missing [sitemap $s]"
+  done
+  check "site: every article has its page, a home page link and a sitemap entry" "${missing:-all}" "all"
+  cp "$REPO/README.md" "$bad/README.md"
+  first="$(ls "$bad"/site/articles/*.md | head -1)"
+  sed -i 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: an article whose canonical_url is not its own page stops the build" \
+    "$(printf '%s' "$msg" | grep -c 'canonical_url must be https://')" "1"
   rm -rf "$out"
 else
   echo "  SKIP  site: build (no python3)"; SKIPS=$((SKIPS + 1))
