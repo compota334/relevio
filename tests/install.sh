@@ -1046,6 +1046,35 @@ check "README: ... and so is the marketplace listing's" \
   "$(jq -r '.plugins[0].description' "$REPO/.claude-plugin/marketplace.json")" "$lead"
 check "README: ... which fits GitHub's 350-character repo description" \
   "$([ "${#lead}" -le 350 ] && echo fits || echo "${#lead} chars")" "fits"
+# The website is built from the README (site/build.py), so its words cannot
+# drift: the opening paragraph, the install commands and every FAQ question
+# must reach the page, and Markdown the builder does not understand must stop
+# the build instead of rendering wrong.
+if command -v python3 >/dev/null 2>&1; then
+  out="$(mktemp -d)"
+  python3 -I "$REPO/site/build.py" "$out/site" >/dev/null 2>&1
+  check "site: builds from the README" "$?" "0"
+  check "site: carries the README's opening sentence" \
+    "$(grep -c '<p class="lead"><strong>Claude Code deletes your conversations after 30 days' "$out/site/index.html")" "1"
+  check "site: carries the install commands" \
+    "$(grep -c '/plugin install relevio@relevio' "$out/site/index.html")" "1"
+  missing=""
+  while IFS= read -r q; do
+    grep -qF ">${q//&/&amp;}</a></h3>" "$out/site/index.html" || missing="$missing [$q]"
+  done < <(awk '/^## FAQ$/{f=1;next} f&&/^## /{exit} f&&/^### /{sub(/^### /,"");print}' "$REPO/README.md")
+  check "site: every FAQ question of the README is on the page" "${missing:-all}" "all"
+  check "site: ships the GIF and the share image" \
+    "$(ls "$out/site/demo.gif" "$out/site/social-preview.png" 2>/dev/null | wc -l)" "2"
+  bad="$out/bad"; mkdir -p "$bad/docs"
+  cp -r "$REPO/site" "$bad/site"; cp -r "$REPO/docs/assets" "$bad/docs/assets"
+  sed '/^## FAQ$/,/^## /s/^No\. relevio runs locally/- No. relevio runs locally/' "$REPO/README.md" > "$bad/README.md"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: a list in the FAQ stops the build, naming the line" \
+    "$(printf '%s' "$msg" | grep -c 'unsupported Markdown for the page')" "1"
+  rm -rf "$out"
+else
+  echo "  SKIP  site: build (no python3)"; SKIPS=$((SKIPS + 1))
+fi
 if command -v python3 >/dev/null 2>&1; then
   check "docs: every link resolves, every doc is linked from the README" \
     "$(python3 -I "$REPO/tests/check_links.py" "$REPO")" "ok"

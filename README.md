@@ -145,6 +145,63 @@ branch:
   stopped. Guards fire at 85/90/95%, and at 99% a STOP LAW halts the agent
   until you confirm.
 
+## FAQ
+
+### Why does Claude Code delete my old conversations?
+
+Claude Code deletes every conversation older than `cleanupPeriodDays`, which
+is 30 days by default, silently and for every project on the machine. After
+that, `claude --resume` cannot open it. You can raise it yourself in
+`~/.claude/settings.json` (for example `"cleanupPeriodDays": 36500`, 100
+years); relevio does that for you and tells you the value it had before. An
+open Claude Code bug can still delete some conversations, so relevio also
+offers an [encrypted archive](#archiving-every-conversation) that keeps a
+copy of each one.
+
+### How do I turn off auto-compact in Claude Code?
+
+Claude Code has three automatic compactions: `autoCompactEnabled` (when the
+window fills), `precomputeCompactionEnabled` and `idleCompaction` (a long
+conversation left idle for about an hour). Setting all three to `false` in
+your settings turns them off; relevio sets them for you
+([details](docs/reference.md#claude-codes-automatic-compaction-is-turned-off)).
+With compaction off, an old conversation keeps its full detail and can be
+reopened weeks later.
+
+### What happens when the context window fills up?
+
+With auto-compact on, Claude Code replaces the conversation with a summary,
+and the fine detail of the work (what was tried, what failed, what is half
+done) is gone. The agent cannot see how full its own window is, so it may
+start a large change at 85% and hit the wall in the middle. relevio tells the
+agent its usage in tokens about every 10%, and at 80% has it close the session
+with a written handoff while there is still room to do it well.
+
+### How do I continue tomorrow without losing context?
+
+End the session with a handoff: a dated file in `docs/handoff/` with what was
+done (with commit hashes), what is pending and why. The next session opens
+with `/kickoff`, which reads that handoff before touching code and asks which
+branch to continue on. The old conversation itself stays reopenable with
+`claude --resume <session-id>`, and `/revisit <topic>` finds it for you.
+
+### Does it work for a team?
+
+Yes. Each branch is a lane with its own handoffs, `/kickoff` shows a board of
+who has open work where, and a trace answers who touched a file. See
+[docs/teams.md](docs/teams.md).
+
+### Does it work with ZCode or GLM models?
+
+Yes. relevio runs as a plugin in [ZCode](#zcode-zai-support), and GLM models
+plugged into Claude Code are recognized with their real window size.
+
+### Does it send my code or conversations anywhere?
+
+No. relevio runs locally as shell scripts in your project. The encrypted
+archive stays in `~/.relevio/` unless you choose to add a copy off the
+machine. relevio is free and open source under the [MIT](LICENSE) license.
+
 ## Install
 
 There are two ways to get relevio: as a **Claude Code plugin** (simplest,
