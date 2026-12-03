@@ -31,10 +31,13 @@ SITE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(SITE)
 REPO = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8"))["repository"]
 OWNER, NAME = REPO.rstrip("/").split("/")[-2:]
-PAGE = "https://%s.github.io/%s/" % (OWNER, NAME)
+HOST = OWNER + ".github.io"
+PAGE = "https://%s/%s/" % (HOST, NAME)
 ASSETS = ["demo.mp4", "social-preview.png"]
 STATIC = ["site.js"]
-INDEXNOW = re.compile(r"^[0-9a-f]{32}\.txt$")  # IndexNow key file: <key>.txt holding <key>
+# IndexNow key: public by design (published as <key>.txt), it only proves that
+# requests about pages under this site come from its owner.
+INDEXNOW_KEY = "0d35ba040bb047c90d56e729e3c4a020"
 ARTICLES = os.path.join(SITE, "articles")
 FRONT_KEYS = {"title", "published", "description", "tags", "canonical_url"}
 LINK = r"\[([^\]]+)\]\(([^)\s]+)\)"
@@ -269,23 +272,31 @@ def faq(lines):
         answer, texts = blocks(body[a + 1:b], start + a + 1)
         if not texts:
             fail("README.md FAQ question has no answer: " + q)
-        items.append((q, answer, " ".join(texts)))
+        items.append((q, answer, " ".join(texts), "\n".join(body[a + 1:b]).strip()))
     return items
 
 
 def llms(lead, commands, items, posts):
     """llms.txt (llmstxt.org): a map of the site for AI agents, and
-    llms-full.txt with the full text of the FAQ and the articles, so an agent
-    that lands here can answer from it without parsing HTML."""
-    faq_links = "".join("- [%s](%s#%s)\n" % (plain(q), PAGE, slug(q)) for q, _, _ in items)
-    art_links = "".join("- [%s](%s): %s\n" % (a["title"], a["canonical_url"], a["description"]) for a in posts)
-    short = ("# relevio\n\n> %s\n\nrelevio is a free, open source (MIT) Claude Code plugin. Install it from"
-             " inside Claude Code:\n\n```\n%s\n```\n\nThe next steps are in the [Quick start](%s#install)."
-             "\n\n## FAQ\n\n%s\n## Articles\n\n%s\n## Source\n\n- [GitHub repository](%s)\n"
-             "- [Full text of this site for language models](%sllms-full.txt)\n"
-             % (plain(lead), "\n".join(commands), PAGE, faq_links, art_links, REPO, PAGE))
-    full = short + "".join("\n## %s\n\n%s\n" % (plain(q), text) for q, _, text in items) + "".join(
-        "\n## %s\n\n%s\n%s\n" % (a["title"], a["canonical_url"], a["markdown"]) for a in posts)
+    llms-full.txt with the full Markdown of the FAQ and the articles, so an
+    agent that lands here can answer from it without parsing HTML."""
+    short = "\n\n".join([
+        "# relevio",
+        "> " + plain(lead),
+        "Install it from inside Claude Code:\n\n```\n%s\n```" % "\n".join(commands),
+        "The next steps are in the [Quick start](%s#install)." % PAGE,
+        "## FAQ\n\n" + "\n".join("- [%s](%s#%s)" % (plain(q), PAGE, slug(q)) for q, *_ in items),
+        "## Articles\n\n" + "\n".join(
+            "- [%s](%s): %s" % (a["title"], a["canonical_url"], a["description"]) for a in posts),
+        "## Source\n\n- [GitHub repository](%s)\n"
+        "- [Full text of this site for language models](%sllms-full.txt)" % (REPO, PAGE),
+    ]) + "\n"
+    # Each source sits under its own ## title; an article's own ## headings
+    # move down a level so the outline stays unambiguous.
+    absolute = lambda md: re.sub(LINK, lambda m: "[%s](%s)" % (m.group(1), link_target(m.group(2))), md)
+    full = short + "".join("\n## %s\n\n%s\n" % (plain(q), absolute(md)) for q, _, _, md in items) + "".join(
+        "\n## %s\n\n%s\n\n%s\n" % (a["title"], a["canonical_url"], re.sub(r"(?m)^## ", "### ", a["markdown"]))
+        for a in posts)
     return short, full
 
 
@@ -294,7 +305,7 @@ def write(out, name, text):
         f.write(text)
 
 
-def build(out):
+def build(out, indexnow=None):
     lines = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read().split("\n")
     if lines[0] != "# relevio":
         fail("README.md does not start with '# relevio'")
@@ -308,9 +319,9 @@ def build(out):
 
     faq_html = "\n".join(
         '<section class="q" id="{id}"><h3><a href="#{id}">{q}</a></h3>{a}</section>'
-        .format(id=slug(q), q=inline(q), a=answer) for q, answer, _ in items)
-    commands = re.findall(r"^\s*(/plugin .*)$", "\n".join(quick), re.M)
-    posts = articles([c.strip() for c in commands])
+        .format(id=slug(q), q=inline(q), a=answer) for q, answer, _, _ in items)
+    commands = [c.strip() for c in re.findall(r"^\s*(/plugin .*)$", "\n".join(quick), re.M)]
+    posts = articles(commands)
     home = page("template.html", "", "relevio: keep Claude Code from deleting and compacting your conversations",
                 plain(lead), PAGE, "website", [
         {"@context": "https://schema.org", "@type": "SoftwareApplication",
@@ -321,7 +332,7 @@ def build(out):
         {"@context": "https://schema.org", "@type": "FAQPage",
          "mainEntity": [{"@type": "Question", "name": plain(q),
                          "acceptedAnswer": {"@type": "Answer", "text": text}}
-                        for q, _, text in items]},
+                        for q, _, text, _ in items]},
     ], {
         "{{LEAD}}": inline(lead),
         "{{REPO}}": REPO,
@@ -348,13 +359,11 @@ def build(out):
              "about": {"@type": "SoftwareApplication", "name": "relevio", "url": PAGE}},
             {"{{TITLE}}": html.escape(a["title"]), "{{DESCRIPTION}}": html.escape(a["description"]),
              "{{BODY}}": a["body"]}))
-    keys = [f for f in os.listdir(SITE) if INDEXNOW.match(f)]
-    if len(keys) != 1 or open(os.path.join(SITE, keys[0]), encoding="utf-8").read() != keys[0][:-4]:
-        fail("site/ needs exactly one IndexNow key file <key>.txt whose content is <key>")
-    short, full = llms(lead, [c.strip() for c in commands], items, posts)
+    short, full = llms(lead, commands, items, posts)
     write(out, "llms.txt", short)
     write(out, "llms-full.txt", full)
-    for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC + keys)):
+    write(out, INDEXNOW_KEY + ".txt", INDEXNOW_KEY)
+    for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC)):
         for n in names:
             shutil.copy(os.path.join(src, n), os.path.join(out, n))
     urls = [PAGE] + [a["canonical_url"] for a in posts]
@@ -363,17 +372,17 @@ def build(out):
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
           + "".join("<url><loc>" + u + "</loc></url>" for u in urls) + "</urlset>\n")
     print("site/build.py: wrote %s (%d FAQ entries, %d articles)" % (out, len(items), len(posts)))
-    return urls, keys[0][:-4]
+    if indexnow:
+        with open(indexnow, "w", encoding="utf-8") as f:
+            json.dump({"host": HOST, "key": INDEXNOW_KEY, "keyLocation": PAGE + INDEXNOW_KEY + ".txt",
+                       "urlList": urls}, f)
 
 
 if __name__ == "__main__":
-    # --indexnow <file> also writes the IndexNow request that tells Bing and
-    # the other IndexNow engines every page of the site; the Pages workflow
-    # sends it after each deploy.
-    if len(sys.argv) not in (2, 4) or (len(sys.argv) == 4 and sys.argv[2] != "--indexnow"):
-        fail("usage: build.py <out dir> [--indexnow <request file>]")
-    urls, key = build(sys.argv[1])
-    if len(sys.argv) == 4:
-        host = PAGE.split("/")[2]
-        with open(sys.argv[3], "w", encoding="utf-8") as f:
-            json.dump({"host": host, "key": key, "keyLocation": PAGE + key + ".txt", "urlList": urls}, f)
+    import argparse
+    args = argparse.ArgumentParser(description="Build relevio's website.")
+    args.add_argument("out", help="output directory")
+    args.add_argument("--indexnow", metavar="FILE",
+                      help="also write the IndexNow request for every page (the Pages workflow sends it)")
+    a = args.parse_args()
+    build(a.out, a.indexnow)

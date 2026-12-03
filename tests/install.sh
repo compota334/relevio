@@ -1053,7 +1053,7 @@ check "README: ... which fits GitHub's 350-character repo description" \
 # build instead of rendering wrong.
 if command -v python3 >/dev/null 2>&1; then
   out="$(mktemp -d)"
-  python3 -I "$REPO/site/build.py" "$out/site" >/dev/null 2>&1
+  python3 -I "$REPO/site/build.py" "$out/site" --indexnow "$out/indexnow.json" >/dev/null 2>&1
   check "site: builds from the README" "$?" "0"
   page="$out/site/index.html"
   check "site: carries the README's opening paragraph" \
@@ -1096,21 +1096,18 @@ PY
   # llms-full.txt carries their text, and the IndexNow request lists exactly
   # the pages of the sitemap.
   missing="$(python3 -I - "$REPO" "$out/site" <<'PY'
-import json, os, re, subprocess, sys
+import json, os, re, sys
 repo, site = sys.argv[1], sys.argv[2]
 readme = open(os.path.join(repo, "README.md"), encoding="utf-8").read()
 faq = readme.split("\n## FAQ\n", 1)[1].split("\n## ", 1)[0]
 qs = re.findall(r"^### (.*)$", faq, re.M)
-titles = [re.search(r'^title: "(.*)"$', open(os.path.join(repo, "site/articles", f), encoding="utf-8").read(), re.M).group(1)
+titles = [re.search(r'^title: "?(.*?)"?$', open(os.path.join(repo, "site/articles", f), encoding="utf-8").read(), re.M).group(1)
           for f in sorted(os.listdir(os.path.join(repo, "site/articles"))) if f.endswith(".md")]
 short = open(os.path.join(site, "llms.txt"), encoding="utf-8").read()
 full = open(os.path.join(site, "llms-full.txt"), encoding="utf-8").read()
 bad = ["[llms.txt %s]" % t for t in qs + titles if "[%s](" % t not in short]
 bad += ["[llms-full.txt %s]" % t for t in qs + titles if "\n## %s\n" % t not in full]
-req = os.path.join(site, "..", "indexnow.json")
-subprocess.run([sys.executable, "-I", os.path.join(repo, "site/build.py"), site, "--indexnow", req],
-               check=True, capture_output=True)
-r = json.load(open(req))
+r = json.load(open(os.path.join(site, "..", "indexnow.json")))
 locs = re.findall(r"<loc>([^<]+)</loc>", open(os.path.join(site, "sitemap.xml")).read())
 if r["urlList"] != locs: bad.append("[indexnow urls differ from sitemap]")
 if not os.path.isfile(os.path.join(site, r["key"] + ".txt")): bad.append("[indexnow key file not published]")
