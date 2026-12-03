@@ -197,13 +197,12 @@ def build(out):
         "{{PAGE}}": PAGE,
         "{{REPO}}": REPO,
     }
-    for key, value in fills.items():
-        if key not in page:
-            fail("site/template.html has no " + key)
-        page = page.replace(key, value)
-    left = re.findall(r"\{\{\w+\}\}", page)
-    if left:
-        fail("site/template.html has unknown placeholders: " + ", ".join(sorted(set(left))))
+    found = set(re.findall(r"\{\{\w+\}\}", page))
+    if found != set(fills):
+        fail("site/template.html placeholders differ: missing %s, unknown %s"
+             % (sorted(set(fills) - found), sorted(found - set(fills))))
+    # One pass, so a placeholder written inside README text is never filled.
+    page = re.sub(r"\{\{\w+\}\}", lambda m: fills[m.group(0)], page)
 
     os.makedirs(out, exist_ok=True)
     write(out, "index.html", page)
