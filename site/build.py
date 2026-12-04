@@ -40,6 +40,9 @@ STATIC = ["site.js"]
 # IndexNow key: public by design (published as <key>.txt), it only proves that
 # requests about pages under this site come from its owner.
 INDEXNOW_KEY = "0d35ba040bb047c90d56e729e3c4a020"
+# Google Search Console ownership proof (HTML file method): public by design,
+# Google fetches <token>.html and expects exactly this one line.
+GOOGLE_VERIFICATION = "googleea67934c584612ce"
 ARTICLES = os.path.join(SITE, "articles")
 FRONT_KEYS = {"title", "published", "description", "tags", "canonical_url"}
 LINK = r"\[([^\]]+)\]\(([^)\s]+)\)"
@@ -413,6 +416,7 @@ def build(out, indexnow=None):
     write(out, "llms.txt", short)
     write(out, "llms-full.txt", full)
     write(out, INDEXNOW_KEY + ".txt", INDEXNOW_KEY)
+    write(out, GOOGLE_VERIFICATION + ".html", "google-site-verification: %s.html" % GOOGLE_VERIFICATION)
     for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC)):
         for n in names:
             shutil.copy(os.path.join(src, n), os.path.join(out, n))
