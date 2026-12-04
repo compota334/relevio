@@ -1119,10 +1119,13 @@ for u in locs[1:]:
     if len(re.findall(r'<li><a href="\.\./[a-z0-9-]+/">', html_)) != len(locs) - 2:
         bad.append("[related guides incomplete in %s]" % u)
 if not os.path.isfile(os.path.join(site, r["key"] + ".txt")): bad.append("[indexnow key file not published]")
+g = [f for f in os.listdir(site) if re.fullmatch(r"google[0-9a-f]+\.html", f)]
+if len(g) != 1 or open(os.path.join(site, g[0]), encoding="utf-8").read() != "google-site-verification: %s" % g[0]:
+    bad.append("[google search console file missing or malformed]")
 print(" ".join(bad) if qs and titles else "nothing to look for")
 PY
 )"
-  check "site: llms.txt, llms-full.txt, IndexNow, dates and related guides cover every page" "${missing:-all}" "all"
+  check "site: llms.txt, llms-full.txt, IndexNow, Search Console file, dates and related guides cover every page" "${missing:-all}" "all"
   cp "$REPO/README.md" "$bad/README.md"
   first="$(ls "$bad"/site/articles/*.md | head -1)"
   sed -i 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
