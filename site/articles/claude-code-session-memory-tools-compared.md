@@ -79,8 +79,8 @@ To start, `/relevio:kickoff` reads the latest handoff of your branch, shows open
 
 ## When relevio is the wrong pick
 
-- You want to search past sessions. relevio has no semantic or full-text search; `/revisit` finds sessions through the handoff index. claude-mem has keyword and semantic search.
-- You want memory that writes itself. relevio writes nothing until you ask for a handoff. Auto memory, claude-mem and claude-remember record as you go.
+- You want to search past sessions. relevio has no semantic or full-text search; `/relevio:revisit` finds sessions through the handoff index. claude-mem has keyword and semantic search.
+- You want memory that writes itself. relevio writes a handoff only when a session ends, when you ask for it or its 80% warning prompts the agent. Auto memory, claude-mem and claude-remember record as you go.
 - You are on Windows, or not in a git repository. relevio needs both Linux or macOS and git.
 - You want long sessions to keep going on their own. relevio turns compaction off on purpose, so a session that fills its window stops instead of being summarized ([why](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)).
 - You use agents other than Claude Code and ZCode. claude-mem covers Codex, Cursor, OpenCode and others.

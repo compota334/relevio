@@ -92,7 +92,7 @@ Raising `cleanupPeriodDays` stops the routine 30-day deletion. It has not stoppe
 
 So if a conversation matters, keep a copy outside `~/.claude/projects`, where the cleanup never looks, and make it run more often than the cleanup deletes. Any of the backups above will do.
 
-More on the cleanup itself: [Claude Code deletes your conversations after 30 days](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/). If what you lost was the context inside a session that is still there, that is auto-compact, a different problem: [how to turn off auto-compact](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/).
+More on the cleanup itself: [Claude Code deletes conversations after 30 days: the one-line fix](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/). If what you lost was the context inside a session that is still there, that is auto-compact, a different problem: [how to disable auto-compact](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/).
 
 ## If you want this automated
 
