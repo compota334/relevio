@@ -1,101 +1,95 @@
 ---
-title: "Claude Code session memory and handoff tools compared"
+title: "Claude Code memory between sessions: 8 tools compared"
 published: false
-description: "Eight ways to carry context from one Claude Code session to the next, from built-in auto memory to handoff plugins, described from their own docs."
+description: "Claude Code forgets everything between sessions. Eight tools that fix it, from built-in auto memory to handoff plugins, and which one fits your case."
 tags: claudecode, ai, productivity, devtools
 canonical_url: https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/
 ---
 
-Every Claude Code session starts with an empty context window, and the tools that fix that fall into two families. **Memory tools** record what happens and load it back automatically: Anthropic's built-in auto memory, claude-mem and claude-remember. **Handoff tools** have the agent write a document at the end of a session that the next one starts from: claude-handoff, cc-handoff, auto-handoff, handover and relevio. If you want the model to remember without you doing anything, pick from the first family; if you want a deliberate, readable note at each session boundary, pick from the second.
+Every new Claude Code session starts with an empty context window. The tools that fix this come in two kinds. Memory tools record what happens as you work and load it back on their own: Claude Code's built-in auto memory, claude-mem and claude-remember. Handoff tools have the agent write a note at the end of a session, and the next session starts from that note: claude-handoff, cc-handoff, auto-handoff, handover and relevio.
 
-Disclosure: I built relevio, one of the tools below. Every description here comes from the tool's own README or docs, read on December 3, 2026, and star counts are from the GitHub API as of December 2026.
+If you want it to just remember, with no effort from you, pick a memory tool. If you would rather have a readable note at each session boundary that you can check and correct, pick a handoff tool.
 
-## Claude Code's built-in memory (CLAUDE.md and auto memory)
+The short version, by situation:
 
-- **What it is:** two mechanisms in Claude Code itself. CLAUDE.md files hold instructions you write; auto memory holds notes Claude writes itself from your corrections and preferences ([docs](https://code.claude.com/docs/en/memory)).
-- **Where state lives:** CLAUDE.md in `~/.claude/CLAUDE.md` (you, all projects) or `./CLAUDE.md` (the project, shared through git). Auto memory in `~/.claude/projects/<project>/memory/`, machine-local and shared by all worktrees of a repository.
-- **How it starts a new session:** CLAUDE.md loads in every session; with auto memory on, the first 200 lines or 25KB of `MEMORY.md` load at session start.
-- **Install:** nothing to install. Auto memory is on by default in local sessions; `/memory` toggles it, or set `autoMemoryEnabled: false`.
-- **License:** part of Claude Code.
+- Zero setup, and you mostly need preferences and project rules to stick: CLAUDE.md plus auto memory, already in Claude Code.
+- Automatic capture with search, and you also use Codex, Cursor or OpenCode: claude-mem.
+- Automatic daily summaries stored inside the project folder: claude-remember.
+- A `/handoff` command that also opens the next session for you: claude-handoff.
+- Handoffs kept outside the repo and loaded only when you ask: cc-handoff.
+- You often walk away mid-session: auto-handoff writes one after 50 idle minutes.
+- One running document of learnings and dead ends: handover.
+- One handoff per session committed to git, with per-branch lanes for a team, and compaction and the 30-day deletion turned off: relevio.
+
+Disclosure: I built relevio. To keep this fair, every description below comes from each tool's own README or docs, read on December 3, 2026. Star counts are from the GitHub API, December 2026.
+
+## Built-in: CLAUDE.md and auto memory
+
+Claude Code has two mechanisms of its own ([docs](https://code.claude.com/docs/en/memory)). CLAUDE.md holds instructions you write: `~/.claude/CLAUDE.md` for all your projects, `./CLAUDE.md` for one project, shared through git. It loads in every session.
+
+Auto memory holds notes Claude writes itself from your corrections and preferences. It lives in `~/.claude/projects/<project>/memory/`, stays on your machine, and is shared by all worktrees of a repository. At session start the first 200 lines or 25KB of `MEMORY.md` load. It is on by default in local sessions; `/memory` toggles it, or set `autoMemoryEnabled: false`.
+
+Nothing to install, and it works alongside every tool below. It is built for durable facts about you and the project, not for "where did I leave off yesterday".
 
 ## claude-mem
 
-- **What it is:** a plugin that "runs a second agent beside it that takes notes while it works" ([README](https://github.com/thedotmack/claude-mem)). Hooks hand each tool call to a local worker, an observer turns that activity into observations, and the agent searches them through MCP tools and a mem-search skill.
-- **Where state lives:** SQLite at `~/.claude-mem/claude-mem.db`, with Chroma adding semantic search on top of keyword search. Cloud sync is opt-in; anonymous usage analytics are on by default and can be disabled.
-- **How it starts a new session:** the agent gets a compact index of relevant observations and fetches details on demand. Memory injection starts on the second session in a project.
-- **Install:** `npx claude-mem install`, or `/plugin marketplace add thedotmack/claude-mem` then `/plugin install claude-mem`. It works with Claude Code, Codex, Cursor, OpenCode and other agents. The observer can run on a hosted service (30-day trial), your own OpenRouter or Gemini key, or your Anthropic plan.
-- **License:** Apache-2.0. 121,580 stars as of December 2026.
+The heavyweight of the group, with 121,580 stars. It "runs a second agent beside it that takes notes while it works" ([README](https://github.com/thedotmack/claude-mem)). Hooks hand each tool call to a local worker, an observer turns that activity into observations, and the agent searches them through MCP tools and a mem-search skill. A new session gets a compact index of relevant observations and fetches details on demand. Memory injection starts on the second session in a project.
+
+Storage is SQLite at `~/.claude-mem/claude-mem.db`, with Chroma adding semantic search on top of keyword search. Cloud sync is opt-in. Anonymous usage analytics are on by default and can be turned off, which is worth knowing before you install.
+
+Install with `npx claude-mem install`, or `/plugin marketplace add thedotmack/claude-mem` then `/plugin install claude-mem`. The observer can run on a hosted service (30-day trial), your own OpenRouter or Gemini key, or your Anthropic plan. It also works with Codex, Cursor, OpenCode and other agents. Apache-2.0.
 
 ## claude-remember
 
-- **What it is:** a plugin that saves sessions automatically, compresses them through Haiku into layered daily summaries, and loads them back at session start ([README](https://github.com/Digital-Process-Tools/claude-remember)).
-- **Where state lives:** `.remember/` inside the project by default, or `~/.remember/<slug>/` in external storage mode. Files include `remember.md` (the handoff note from the last session), `now.md`, `today-*.md`, `recent.md` and `archive.md`.
-- **How it starts a new session:** a SessionStart hook injects those files into context, with no prompt from you.
-- **Install:** `/plugin marketplace add Digital-Process-Tools/claude-marketplace` then `/plugin install remember@dpt-plugins`. Needs Python 3.9+, `jq` and a Claude CLI with Haiku access; the README estimates under $0.01 per session save.
-- **License:** a custom "Community License" (free for personal, educational and internal business use, per its LICENSE file). 219 stars as of December 2026.
+Saves sessions automatically, compresses them through Haiku into layered daily summaries, and a SessionStart hook loads them back without you asking ([README](https://github.com/Digital-Process-Tools/claude-remember)). Files live in `.remember/` inside the project (or `~/.remember/<slug>/` in external storage mode): `remember.md` is the note from the last session, then `now.md`, `today-*.md`, `recent.md` and `archive.md`.
+
+Install with `/plugin marketplace add Digital-Process-Tools/claude-marketplace` then `/plugin install remember@dpt-plugins`. Needs Python 3.9+, `jq` and a Claude CLI with Haiku access; the README estimates under $0.01 per session save. The license is a custom "Community License", free for personal, educational and internal business use per its LICENSE file, so read it if that matters to you. 219 stars.
 
 ## claude-handoff (392fyc)
 
-- **What it is:** a `/handoff` skill that synthesizes the conversation into a self-contained "Starting Prompt" and can launch the next session for you ([README](https://github.com/392fyc/claude-handoff)).
-- **Where state lives:** `~/.claude/projects/<encoded-cwd>/memory/session-handoff.md`, inside Claude Code's auto memory folder.
-- **How it starts a new session:** it optionally opens a new terminal tab running `claude`, and a SessionStart hook injects the handoff document as context. It runs only when you type `/handoff`.
-- **Install:** `claude plugin marketplace add 392fyc/claude-handoff` then `claude plugin install claude-handoff@claude-handoff`. Python 3.8+, standard library only.
-- **License:** MIT.
+A `/handoff` skill that turns the conversation into a self-contained "Starting Prompt" ([README](https://github.com/392fyc/claude-handoff)). It saves it to `~/.claude/projects/<encoded-cwd>/memory/session-handoff.md`, inside auto memory's folder. It can open a new terminal tab running `claude`, and a SessionStart hook injects the handoff there. It only runs when you type `/handoff`.
+
+Install with `claude plugin marketplace add 392fyc/claude-handoff` then `claude plugin install claude-handoff@claude-handoff`. Python 3.8+, standard library only. MIT.
 
 ## cc-handoff (rhuss)
 
-- **What it is:** a plugin whose `/handoff` writes a narrative document with five sections: Session Summary, Key Decisions, Unfinished Work, Context & Gotchas, and Next Steps ([README](https://github.com/rhuss/cc-handoff)).
-- **Where state lives:** `~/.claude/handoffs/<project>/`, with YAML front matter (project, timestamp, branch, summary). Loaded handoffs move to `consumed/`, and retention limits are configurable.
-- **How it starts a new session:** a SessionStart hook tells you how many handoffs are pending; you say "load handoff" or "load latest handoff".
-- **Install:** clone the repository and run `make install`.
-- **License:** Apache-2.0.
+`/handoff` writes a narrative document with five sections: Session Summary, Key Decisions, Unfinished Work, Context & Gotchas, and Next Steps ([README](https://github.com/rhuss/cc-handoff)). Handoffs go to `~/.claude/handoffs/<project>/` with YAML front matter (project, timestamp, branch, summary), so they stay out of your repo. At session start a hook tells you how many are pending, and you say "load handoff" or "load latest handoff". Loaded ones move to `consumed/`; retention limits are configurable.
+
+Install by cloning the repository and running `make install`. Apache-2.0.
 
 ## auto-handoff (obie)
 
-- **What it is:** a plugin that runs a handoff command after a session has been idle for 50 minutes, while the one-hour prompt cache is still warm ([README](https://github.com/obie/auto-handoff)).
-- **Where state lives:** the bundled skill writes `docs/handoffs/<timestamp>-<slug>.md` (goal, status, decisions, dead ends, files, next steps, open questions) and commits nothing.
-- **How it starts a new session:** a fresh session resumes from that file; the idle time and the command are configurable, so it can trigger another handoff tool.
-- **Install:** `/plugin marketplace add obie/auto-handoff` then `/plugin install auto-handoff@auto-handoff`. It uses the function hooks plugin API, which the README describes as early access.
-- **License:** MIT. 106 stars as of December 2026.
+This one solves a specific problem: you step away and the session goes cold. After 50 idle minutes, while the one-hour prompt cache is still warm, it runs a handoff command ([README](https://github.com/obie/auto-handoff)). The bundled skill writes `docs/handoffs/<timestamp>-<slug>.md` (goal, status, decisions, dead ends, files, next steps, open questions) and commits nothing. The idle time and the command are configurable, so it can trigger another tool's handoff instead.
+
+Install with `/plugin marketplace add obie/auto-handoff` then `/plugin install auto-handoff@auto-handoff`. It uses the function hooks plugin API, which the README calls early access. MIT, 106 stars.
 
 ## handover (marcj)
 
-- **What it is:** a `/handover` skill meant for use around 80% context, plus a `/takeover` skill to recover a session closed without one and an optional statusline showing context usage ([README](https://github.com/marcj/handover)).
-- **Where state lives:** one living document, `.claude/handover.md`, that accumulates learnings, dead ends and a generation log across sessions. Each handover also makes a WIP commit.
-- **How it starts a new session:** you tell the next agent to read `.claude/handover.md`, which includes an init checklist.
-- **Install:** ask Claude to install it from the repository, or copy the skill files into `.claude/skills/` by hand.
-- **License:** MIT, as stated in the README.
+Instead of one file per session, handover keeps one living document, `.claude/handover.md`, that accumulates learnings, dead ends and a generation log ([README](https://github.com/marcj/handover)). You run `/handover` at around 80% context; each run also makes a WIP commit. If a session closed without one, `/takeover` recovers it. There is an optional statusline showing context usage. The next agent starts when you tell it to read `.claude/handover.md`, which includes an init checklist.
+
+Install by asking Claude to install it from the repository, or copy the skill files into `.claude/skills/`. MIT, per the README.
 
 ## relevio
 
-- **What it is:** a plugin that makes every session end with a written handoff the next one starts from ([README](https://github.com/compota334/relevio)). It turns off Claude Code's 30-day conversation deletion (`cleanupPeriodDays` to 36500) and its three automatic compactions, and tells the agent its context usage in tokens about every 10%, with the close-out checklist arriving at 80%.
-- **Where state lives:** one dated file per session in `docs/handoff/`, committed to git. Its header (date, branch, commit range, touched areas, the `claude --resume` command) is computed from git, and a generated `INDEX.md` catalogs every handoff on every branch. An optional archive keeps an age-encrypted copy of every conversation in `~/.relevio/`.
-- **How it starts a new session:** `/relevio:kickoff` reads the latest handoff of your branch, shows a board of open work per branch, and asks which branch to continue on. Teams get one lane per branch ([teams](https://github.com/compota334/relevio/blob/main/docs/teams.md)).
-- **Install:** the plugin commands at the end of this article, or a script installer that commits it into one repository. Needs Linux or macOS, a git repository and `jq`.
-- **License:** MIT.
+Mine, so read this one with that in mind ([README](https://github.com/compota334/relevio)). Every session ends with a written handoff, one dated file per session in `docs/handoff/`, committed to git. The header (date, branch, commit range, touched areas, the `claude --resume` command) is computed from git rather than written by the model, and a generated `INDEX.md` lists every handoff on every branch.
 
-## When relevio is the wrong choice
+It also changes two Claude Code defaults: it sets `cleanupPeriodDays` to 36500 so conversations are not deleted after 30 days, and it turns off the three automatic compactions. It tells the agent its context usage in tokens about every 10%, and the close-out checklist arrives at 80%. An optional archive keeps an age-encrypted copy of every conversation in `~/.relevio/`.
 
-- **You want search over past sessions.** relevio has no semantic or full-text search; `/revisit` finds sessions through the handoff index. claude-mem offers keyword and semantic search.
-- **You want memory the model writes automatically.** relevio writes nothing until a handoff is asked for. Auto memory, claude-mem and claude-remember record as you work.
-- **You are not in a git repository, or you are on Windows.** relevio needs a git repository and supports Linux and macOS.
-- **You want sessions to keep going by themselves.** relevio deliberately turns compaction off, so a session that fills its window stops instead of being summarized ([why](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)).
-- **You use agents other than Claude Code and ZCode.** claude-mem also supports Codex, Cursor, OpenCode and other agents.
+To start, `/relevio:kickoff` reads the latest handoff of your branch, shows open work per branch, and asks which one to continue. On a team each branch is its own lane ([teams](https://github.com/compota334/relevio/blob/main/docs/teams.md)). Needs Linux or macOS, a git repository and `jq`. MIT.
 
-## How to choose
+## When relevio is the wrong pick
 
-- If you want zero setup and short, durable preferences, use CLAUDE.md and auto memory.
-- If you want automatic capture plus search across many agents, use claude-mem.
-- If you want automatic layered summaries stored in the project folder, use claude-remember.
-- If you want `/handoff` to open the next session for you, use 392fyc/claude-handoff.
-- If you want handoffs kept outside the repository and loaded on request, use cc-handoff.
-- If you walk away from sessions and want a handoff written before the cache expires, use auto-handoff.
-- If you want one living document that accumulates learnings, use marcj/handover.
-- If you want per-session handoffs in git with git-computed headers, no compaction or 30-day deletion, and per-branch lanes for a team, use relevio.
+- You want to search past sessions. relevio has no semantic or full-text search; `/revisit` finds sessions through the handoff index. claude-mem has keyword and semantic search.
+- You want memory that writes itself. relevio writes nothing until you ask for a handoff. Auto memory, claude-mem and claude-remember record as you go.
+- You are on Windows, or not in a git repository. relevio needs both Linux or macOS and git.
+- You want long sessions to keep going on their own. relevio turns compaction off on purpose, so a session that fills its window stops instead of being summarized ([why](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)).
+- You use agents other than Claude Code and ZCode. claude-mem covers Codex, Cursor, OpenCode and others.
 
-These tools are not exclusive: CLAUDE.md works alongside any of them, and auto-handoff can trigger another plugin's handoff command. Whatever you choose, check that old conversations survive Claude Code's default 30-day cleanup ([details](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)).
+## Mixing them
 
-## Trying relevio
+These tools are not exclusive. CLAUDE.md works with any of them, and auto-handoff can trigger another plugin's handoff command. Whatever you pick, check that your old conversations survive Claude Code's default 30-day cleanup ([details](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)).
+
+To try relevio:
 
 ```
 /plugin marketplace add compota334/relevio

@@ -1,99 +1,93 @@
 ---
-title: "How to continue a Claude Code session the next day without losing context"
+title: "How to continue yesterday's Claude Code session (and when you shouldn't)"
 published: false
-description: "What claude --continue and claude --resume really restore, where they fall short, and how CLAUDE.md plus a handoff file carry context across sessions."
+description: "claude --continue reopens your last session, claude --resume lets you pick one. What they restore, what they lose, and a better way to start day two."
 tags: claudecode, ai, productivity, devtools
 canonical_url: https://compota334.github.io/relevio/articles/continue-claude-code-session-next-day/
 ---
 
-To continue a Claude Code session the next day, run `claude --continue` in the same project directory to reopen the most recent conversation, or `claude --resume` to pick an older one. That works as long as the transcript still exists and has not been compacted into a summary. For work that spans days, the reliable method is to keep durable project facts in `CLAUDE.md` and end each session with a short handoff file that the next session reads first.
+Open a terminal in the same project directory and run:
 
-## claude --continue vs --resume
+```bash
+claude --continue
+```
 
-Claude Code saves every conversation as you work, so you can return to it after closing the terminal. The [session docs](https://code.claude.com/docs/en/sessions) list the entry points:
+That reopens the most recent conversation in that directory. If yesterday's session wasn't the last one, run `claude --resume` instead and pick it from the list.
 
-- `claude --continue` (or `claude -c`) reopens the most recent session in the current directory.
-- `claude --resume` (or `claude -r`) with no argument opens an interactive session picker.
-- `claude --resume <name>` or `claude --resume <session-id>` resumes that session directly.
-- `/resume` switches to another session from inside a running one; its alias is `/continue`.
+That's usually all you need. The rest of this page is about the cases where it doesn't work, and why for multi-day work you may not want to reopen the old session at all.
 
-So `--continue` is "pick up whatever I was doing last here", and `--resume` is "let me choose". The [CLI reference](https://code.claude.com/docs/en/cli-reference) adds a detail that matters for the next morning: `--continue` skips sessions created with `claude -p` or the Agent SDK. If yesterday's last run was a script, `--continue` will not open it; `claude --resume <session-id>` will.
+## If --continue opens the wrong session, or nothing
 
-Names make resuming easier than IDs. Start with `claude -n auth-refactor`, or rename mid-session with `/rename auth-refactor` ([commands reference](https://code.claude.com/docs/en/commands)), and tomorrow you type:
+A few things trip people up, all from the [session docs](https://code.claude.com/docs/en/sessions) and the [CLI reference](https://code.claude.com/docs/en/cli-reference):
+
+- **Wrong directory.** `--continue` (or `-c`) only looks at sessions from the directory you're in.
+- **Your last run was a script.** `--continue` skips sessions created with `claude -p` or the Agent SDK. Use `claude --resume <session-id>` for those.
+- **You're already inside Claude Code.** Type `/resume` (alias `/continue`) to switch sessions without quitting.
+- **The transcript is gone.** Transcripts live in `~/.claude/projects/<project>/<session-id>.jsonl` and are deleted after `cleanupPeriodDays`, 30 days by default ([details](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored)). Past that, there is nothing to resume. Raising the setting is a one-line change ([how to stop the deletion](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)).
+
+To make tomorrow easier, name the session. Start with `claude -n auth-refactor`, or run `/rename auth-refactor` mid-session ([commands reference](https://code.claude.com/docs/en/commands)). Then:
 
 ```bash
 claude --resume auth-refactor
 ```
 
-If you want to try a different direction without touching the original conversation, add `--fork-session`, which gives the resumed session a new ID:
+If you want to try a different approach without touching the original conversation, `claude --continue --fork-session` resumes it under a new session ID.
 
-```bash
-claude --continue --fork-session
-```
+## What comes back and what doesn't
 
-## What a resumed session actually restores
+Resuming loads the conversation history (messages, tool calls and their results), the model, and in most terminal cases the permission mode ([what a resumed session restores](https://code.claude.com/docs/en/sessions#what-a-resumed-session-restores)).
 
-Per the [session docs](https://code.claude.com/docs/en/sessions#what-a-resumed-session-restores), resuming loads the conversation history (messages, tool calls and results), the model, and in most terminal cases the permission mode. Some launch flags are not restored and must be passed again, for example `--mcp-config`, `--add-dir`, `--settings` and `--allowedTools`. Background Bash and monitor tasks are not restored either.
+It does not restore some launch flags, such as `--mcp-config`, `--add-dir`, `--settings` and `--allowedTools`. Pass them again. Background Bash and monitor tasks don't come back either.
 
-There is one important exception in that history: if the session was compacted, it opens at a `Conversation compacted` row, and the messages that compaction summarized are not loaded again.
+And if the session was compacted, it opens at a `Conversation compacted` row. Whatever got summarized is not loaded again. That summary is often where the useful part went: what you tried, what failed, why you picked one approach over another ([how to turn auto-compact off](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)).
 
-## The limits of resuming
+## Why reopening a long session is a bad place to start work
 
-Resuming is the right tool for yesterday's session. It gets weaker the further back you go:
+A session that ended near the top of its context window comes back near the top of its context window. You pay to reload all of it, and then you have little room left for today's task. The docs even mention a "Resume this conversation?" dialog that can appear on Pro, Max and Ultra plans when you resume a long conversation after a long break, with an estimate of how much of your 5-hour usage limit it would use.
 
-1. **The transcript can be gone.** Transcripts live at `~/.claude/projects/<project>/<session-id>.jsonl`, and Claude Code deletes them after `cleanupPeriodDays`, 30 days by default ([where transcripts are stored](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored)). After that, `--resume` cannot open it. Raising the setting is a one-line change ([how to stop the deletion](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)).
-2. **The detail may already be a summary.** Auto-compact replaces a full context window with a summary, so what was tried, what failed and why a decision was made may not survive ([how to turn auto-compact off](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)).
-3. **A long transcript is a lot to reload.** A session that ended near the top of its window comes back near the top of its window, with little room for new work. The docs even describe a "Resume this conversation?" dialog that can appear on Pro, Max and Ultra plans when you resume a long conversation after a long break, estimating the share of your 5-hour usage limit it would use.
+So: resume the old session when you want to ask it something ("why did we drop the queue approach?"). For new work, start a fresh session and give it a short written summary of where things stand.
 
-The third point is the one people underestimate. Reopening a week-old, nearly full session to continue working means paying for the whole history again and then running out of room halfway through the next task. A resumed old session is good for asking "why did we do X?"; it is a poor place to start new work.
+## The two files that carry context between days
 
-## How to persist context across sessions
+Each session starts with an empty context window. The [memory docs](https://code.claude.com/docs/en/memory) point to `CLAUDE.md` for what should carry over. Split what you know into two kinds:
 
-Two files do most of the work, and they hold different kinds of information.
+**Facts that will still be true next month** go in `CLAUDE.md` (at `./CLAUDE.md` or `./.claude/CLAUDE.md`): build and test commands, conventions, architectural decisions. The docs suggest keeping it under about 200 lines. `/init` creates one and `/memory` edits it.
 
-**CLAUDE.md is for durable project facts.** The [memory docs](https://code.claude.com/docs/en/memory) say each session begins with a fresh context window, and that `CLAUDE.md` files carry knowledge across sessions. A project one lives at `./CLAUDE.md` or `./.claude/CLAUDE.md`, and the docs suggest it hold build and test commands, coding standards, architectural decisions, naming conventions and common workflows, kept under about 200 lines. `/init` creates one and `/memory` edits it. Facts that are true next month belong here.
+**Where today's work stands** goes in a dated note, for example `docs/handoff/2026-12-03_retry-logic.md`. "The migration is half written, the retry test still fails, and the queue approach is out because of ordering" is true today and wrong next week. In `CLAUDE.md` it would be loaded into every future session.
 
-**A handoff file is for session state.** "The migration is half written, the test for the retry path still fails, and we ruled out the queue approach because of ordering" is not a project rule. It is true today and stale in a week. Putting it in `CLAUDE.md` would load yesterday's state into every future session. It belongs in a dated note instead, for example:
+Commit the handoffs. They then travel with the code and don't depend on what happens to `~/.claude`. Don't overwrite old ones; the newest is where you start, the rest are history.
 
-```
-docs/handoff/2026-12-03_retry-logic.md
-```
+## What to put in the handoff
 
-Keep handoffs in the repository and commit them, so they travel with the code and survive whatever happens to `~/.claude`. Never overwrite an old one; the dates are what let the newest one be the starting point and the rest be history.
+Write it before you close the session, while Claude still has everything loaded. Ask it to cover:
 
-## How to write a good session handoff
+1. What the work is and why, in two or three sentences.
+2. What got done, with commit hashes, so the next session can check against `git log` instead of trusting the note.
+3. Which files were touched.
+4. Lessons that cost real effort, and only those.
+5. Pending work, next step first.
+6. Why each open item is still open.
+7. Anything git doesn't show: running services, which environment is the source of truth, long jobs that can be resumed.
 
-A handoff is written for a reader with no memory of the session: the next agent, or you after a weekend. Write it before closing, while the understanding is still loaded, in roughly this order:
+Item 6 is the one that saves the most time. "Retry fix pending" tells the next session nothing. "The obvious fix breaks idempotency because the webhook can arrive twice" saves it from rediscovering that the hard way. Rereading a file is cheap; rediscovering three dead ends is not.
 
-1. **Context**: what the work is and why, in two or three sentences.
-2. **What was done, with commit hashes**: so the next session can check each claim against `git log` instead of trusting it.
-3. **Files touched**: where to look first.
-4. **Lessons learned**: only the ones that cost real effort.
-5. **Pending work, in order**: the next step first, not an unsorted wish list.
-6. **Why things were left open**: the reasoning, not just the title. "Retry fix pending" is a title; "the obvious fix breaks idempotency because the webhook can arrive twice" is reasoning.
-7. **State git does not capture**: running services, which environment is the source of truth, long jobs that can be resumed.
+Next morning, open a fresh session and make the first message: "read the latest handoff in `docs/handoff/` before touching any code." Yesterday's conversation is still there for questions via `claude --resume`.
 
-The sixth item is the most valuable. The next session can re-read a file cheaply, but re-deriving that three approaches were already ruled out can cost it half a window.
+There is no built-in handoff feature as of this writing. The request is [anthropics/claude-code#11455](https://github.com/anthropics/claude-code/issues/11455), "Session Handoff / Continuity Support", opened in November 2025.
 
-Then start the next day with a fresh session whose first message is "read the latest handoff in `docs/handoff/` before touching any code". Keep yesterday's conversation available for questions with `claude --resume`.
+## If you'd rather not do this by hand
 
-## Is there built-in session handoff?
+I wrote [relevio](https://compota334.github.io/relevio/), a free, open source Claude Code plugin, to make this routine automatic. What it does:
 
-Not as of this writing. The feature request [anthropics/claude-code#11455](https://github.com/anthropics/claude-code/issues/11455), "Session Handoff / Continuity Support", opened in November 2025, describes exactly this problem (multi-day workflows that force you to re-brief Claude every morning) and is still open.
+- Tells the agent how full its context window is, in tokens, about every 10%, and at 80% gives it the checklist to close the session with a handoff.
+- Writes handoffs to `docs/handoff/YYYY-MM-DD_<short-title>.md` and keeps a generated index in `docs/handoff/INDEX.md`.
+- `/relevio:kickoff` opens a session from the latest handoff of your branch; `/relevio:handoff` writes one.
+- Each handoff records the `claude --resume <session-id>` command for its conversation, and `/relevio:revisit <topic>` finds an old session for you.
+- Turns off Claude Code's three automatic compactions, raises `cleanupPeriodDays` to 36500, and can optionally keep an encrypted copy of every conversation.
 
-## Doing all of this automatically
-
-I built [relevio](https://compota334.github.io/relevio/), a free and open source Claude Code plugin, to make this cycle the default. It:
-
-- tells the agent how full its context window is, in tokens, about every 10%, and at 80% hands it the checklist to close with a handoff;
-- writes handoffs to `docs/handoff/YYYY-MM-DD_<short-title>.md` with commit hashes, pending work and the reasoning behind anything left open, and catalogs them in `docs/handoff/INDEX.md`;
-- gives you `/kickoff` to open the next session from the latest handoff of your branch, and `/handoff` to write one;
-- records in each handoff a `Resume:` line with `claude --resume <session-id>`, and `/revisit <topic>` finds an old session and gives you that command;
-- turns off the three automatic compactions and raises `cleanupPeriodDays` to 36500, and optionally keeps an encrypted copy of every conversation.
+It doesn't change what `--resume` restores, and the handoff is still written by the agent, so it is only as good as what the session knew. What relevio adds is the timing and the routine: the warning comes while there is still room to write it.
 
 ```
 /plugin marketplace add compota334/relevio
 /plugin install relevio@relevio
 ```
-
-Whether you use relevio or a handoff file written by hand, the habit is the same: end each session on purpose, and start the next one from a note instead of from a week of transcript.

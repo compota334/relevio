@@ -1,97 +1,70 @@
 ---
-title: "Claude Code context window full: what happens and how to keep working"
+title: "Claude Code context limit reached (Prompt is too long): how to fix it"
 published: false
-description: "What Prompt is too long and Context limit reached mean in Claude Code, why auto-compact sometimes does not fire, and how to keep working without losing the thread."
+description: "Claude Code stopped with Prompt is too long or Context limit reached? Run /compact or /clear. Why auto-compact sometimes misses, and how to avoid the wall."
 tags: claudecode, ai, productivity, devtools
 canonical_url: https://compota334.github.io/relevio/articles/claude-code-context-window-full/
 ---
 
-When the Claude Code context window is full, the next request is too big for the model and fails with `Prompt is too long`, which an interactive session shows as `Context limit reached · /compact or /clear to continue`. With auto-compact on (the default), Claude Code normally summarizes the conversation before that point and carries on; with it off, or when it fails to trigger, you have to run `/compact` or `/clear` yourself. The cost of either rescue is the same: the detailed conversation is replaced by a summary, or by nothing.
+Type `/compact` and send your message again. If that fails too, type `/clear` and start a fresh conversation (`/resume` can bring the old one back later).
 
-## Quick answer
+That is the whole fix. Your conversation plus whatever you attached got bigger than the model's context window, so the request was rejected. The rest of this page is about the cases where that fix does not work, why auto-compact did not save you, and how to stop hitting this in the middle of a task.
 
-- Run `/context` to see what is filling the window.
-- Run `/compact` to summarize earlier turns and free space, or `/clear` to start a new conversation.
-- If you use auto-compact and it did not fire, you are not alone: there are open reports of exactly that.
-- Better: close the session on purpose before the window fills, with a written note for the next one.
+## If /compact doesn't work
 
-## What does "Prompt is too long" mean?
+The error has a few variants, and the wording tells you which situation you are in:
 
-The [Claude Code error reference](https://code.claude.com/docs/en/errors) defines it plainly: the conversation plus attached files exceeds the model's context window. The same condition appears under several wordings:
+- `Context limit reached · /compact or /clear to continue` is the normal case. Compact or clear.
+- The same message ending in `auto-compact is off · /config to turn it on` means auto-compact is turned off in your settings. Compacting by hand still works.
+- `Prompt is too long · automatic compaction failed: <some other error>` means compaction ran and hit something else, like an unavailable model or an auth failure. According to the [error reference](https://code.claude.com/docs/en/errors), `/compact` will keep failing on that same error until you fix it, so fix the named error first.
+- A message saying the conversation "cannot be compacted" means there is only one exchange, so there is nothing earlier to summarize. Use `/clear` and resend with less pasted text, smaller attachments or fewer tools.
+- `Input is too long for requested model` is the Amazon Bedrock version of the same thing.
 
-- `Prompt is too long` in `-p` output and in the transcript.
-- `Context limit reached · /compact or /clear to continue` in an interactive session.
-- `Context limit reached · /compact or /clear to continue · auto-compact is off · /config to turn it on` when you turned auto-compact off in your user settings.
-- `Prompt is too long · automatic compaction failed: <the underlying error>` when compaction ran and failed, for example on an unavailable model or an authentication failure. The docs say to resolve the named error first, because `/compact` fails on the same error until you do.
-- `Input is too long for requested model` on Amazon Bedrock, handled the same way.
+If you stopped Claude while it was compacting, nothing was compacted. The conversation is unchanged and still needs it.
 
-There is also a case compaction cannot fix. If the conversation is a single exchange, there are no earlier turns to summarize, and the message says the conversation "cannot be compacted". The docs point you to `/clear` and resending with less pasted text, smaller attachments, or fewer tools.
+## Why auto-compact didn't fire
 
-## How do I see how full the context window is?
+Auto-compact is on by default and is supposed to summarize the conversation before you reach this point. Sometimes it doesn't, and you are not imagining it. There are public reports:
 
-Two places, one for you and one for scripts:
+- [#66144](https://github.com/anthropics/claude-code/issues/66144) (open, v2.1.168): context hits 100%, no auto-compact, the session stalls until a manual `/compact`. The reporter says it has happened for about 12 versions and that instructions in `CLAUDE.md` didn't help.
+- [#63015](https://github.com/anthropics/claude-code/issues/63015) (open, v2.1.153): the status line said 100% used while the reporter's own count against 200K said about 90%, and no compaction happened. Manual `/compact` worked.
+- [#46348](https://github.com/anthropics/claude-code/issues/46348) (closed, v2.1.100): repeated `Prompt is too long` after a large attachment. The reporter's theory is that one big paste jumped past the threshold in a single step.
 
-- `/context` is documented in the [commands reference](https://code.claude.com/docs/en/commands) as "Visualize current context usage as a colored grid". It adds optimization suggestions, and when the conversation is past the limit it prints a warning such as `Context exceeds the 200k-token limit by 94k tokens`.
-- The [status line](https://code.claude.com/docs/en/statusline) receives a JSON object on every update with `context_window.used_percentage`, `context_window.remaining_percentage`, `context_window.context_window_size` and `context_window.total_input_tokens`. `/statusline` sets one up.
+Part of the confusion is that "100%" can mean two different things. In a local session the status line's `used_percentage` is measured against the auto-compact window when auto-compact is on, and against the full context window when it is off (before v2.1.336 it was always the full window). So 100% may mean "at the compaction point", not "at the model's limit". If two tools show you different numbers, check which one each is measuring before deciding what is broken.
 
-One detail matters when reading that percentage. In a local session, `used_percentage` is measured against your **auto-compact window**, or against the full `context_window_size` when auto-compact is off. Before v2.1.336 it was always measured against the full window. So 100% can mean "at the compaction point", not "at the model's limit".
+The threshold itself is set per model. The [model configuration page](https://code.claude.com/docs/en/model-config) says current models with a native 1M window compact near 400K tokens, while Sonnet 4.6 and Opus 4.6 without extended context (and any model with `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`) compact at the 200K boundary. You can move it with `/autocompact 500k`, the `autoCompactWindow` setting, `claude --autocompact 500k` for one launch, or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`.
 
-## What does "context left until auto-compact" mean?
+## See what is eating the window
 
-The docs I checked do not define that exact string, so I will not guess at its wording. What they do define is the threshold it counts toward. The [model configuration page](https://code.claude.com/docs/en/model-config) calls it the auto-compact window: how full the context window can get before Claude Code compacts. By default:
+Run `/context`. It draws your current usage as a colored grid, suggests what to trim, and if you are already over the limit it says by how much, for example `Context exceeds the 200k-token limit by 94k tokens`.
 
-- Current models with a native 1M window compact near 400K tokens (`auto` at 400K runs at about 367K).
-- Sonnet 4.6 and Opus 4.6 without extended context compact at the 200K boundary.
-- With `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`, 1M models compact at the 200K boundary too.
+If you want the number in front of you all the time, set up a status line with `/statusline`. It receives `context_window.used_percentage` and `context_window.remaining_percentage` on every update ([status line docs](https://code.claude.com/docs/en/statusline)).
 
-You can move it with `/autocompact 500k`, the `autoCompactWindow` setting, `claude --autocompact 500k` for one launch, or the `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable.
+## Compacting without losing the part you need
 
-## Auto compact does not trigger at 100%
+A plain `/compact` lets the summarizer decide what matters. You can do better. These come from the [context window guide](https://code.claude.com/docs/en/context-window):
 
-This is the case that hurts most, because it looks like a safety net that is not there. Several reports describe it, and they do not all agree on the cause:
+1. Tell it what to keep: `/compact focus on the auth bug fix`.
+2. Summarize only part of the conversation: `/rewind`, pick a message, then **Summarize from here** or **Summarize up to here**.
+3. Free space without summarizing anything: turn off MCP servers you are not using with `/mcp disable <name>`, and trim oversized `CLAUDE.md` files (`/context` shows which ones are heavy).
 
-- [anthropics/claude-code#66144](https://github.com/anthropics/claude-code/issues/66144) (open, v2.1.168): the context reaches 100%, auto-compact does not run, and the session stops until a manual `/compact`. The reporter says it has happened for roughly the last 12 versions and that instructions in `CLAUDE.md` did not change it.
-- [#63015](https://github.com/anthropics/claude-code/issues/63015) (open, v2.1.153): Claude Code's own status line read "100% context used" while the reporter's raw count against 200K read about 90%, and the transcript showed no compaction event. Manual `/compact` worked.
-- [#46348](https://github.com/anthropics/claude-code/issues/46348) (now closed, v2.1.100): repeated `Prompt is too long` errors instead of compaction, after a large attachment. The reporter suspects that one big paste jumped past the limit at once.
+Know what you lose. After compaction Claude Code reloads the project-root `CLAUDE.md` and auto memory and re-reads up to five recently modified files. Everything else, including what you tried, what failed and why, becomes a summary. There is also a report of old tool results being cleared in long sessions with no compaction notice at all ([#42542](https://github.com/anthropics/claude-code/issues/42542)).
 
-The two percentages in #63015 are the same distinction as above: one measured against the auto-compact window, one against the full window. If your numbers disagree, check which one each tool shows before deciding what is broken.
+## Stop hitting the wall mid-task
 
-The documented fix in all cases is the same: run `/compact` (or `/clear`) and send the message again. If the error appeared right after you stopped Claude while it was compacting, the docs say the conversation is unchanged and still needs compacting.
+The annoying part is that this never happens at a good moment. The model can't see how full its own context is, so it will happily start a big refactor at 85% and run out halfway through.
 
-## Claude Code ran out of context mid-task: what now?
+What works is ending the session yourself while there is still room. Around 80%, stop starting new things and finish what is open. Then ask the agent to write a short handoff file in the repo: what got done (with commit hashes), what is left and in what order, and why anything was left open. Start the next session by having it read that file before touching code. A fresh session with a good note usually beats a compacted one.
 
-A full window rarely arrives at a tidy moment. The model cannot see its own context percentage, only you can, so it will start a large change late in the window and hit the limit halfway. What you can do, from the [context window guide](https://code.claude.com/docs/en/context-window) and the error reference:
+If you also want old conversations to stay reopenable with full detail through `claude --resume`, [turn auto-compact off](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/) and [stop Claude Code from deleting transcripts after 30 days](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/).
 
-1. **Keep the important part.** `/compact focus on the auth bug fix` tells the summary what to keep instead of letting it guess.
-2. **Summarize only part.** `/rewind`, pick a message, and choose **Summarize from here** or **Summarize up to here**.
-3. **Free space without summarizing.** Disable unused MCP servers with `/mcp disable <name>` and trim large `CLAUDE.md` files; `/context` shows which ones are heavy.
-4. **Start over.** `/clear` starts an empty conversation; `/resume` brings the old one back.
+## If you want that done for you
 
-Know what a summary keeps. Per the docs, after compaction Claude Code re-injects the project-root `CLAUDE.md` and auto memory, and re-reads up to five recently modified files. The conversation itself, meaning what was tried, what failed and why, becomes a summary. There are also reports of old tool results being cleared silently in long sessions without any compaction notice ([#42542](https://github.com/anthropics/claude-code/issues/42542)).
+I got tired of doing the above by hand, so I built [relevio](https://compota334.github.io/relevio/), a free, open source Claude Code plugin. It tells the agent how full its window is, in used and free tokens, on its first tool call and then about every 10%. At 80% it hands the agent the checklist for closing with a dated handoff, it warns again at 85, 90 and 95%, and at 99% it stops the agent until you confirm. It also turns off Claude Code's three automatic compactions and raises `cleanupPeriodDays`, telling you the values they had before. `/relevio:kickoff` opens the next session from the latest handoff.
 
-## A better habit: close the session before the wall
-
-Every option above is a rescue after the window is full. The alternative is to end sessions on purpose while there is still room:
-
-1. When the window is around 80% full, stop starting new work and bring what is open to a coherent point.
-2. Have the agent write a handoff: what was done (with commit hashes), what is pending and in what order, and why anything was left open. Save it as a dated file in the repository.
-3. Start the next session by reading that file before touching code.
-
-If you want the full conversation to survive too, turn auto-compact off ([how, and what changes](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)) and make sure Claude Code does not delete old transcripts after 30 days ([how to stop that](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)). Then the old session stays reopenable with `claude --resume`, with its detail intact.
-
-## Doing all of this automatically
-
-I built [relevio](https://compota334.github.io/relevio/), a free and open source Claude Code plugin, so a session never runs into the wall by surprise. It:
-
-- tells the agent how full its context window is, in used and free tokens, on its first tool call and then about every 10%;
-- at 80% hands the agent the checklist to close with a dated handoff, with room left to do it well;
-- warns at 85, 90 and 95%, and at 99% stops the agent until you confirm;
-- turns off the three automatic compactions and raises `cleanupPeriodDays`, telling you the values they had before;
-- gives you `/kickoff` to open the next session from the latest handoff.
+What it doesn't do: make the context window bigger, or fix the auto-compact bugs above. It just makes sure the session ends on purpose instead of by surprise.
 
 ```
 /plugin marketplace add compota334/relevio
 /plugin install relevio@relevio
 ```
-
-Whether you use it or not, run `/context` today and see how close your current session already is.
