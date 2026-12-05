@@ -209,12 +209,12 @@ content). relevio is free and open source under the [MIT](LICENSE) license.
 
 Longer answers, with the manual fix first and the sources linked:
 
-- [Claude Code deletes your conversations after 30 days: how to stop it](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)
-- [Can you recover deleted Claude Code conversations?](https://compota334.github.io/relevio/articles/recover-deleted-claude-code-conversations/)
-- [How to turn off auto-compact in Claude Code, and what to do instead](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)
-- [Claude Code context window full: what happens and how to keep working](https://compota334.github.io/relevio/articles/claude-code-context-window-full/)
-- [How to continue a Claude Code session the next day without losing context](https://compota334.github.io/relevio/articles/continue-claude-code-session-next-day/)
-- [Claude Code session memory and handoff tools compared](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/)
+- [Claude Code deletes conversations after 30 days: the one-line fix](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)
+- [How to recover deleted Claude Code conversations](https://compota334.github.io/relevio/articles/recover-deleted-claude-code-conversations/)
+- [How to disable auto-compact in Claude Code (all three settings)](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)
+- [Claude Code context limit reached (Prompt is too long): how to fix it](https://compota334.github.io/relevio/articles/claude-code-context-window-full/)
+- [How to continue yesterday's Claude Code session (and when you shouldn't)](https://compota334.github.io/relevio/articles/continue-claude-code-session-next-day/)
+- [Claude Code memory between sessions: 8 tools compared](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/)
 
 ## Install
 
