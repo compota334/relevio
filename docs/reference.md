@@ -194,6 +194,28 @@ that does so tells you, so it is never a silent edit. In both channels:
 Uninstalling leaves the keys in place: they may be yours as much as relevio's,
 and removing them would quietly turn compaction back on.
 
+#### When something turns it back on
+
+A settings layer relevio does not write can still turn automatic compaction
+back on: a project's `.claude/settings.local.json`, an organization's managed
+settings, or, on the plugin channel, a project's `.claude/settings.json`. That
+matters more since Claude Code v2.1.334, where the `auto` compaction window sits
+near 400K tokens on most 1M-token models: the conversation is summarized at
+about 367K, long before relevio's handoff request at 80% of 1M.
+
+So the context hook works out, on every tool call, whether compaction is on and
+at which window, reading the same layers in the same order as Claude Code:
+
+| Compaction | What relevio does |
+|---|---|
+| off (relevio's setting, or `DISABLE_COMPACT` / `DISABLE_AUTO_COMPACT`) | nothing changes |
+| on, with an explicit window below the model's (`autoCompactWindow`, a `modelSettings` entry, `/autocompact 400k`, or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`) | measures its percentages against that window, so every report and the handoff request arrive before the summary |
+| on, with the window on `auto` | Claude Code takes that size from Anthropic per model and account, and relevio cannot read it, so it does not guess one: it says so once, names the file that turns compaction on, and gives the two fixes (turn it off there, or give the window an explicit size such as `/autocompact 1M`) |
+
+Each case where compaction is on carries a one-time note naming the settings
+file that turned it on. A hook cannot see the CLI's `--settings` and
+`--autocompact` flags, so a session started with them may compact elsewhere.
+
 ### Claude Code no longer deletes old conversations
 
 Claude Code deletes every conversation older than `cleanupPeriodDays` (30 days

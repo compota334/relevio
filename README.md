@@ -166,7 +166,10 @@ conversation left idle for about an hour). Setting all three to `false` in
 your settings turns them off; relevio sets them for you
 ([details](docs/reference.md#claude-codes-automatic-compaction-is-turned-off)).
 With compaction off, an old conversation keeps its full detail and can be
-reopened weeks later.
+reopened weeks later. If another settings file turns compaction back on
+(since Claude Code v2.1.334 it then summarizes near 400K tokens on most 1M
+models), relevio says which file and moves its warnings ahead of the summary
+([details](docs/reference.md#when-something-turns-it-back-on)).
 
 ### What happens when the context window fills up?
 
