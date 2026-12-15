@@ -609,7 +609,21 @@ echo '{"autoCompactEnabled": true}' > "$cp_dir/managed/managed-settings.json"
 out="$(cwc 50000 managed)"
 check "compaction: managed settings win, and the fix goes to whoever manages them" \
   "$(contains "$out" "$cp_dir/managed/managed-settings.json turns it on"):$(contains "$out" 'ask whoever manages that file')" "yes:yes"
-rm -f "$cp_dir/managed/managed-settings.json"
+mkdir -p "$cp_dir/managed/managed-settings.d"
+echo '{"autoCompactEnabled": false}' > "$cp_dir/managed/managed-settings.d/50-off.json"
+check "compaction: a managed drop-in wins over managed-settings.json" \
+  "$(cwc 50000 dropin | grep -c 'automatic compaction is ON')" "0"
+rm -rf "$cp_dir/managed/managed-settings.json" "$cp_dir/managed/managed-settings.d"
+echo '{"autoCompactEnabled": true}' > "$cp_dir/proj/.claude/settings.local.json"
+out="$(cwc 50000 badwarn CLAUDE_CONTEXT_WARN=bad)"
+check "compaction: the note survives an exit that says something else" \
+  "$(contains "$out" 'automatic compaction is ON'):$(contains "$out" 'CLAUDE_CONTEXT_WARN is invalid')" "yes:yes"
+check "compaction: ... and survives an exit that says nothing" \
+  "$(cwc 50000 quiet CLAUDE_CONTEXT_WARN=bad >/dev/null; rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-cpquiet-compact; cwc 50000 quiet CLAUDE_CONTEXT_WARN=bad | grep -c 'automatic compaction is ON')" "1"
+echo 'not json' > "$cp_dir/proj/.claude/settings.local.json"
+check "compaction: a settings file that is not JSON is skipped, not read as on or off" \
+  "$(cwc 50000 badjson | grep -c 'automatic compaction is ON')" "0"
+echo '{"autoCompactEnabled": false}' > "$cp_dir/proj/.claude/settings.local.json"
 cwc 50000 late >/dev/null
 echo '{"autoCompactEnabled": true}' > "$cp_dir/proj/.claude/settings.local.json"
 check "compaction: turned on mid-session with no band to carry it, the note still arrives" \
@@ -2112,6 +2126,14 @@ for src in managed-settings.json managed-settings.d/50-retention.json remote-set
     "$(contains "$out" "Managed settings in $mf set it to 14 and win")" "yes"
   rm -rf "$cfg" "$rman/managed-settings.json" "$rman/managed-settings.d"
 done
+# Two managed sources that disagree: the one Claude Code applies is named,
+# the drop-in over managed-settings.json (the same order context-warn uses).
+cfg="$(mktemp -d)"; mkdir -p "$rman/managed-settings.d"
+printf '{"cleanupPeriodDays": 14}\n' > "$rman/managed-settings.json"
+printf '{"cleanupPeriodDays": 21}\n' > "$rman/managed-settings.d/50-retention.json"
+check "retention: of two managed values, the drop-in that wins is the one named" \
+  "$(contains "$(ret "$cfg" plugin startup)" "Managed settings in $rman/managed-settings.d/50-retention.json set it to 21 and win")" "yes"
+rm -rf "$cfg" "$rman/managed-settings.json" "$rman/managed-settings.d"
 cfg="$(mktemp -d)"
 check "retention: with no managed value, none is mentioned" \
   "$(contains "$(ret "$cfg" plugin startup)" 'Managed settings in')" "no"

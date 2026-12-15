@@ -119,12 +119,9 @@ $1}"
   jq -n --arg msg "$msg" \
     '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":$msg}}'
 }
-# Every "nothing to report" exit below the compaction check goes through here,
-# so a pending compaction note is never dropped with its marker already spent.
-quiet_exit() {
-  [ -n "$COMPACT_NOTE" ] && emit ""
-  exit 0
-}
+# Whatever path the hook leaves by, a pending note is said: its once-marker is
+# already spent, so dropping it here would lose it for the whole session.
+trap '[ -z "$COMPACT_NOTE" ] || emit ""' EXIT
 # The once-per-session markers live in the user's own cache directory. Shared
 # /tmp names were guessable, so another account on the machine could create a
 # marker first and silence a warning band, or plant a symlink there; a
@@ -302,17 +299,20 @@ fi
 #   - Invisible to a hook: the CLI's --settings and --autocompact flags. A
 #     session started with them may compact elsewhere than computed here.
 # A settings file that is not a valid JSON object is skipped, as Claude Code
-# skips it. The managed sources are the ones session-start.sh reads.
-truthy() { case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in 1|true|yes|on) return 0 ;; esac; return 1; }
+# skips it. The managed sources are the ones session-start.sh reads, and the
+# last one that sets a key wins: drop-ins over managed-settings.json, and the
+# admin console's remote-settings.json over both.
+# This runs on every tool call, so it costs one jq: every file is passed to it
+# raw and parsed inside, and the case tests below fork nothing.
+truthy() { case "$1" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) return 0 ;; esac; return 1; }
 compaction_state() { # prints "off", or "on<TAB>layer<TAB>source<TAB>window|auto<TAB>window source"
-  local cfg proj mdir f label layers="" line src
-  local -a sources
-  if truthy "${DISABLE_COMPACT:-}" || truthy "${DISABLE_AUTO_COMPACT:-}"; then echo off; return; fi
+  local cfg proj mdir f src n=0
+  local -a sources args
   cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
   proj="${CLAUDE_PROJECT_DIR:-$(echo "$INPUT" | jq -r '.cwd // empty')}"
   proj="${proj:-$PWD}"
-  case "$(uname -s 2>/dev/null)" in
-    Darwin) mdir="/Library/Application Support/ClaudeCode" ;;
+  case "${OSTYPE:-}" in
+    darwin*) mdir="/Library/Application Support/ClaudeCode" ;;
     *) mdir="/etc/claude-code" ;;
   esac
   mdir="${RELEVIO_MANAGED_DIR:-$mdir}"
@@ -324,19 +324,12 @@ compaction_state() { # prints "off", or "on<TAB>layer<TAB>source<TAB>window|auto
   for f in "$mdir"/managed-settings.d/*.json; do sources+=("managed:$f"); done
   sources+=("managed:$cfg/remote-settings.json")
   for src in "${sources[@]}"; do
-    label="${src%%:*}"; f="${src#*:}"
-    [ -r "$f" ] || continue
-    line="$(jq -c --arg file "$f" --arg label "$label" 'select(type == "object") | {
-        file: $file, label: $label, legacy: ($label == "legacy"),
-        on: (.autoCompactEnabled | if type == "boolean" then . else null end),
-        window: .autoCompactWindow,
-        models: (.modelSettings | if type == "object" then
-          [to_entries[] | select((.value | type) == "object" and (.value | has("autoCompactWindow")))
-            | {key, value: .value.autoCompactWindow}] else [] end)}' "$f" 2>/dev/null)" || continue
-    layers="$layers$line
-"
+    f="${src#*:}"
+    [ -f "$f" ] && [ -r "$f" ] || continue
+    args+=(--rawfile "r$n" "$f" --arg "p$n" "$f" --arg "l$n" "${src%%:*}")
+    n=$((n + 1))
   done
-  printf '%s' "$layers" | jq -rn --arg model "$1" --arg env "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}" '
+  jq -rn --argjson n "$n" "${args[@]}" --arg model "$1" --arg env "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}" '
     def canon: ascii_downcase | sub("\\[1m\\]$"; "") | sub("^(global|us|eu|apac)\\."; "")
       | sub("^anthropic\\."; "") | sub("-v[0-9]+(:[0-9]+)?$"; "") | sub("@[0-9]{8}$"; "") | sub("-[0-9]{8}$"; "");
     # A size as Claude Code reads it: tokens, a k or M suffix, and (settings
@@ -352,14 +345,21 @@ compaction_state() { # prints "off", or "on<TAB>layer<TAB>source<TAB>window|auto
        else null end)
       | if . == "auto" or . == null then . elif . < 1 then null
         elif . < 100000 then 100000 elif . > 1000000 then 1000000 else floor end;
-    [inputs] as $L
+    [range($n) as $i | $ARGS.named as $a
+      | $a["r\($i)"] | fromjson? | select(type == "object") | {
+        file: $a["p\($i)"], label: $a["l\($i)"],
+        on: (.autoCompactEnabled | if type == "boolean" then . else null end),
+        window: .autoCompactWindow,
+        models: (.modelSettings | if type == "object" then
+          [to_entries[] | select((.value | type) == "object" and (.value | has("autoCompactWindow")))
+            | {key, value: .value.autoCompactWindow}] else [] end)}] as $L
     | ([$L[] | select(.on != null)] | last) as $top
     | if $top != null and $top.on == false then "off"
       else
         (if $top == null then "Claude Code itself (no settings file sets autoCompactEnabled, and it defaults to on)"
          else $top.file end) as $src
         | ($model | canon) as $m
-        | (reduce ($L[] | select(.legacy | not)) as $l ({d: null, by: {}};
+        | (reduce ($L[] | select(.label != "legacy")) as $l ({d: null, by: {}};
              ([$l.models[] | {key: (.key | canon), value, exact: (.key == (.key | canon))}]
               | sort_by(.exact) | map({key, value}) | from_entries) as $mine
              | ($mine | has($m)) as $here
@@ -372,12 +372,21 @@ compaction_state() { # prints "off", or "on<TAB>layer<TAB>source<TAB>window|auto
           elif $s.d != null then [$src, ($s.d | size(true) // "auto"), "autoCompactWindow in \($s.file)"]
           else [$src, "auto", "no setting gives it a size"] end
         | "on\t\($top.label // "default")\t" + (map(tostring) | join("\t"))
-      end'
+      end' 2>/dev/null
 }
-if [ "$HOST" != zcode ] && [ -n "$TRANSCRIPT" ]; then
-  MODEL_ID="$(printf '%s' "$MODEL" | sed -E 's/^"model":"//; s/"$//')"
+# Skipped where it cannot matter: on ZCode, with compaction turned off by the
+# environment, and in RAW-COUNT mode once the note was said (with no LIMIT
+# there is nothing to move). With a LIMIT it runs on every call, because a
+# window changed mid-session (/autocompact) must move the bands at once.
+if [ "$HOST" != zcode ] && [ -n "$TRANSCRIPT" ] \
+   && ! truthy "${DISABLE_COMPACT:-}" && ! truthy "${DISABLE_AUTO_COMPACT:-}" \
+   && { [ -n "$LIMIT" ] || [ ! -f "$MARK_DIR/claude-ctx-warn-${SAFE_SESSION}-compact" ]; }; then
+  MODEL_ID="${MODEL#\"model\":\"}"; MODEL_ID="${MODEL_ID%\"}"
   CSTATE="$(compaction_state "$MODEL_ID")"
   case "$CSTATE" in
+    off) ;;
+    "")  # jq failed on its own program: never read that as "off".
+      once compact && COMPACT_NOTE="relevio: it could not work out whether Claude Code compacts this conversation on its own (its jq, $(jq --version 2>/dev/null || echo unknown), failed on the settings check; relevio needs jq 1.6 or later). If automatic compaction is on, the percentages below may ask for the handoff after the conversation was already summarized. Tell the user in one line." ;;
     on*)
       IFS="$(printf '\t')" read -r _ CLAYER CSRC CWIN CWSRC <<EOF
 $CSTATE
@@ -389,24 +398,28 @@ EOF
         default) CFIX="set \"autoCompactEnabled\": false in the user's or the project's settings.json" ;;
         *)       CFIX="set \"autoCompactEnabled\": false in that file" ;;
       esac
+      CTELL="Tell the user in one line; to prevent the summary, $CFIX."
       if [ "$CWIN" = auto ]; then
-        once compact && COMPACT_NOTE="$CON Its auto-compact window is on \"auto\" ($CWSRC): Claude Code takes that size from Anthropic for each model, and since Claude Code v2.1.334 it is near 400K tokens on most 1M-token models. relevio cannot read it and will not guess it, so the percentages it reports are measured against the model's full context window${LIMIT:+ of $LIMIT tokens}, and Claude Code may summarize this conversation long before they reach the marks where relevio asks for the handoff. Tell the user in one line, with the two fixes: $CFIX, or give the window an explicit size (\"autoCompactWindow\": \"1M\" in settings, or /autocompact 1M) so relevio can measure against it."
+        CMID="Its auto-compact window is on \"auto\" ($CWSRC): Claude Code takes that size from Anthropic for each model, and since Claude Code v2.1.334 it is near 400K tokens on most 1M-token models. relevio cannot read it and will not guess it, so the percentages it reports are measured against the model's full context window${LIMIT:+ of $LIMIT tokens}, and Claude Code may summarize this conversation long before they reach the marks where relevio asks for the handoff."
+        CTELL="Tell the user in one line, with the two fixes: $CFIX, or give the window an explicit size (\"autoCompactWindow\": \"1M\" in settings, or /autocompact 1M) so relevio can measure against it."
       else
         PCT_OVR="${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}"
         if [[ "$PCT_OVR" =~ ^[0-9]+$ ]] && [ "$PCT_OVR" -ge 1 ] && [ "$PCT_OVR" -le 100 ]; then
           CWIN=$(( CWIN * PCT_OVR / 100 )); CWSRC="$CWSRC, triggered at ${PCT_OVR}% by CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
         fi
-        if [ -n "$LIMIT" ] && [ "$CWIN" -lt "$LIMIT" ] && [ "$USED" -lt "$CWIN" ]; then
-          once compact && COMPACT_NOTE="$CON Claude Code will summarize this conversation as it nears its auto-compact window of $CWIN tokens ($CWSRC), before the model's $LIMIT-token context window fills. relevio's percentages are therefore measured against $CWIN tokens, so every report and the handoff request arrive before that summary. Tell the user in one line; to keep the whole window, $CFIX."
-          LIMIT="$CWIN"
-        elif [ -n "$LIMIT" ] && [ "$CWIN" -lt "$LIMIT" ]; then
-          # Measured past the window: Claude Code keeps a resumed conversation
-          # on its full window until it compacts, so LIMIT stays as it is.
-          once compact && COMPACT_NOTE="$CON Its auto-compact window is $CWIN tokens ($CWSRC), and this conversation is already past it (Claude Code keeps a resumed conversation on the full window until it compacts), so relevio's percentages stay on the $LIMIT-token context window and Claude Code may summarize it at any moment. Tell the user in one line; to prevent the summary, $CFIX."
-        else
-          once compact && COMPACT_NOTE="$CON Claude Code will summarize this conversation as it nears its auto-compact window of $CWIN tokens ($CWSRC)${LIMIT:+, and the percentages relevio reports stay on the $LIMIT-token context window}. Tell the user in one line; to prevent the summary, $CFIX."
+        CMID="Claude Code will summarize this conversation as it nears its auto-compact window of $CWIN tokens ($CWSRC)${LIMIT:+, and the percentages relevio reports stay on the $LIMIT-token context window}."
+        if [ -n "$LIMIT" ] && [ "$CWIN" -lt "$LIMIT" ]; then
+          if [ "$USED" -lt "$CWIN" ]; then
+            CMID="Claude Code will summarize this conversation as it nears its auto-compact window of $CWIN tokens ($CWSRC), before the model's $LIMIT-token context window fills. The percentages relevio reports are therefore measured against $CWIN tokens, so every report and the handoff request arrive before that summary."
+            LIMIT="$CWIN"
+          else
+            # Already past the window: Claude Code keeps a resumed conversation
+            # on its full window until it compacts, so LIMIT stays as it is.
+            CMID="Its auto-compact window is $CWIN tokens ($CWSRC), and this conversation is already past it (Claude Code keeps a resumed conversation on the full window until it compacts), so the percentages relevio reports stay on the $LIMIT-token context window and Claude Code may summarize it at any moment."
+          fi
         fi
-      fi ;;
+      fi
+      once compact && COMPACT_NOTE="$CON $CMID $CTELL" ;;
   esac
 fi
 
@@ -431,7 +444,7 @@ if [ -z "$LIMIT" ]; then
   # first 100k mark: the core promises the agent a real number almost at once,
   # and an agent left without one rations its work out of fear of the window.
   # Below 100k HUNDREDS is 0, so the marker is k0: no special case needed.
-  once "k${HUNDREDS}" || quiet_exit
+  once "k${HUNDREDS}" || exit 0
   # This message used to tell the agent to "use this running count to decide
   # when to close the session", i.e. it handed the agent the very decision the
   # core says is not its to make. Raw-count mode was every ZCode session before
@@ -495,7 +508,7 @@ done
 if [ -z "$TOP" ]; then
   [ "$PCT" -lt "${LEVELS[0]}" ] && once i0 && TOP=i0
 fi
-[ -z "$TOP" ] && quiet_exit
+[ -z "$TOP" ] && exit 0
 
 case "$TOP" in
   i0)   emit "CONTEXT: ${PCT}% of your context window used: ${USED} of ${LIMIT} tokens, ${FREE} still free. This is your first report; the next one arrives when you cross ${LEVELS[0]}%, and silence until then means you have not. Status update, no action needed." ;;
