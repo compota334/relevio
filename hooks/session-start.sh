@@ -332,8 +332,10 @@ NO_COMPACTION='"autoCompactEnabled": false, "precomputeCompactionEnabled": false
 # A value from a settings file, quoted to the agent: anything but a short run of
 # plain characters could carry text addressed to it.
 safe_value() { printf '%s' "$1" | LC_ALL=C tr -c 'A-Za-z0-9.-' '?' | cut -c1-20; }
-# Sets MANAGED_FILE and MANAGED_VALUE for the first managed source that sets
-# cleanupPeriodDays, or leaves both empty. RELEVIO_MANAGED_DIR is for tests.
+# Sets MANAGED_FILE and MANAGED_VALUE for the managed source whose
+# cleanupPeriodDays wins, or leaves both empty. The last one that sets it
+# wins: drop-ins over managed-settings.json, and the admin console's
+# remote-settings.json over both. RELEVIO_MANAGED_DIR is for tests.
 managed_retention() {
   local dir f v
   MANAGED_FILE=""; MANAGED_VALUE=""
@@ -348,7 +350,6 @@ managed_retention() {
     v="$(jq -r 'if type == "object" and has("cleanupPeriodDays") then (.cleanupPeriodDays | tojson) else empty end' "$f" 2>/dev/null)"
     [ -n "$v" ] || continue
     MANAGED_FILE="$f"; MANAGED_VALUE="$(safe_value "$v")"
-    return 0
   done
 }
 ensure_user_settings() {

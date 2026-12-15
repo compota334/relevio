@@ -35,6 +35,11 @@ export XDG_CACHE_HOME
 # never the developer's real archive.
 RELEVIO_HOME="$(mktemp -d)/relevio"
 export RELEVIO_HOME
+# The context hook reads whether Claude Code compacts on its own from these
+# variables, which a developer's own settings.json "env" can export into this
+# shell. They must not decide what the suite measures.
+unset DISABLE_AUTO_COMPACT DISABLE_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW \
+  CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_PROJECT_DIR
 MARKS="$XDG_CACHE_HOME/relevio/markers"
 INSTALLER="$REPO/install.sh"
 UNINSTALLER="$REPO/uninstall.sh"
@@ -552,6 +557,78 @@ check "context-warn: ... it tells the agent to leave that decision to the user" 
   "$(contains "$raw" 'ending the session is still not your call')" "yes"
 check "context-warn: raw-count speaks once below the first 100k mark" \
   "$(cw 60000 raw0 some-unknown-model)" ""
+rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
+
+# --- Case 9a: automatic compaction turned back on ----------------------------
+# relevio turns Claude Code's automatic compaction off, but a layer it does not
+# write (settings.local.json, managed settings) can turn it back on. Since
+# Claude Code v2.1.334 its "auto" window sits near 400K on most 1M models, so
+# percentages of 1M would ask for the handoff after the summary. With an
+# explicit window the bands move onto it; on "auto" nothing is guessed and the
+# agent is told loudly; with compaction off nothing changes.
+cp_dir="$(mktemp -d)"; mkdir -p "$cp_dir/proj/.claude" "$cp_dir/managed"
+echo '{"autoCompactEnabled": false}' > "$cp_dir/proj/.claude/settings.json"
+cwc() { # usage: cwc <input_tokens> <tag> [env...] -> the injected message
+  local t="$1" tag="$2"; shift 2
+  printf '{"model":"claude-opus-5-5","message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}\n' "$t" > "$cp_dir/tr.jsonl"
+  printf '{"transcript_path":"%s","session_id":"relevio-test-%s-cp%s","cwd":"%s"}' "$cp_dir/tr.jsonl" "$$" "$tag" "$cp_dir/proj" \
+    | env -u CLAUDE_PLUGIN_ROOT RELEVIO_MANAGED_DIR="$cp_dir/managed" "$@" bash "$REPO/hooks/context-warn.sh" \
+    | jq -r '.hookSpecificOutput.additionalContext // ""'
+}
+out="$(cwc 50000 off)"
+check "compaction: off (relevio's own setting) adds no note and keeps the 1M window" \
+  "$(contains "$out" 'automatic compaction is ON'):$(contains "$out" 'of 1000000 tokens')" "no:yes"
+echo '{"autoCompactEnabled": true}' > "$cp_dir/proj/.claude/settings.local.json"
+out="$(cwc 50000 auto)"
+check "compaction: on with the window on auto names the file that turns it on" \
+  "$(contains "$out" 'automatic compaction is ON'):$(contains "$out" "$cp_dir/proj/.claude/settings.local.json turns it on")" "yes:yes"
+check "compaction: ... guesses no window and keeps percentages on 1M" \
+  "$(contains "$out" 'will not guess it'):$(contains "$out" 'of 1000000 tokens, 950000 still free')" "yes:yes"
+check "compaction: ... and gives both fixes" \
+  "$(contains "$out" '"autoCompactEnabled": false in that file'):$(contains "$out" '/autocompact 1M')" "yes:yes"
+check "compaction: ... with the first report still in the same message" \
+  "$(contains "$out" 'This is your first report')" "yes"
+check "compaction: the note is said once per session" \
+  "$(cwc 150000 auto | grep -c 'automatic compaction is ON')" "0"
+echo '{"autoCompactEnabled": true, "modelSettings": {"claude-opus-5-5[1m]": {"autoCompactWindow": "400k"}}}' > "$cp_dir/proj/.claude/settings.local.json"
+out="$(cwc 50000 win)"
+check "compaction: an explicit per-model window (any spelling of the model) becomes the window" \
+  "$(contains "$out" 'of 400000 tokens, 350000 still free'):$(contains "$out" 'modelSettings for claude-opus-5-5')" "yes:yes"
+check "compaction: ... so the handoff is asked for before the summary" \
+  "$(cwc 330000 win | grep -c 'Time to close the session')" "1"
+out="$(cwc 450000 past)"
+check "compaction: a resumed conversation already past the window keeps 1M and says so" \
+  "$(contains "$out" 'already past it'):$(contains "$out" 'of 1000000 tokens')" "yes:yes"
+out="$(cwc 50000 envwin CLAUDE_CODE_AUTO_COMPACT_WINDOW=500k CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=50)"
+check "compaction: the env window wins over settings, and the percent override moves the trigger" \
+  "$(contains "$out" '50000 of 250000 tokens, 200000 still free'):$(contains "$out" 'CLAUDE_CODE_AUTO_COMPACT_WINDOW, triggered at 50%')" "yes:yes"
+check "compaction: DISABLE_AUTO_COMPACT turns it off whatever the files say" \
+  "$(cwc 50000 envoff DISABLE_AUTO_COMPACT=1 | grep -c 'automatic compaction is ON')" "0"
+echo '{"autoCompactEnabled": false}' > "$cp_dir/proj/.claude/settings.local.json"
+echo '{"autoCompactEnabled": true}' > "$cp_dir/managed/managed-settings.json"
+out="$(cwc 50000 managed)"
+check "compaction: managed settings win, and the fix goes to whoever manages them" \
+  "$(contains "$out" "$cp_dir/managed/managed-settings.json turns it on"):$(contains "$out" 'ask whoever manages that file')" "yes:yes"
+mkdir -p "$cp_dir/managed/managed-settings.d"
+echo '{"autoCompactEnabled": false}' > "$cp_dir/managed/managed-settings.d/50-off.json"
+check "compaction: a managed drop-in wins over managed-settings.json" \
+  "$(cwc 50000 dropin | grep -c 'automatic compaction is ON')" "0"
+rm -rf "$cp_dir/managed/managed-settings.json" "$cp_dir/managed/managed-settings.d"
+echo '{"autoCompactEnabled": true}' > "$cp_dir/proj/.claude/settings.local.json"
+out="$(cwc 50000 badwarn CLAUDE_CONTEXT_WARN=bad)"
+check "compaction: the note survives an exit that says something else" \
+  "$(contains "$out" 'automatic compaction is ON'):$(contains "$out" 'CLAUDE_CONTEXT_WARN is invalid')" "yes:yes"
+check "compaction: ... and survives an exit that says nothing" \
+  "$(cwc 50000 quiet CLAUDE_CONTEXT_WARN=bad >/dev/null; rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-cpquiet-compact; cwc 50000 quiet CLAUDE_CONTEXT_WARN=bad | grep -c 'automatic compaction is ON')" "1"
+echo 'not json' > "$cp_dir/proj/.claude/settings.local.json"
+check "compaction: a settings file that is not JSON is skipped, not read as on or off" \
+  "$(cwc 50000 badjson | grep -c 'automatic compaction is ON')" "0"
+echo '{"autoCompactEnabled": false}' > "$cp_dir/proj/.claude/settings.local.json"
+cwc 50000 late >/dev/null
+echo '{"autoCompactEnabled": true}' > "$cp_dir/proj/.claude/settings.local.json"
+check "compaction: turned on mid-session with no band to carry it, the note still arrives" \
+  "$(cwc 55000 late | grep -c 'automatic compaction is ON')" "1"
+rm -rf "$cp_dir"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
 
 # --- Case 9b: FOREIGN HOST (no transcript_path) fails LOUD, never silent ----
@@ -2049,6 +2126,14 @@ for src in managed-settings.json managed-settings.d/50-retention.json remote-set
     "$(contains "$out" "Managed settings in $mf set it to 14 and win")" "yes"
   rm -rf "$cfg" "$rman/managed-settings.json" "$rman/managed-settings.d"
 done
+# Two managed sources that disagree: the one Claude Code applies is named,
+# the drop-in over managed-settings.json (the same order context-warn uses).
+cfg="$(mktemp -d)"; mkdir -p "$rman/managed-settings.d"
+printf '{"cleanupPeriodDays": 14}\n' > "$rman/managed-settings.json"
+printf '{"cleanupPeriodDays": 21}\n' > "$rman/managed-settings.d/50-retention.json"
+check "retention: of two managed values, the drop-in that wins is the one named" \
+  "$(contains "$(ret "$cfg" plugin startup)" "Managed settings in $rman/managed-settings.d/50-retention.json set it to 21 and win")" "yes"
+rm -rf "$cfg" "$rman/managed-settings.json" "$rman/managed-settings.d"
 cfg="$(mktemp -d)"
 check "retention: with no managed value, none is mentioned" \
   "$(contains "$(ret "$cfg" plugin startup)" 'Managed settings in')" "no"
