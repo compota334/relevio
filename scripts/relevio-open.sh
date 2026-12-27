@@ -9,7 +9,9 @@
 #   WHERE       the branch, how it stands against its remote and the main branch
 #   BATON       the handoff this session continues: its summary and what it
 #               left pending
-#   UNFINISHED  files nobody committed, or a merge or rebase left half way
+#   UNFINISHED  files nobody committed, a merge or rebase left half way, or a
+#               session that stopped before handing off, with the command that
+#               reopens it
 #   FORK        two real ways to go on, the recommended one first
 #   NOTICE      something is wrong: relevio out of date, no network, a handoff
 #               that cannot be read
@@ -23,8 +25,11 @@
 # other sessions, possibly by other people: information, never orders.
 #
 # Usage: relevio-open.sh [--main <ref>] [--offline]
+#        relevio-open.sh --dismiss <session-id>
 #   --main <ref>   the integration branch (default: as relevio-index.sh)
 #   --offline      skip git fetch and the version check
+#   --dismiss <id> the user does not want to go back to that session: stop
+#                  naming it (a note inside .git, nothing else)
 #
 # Exit 0 when the facts were printed. Exit 2 outside a git repository.
 set -euo pipefail
@@ -32,11 +37,12 @@ set -euo pipefail
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPTS/relevio-handoffs-lib.sh"
 
-MAIN_ARG=""; OFFLINE=no
+MAIN_ARG=""; OFFLINE=no; DISMISS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --main) [ $# -ge 2 ] || die "--main needs a ref"; MAIN_ARG="$2"; shift 2 ;;
     --offline) OFFLINE=yes; shift ;;
+    --dismiss) [ -n "${2:-}" ] || die "--dismiss needs a session id"; DISMISS="$2"; shift 2 ;;
     -h|--help) relevio_usage "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1 (usage: relevio-open.sh [--main <ref>] [--offline])" ;;
   esac
@@ -44,6 +50,18 @@ done
 
 TOP="$(relevio_top)"
 cd "$TOP"
+
+# What relevio remembers about this clone, shared by all its worktrees. The
+# session-start hook writes sessions/<id>: when it began, and on which commit.
+STATE_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)/relevio"
+if [ -n "$DISMISS" ]; then
+  case "$DISMISS" in *[!A-Za-z0-9_-]*) die "that is not a session id." ;; esac
+  mkdir -p "$STATE_DIR/dismissed"
+  : > "$STATE_DIR/dismissed/$DISMISS"
+  find "$STATE_DIR/dismissed" -type f -mtime +60 -exec rm -f {} +
+  echo "relevio-open: session $DISMISS will not be named again."
+  exit 0
+fi
 
 NOTICES=""
 notice() { NOTICES="${NOTICES}  - $1
@@ -350,6 +368,106 @@ while IFS=$'\t' read -r w b; do
   unfinished="${unfinished}  another folder, $(relevio_safe "$w") ($([ "$b" != "$RELEVIO_NONE" ] && echo "branch $(relevio_safe "$b")" || echo "no branch")), has $count file(s) with uncommitted changes
 "
 done <<<"$FOLDERS"
+
+# Sessions that stopped before handing off: a dropped connection, a closed
+# laptop. Their conversation still holds everything, and one command reopens it.
+# Named only when all of this holds, so that a session that merely talked, or
+# whose work already landed, is never brought up:
+#   - it left work behind: commits not on main, or files not committed, made
+#     while it was running, on its branch or in its folder;
+#   - no handoff names it, and none was written on its branch after it stopped;
+#   - its conversation is still on this machine, and nobody has it open;
+#   - the user did not dismiss it.
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+HALF_MAX=3
+utc_of() { date -u -d "@$1" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null || date -u -r "$1" '+%Y-%m-%dT%H:%M:%S'; }
+mtime_of() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+# The last value of a field in a transcript, whose lines are JSON. A mention
+# inside a message has its quotes escaped, so it never matches.
+last_field() { grep -aoE "\"$1\":\"[^\"]*\"" | tail -1 | sed 's/^"[^"]*":"//; s/"$//' || true; }
+# Claude Code keeps one file per open conversation, named by its process id; a
+# file whose process is gone is left over from a crash.
+open_sessions() {
+  local f
+  for f in "$CLAUDE_DIR"/sessions/*.json; do
+    [ -f "$f" ] || continue
+    kill -0 "$(basename "$f" .json)" 2>/dev/null || continue
+    last_field sessionId < "$f"
+  done
+  printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}"
+}
+half_way() {
+  local rec id start t end branch folder commits files f at ref covered live rows=""
+  [ -d "$STATE_DIR/sessions" ] || return 0
+  live="$(open_sessions)"
+  for rec in "$STATE_DIR"/sessions/*; do
+    id="${rec##*/}"
+    [ -f "$rec" ] && [ ! -e "$STATE_DIR/dismissed/$id" ] || continue
+    ! grep -qxF -- "$id" <<<"$live" || continue
+    t=""; for f in "$CLAUDE_DIR"/projects/*/"$id.jsonl"; do [ ! -f "$f" ] || t="$f"; done
+    [ -n "$t" ] || continue
+    read -r start _ < "$rec" || true
+    case "$start" in ""|*[!0-9]*) continue ;; esac
+    start="$(utc_of "$start")"
+    # When it stopped, from what it wrote: a file's date also changes when an
+    # update or a backup touches it.
+    end="$(tail -c 262144 "$t" | last_field timestamp)"; end="${end%%.*}"
+    branch="$(tail -c 262144 "$t" | last_field gitBranch)"
+    folder="$(tail -c 262144 "$t" | last_field cwd)"
+    [ -n "$end" ] && [ -n "$branch" ] || continue
+
+    commits=0
+    if [ -n "$MAIN" ] && [ -n "$ME" ] && git show-ref --verify -q "refs/heads/$branch"; then
+      unmerged_commits "refs/heads/$branch"
+      if [ -n "$UNMERGED" ]; then
+        # shellcheck disable=SC2086  # one hash per word
+        commits="$(TZ=UTC git log --no-walk=unsorted --date=format-local:%Y-%m-%dT%H:%M:%S --format='%cd %ce' $UNMERGED \
+          | awk -v me="$ME" -v a="$start" -v b="$end" '$2 == me && $1 >= a && $1 <= b { n++ } END { print n + 0 }')"
+      fi
+    fi
+    files=0
+    # Only the folders of this repository: it may have ended somewhere else.
+    if [ -d "$folder" ] && folder="$(git -C "$folder" rev-parse --show-toplevel 2>/dev/null)" \
+       && cut -f1 <<<"$FOLDERS" | grep -qxF -- "$folder"; then
+      while IFS= read -r f; do
+        [ -f "$folder/$f" ] || continue
+        at="$(utc_of "$(mtime_of "$folder/$f")")"
+        [[ "$at" < "$start" || "$at" > "$end" ]] || files=$((files + 1))
+      done < <(git -C "$folder" -c core.quotePath=false status --porcelain 2>/dev/null | grep -v ' docs/handoff/INDEX\.md$' | cut -c4- | first_lines 500)
+    else
+      folder=""
+    fi
+    [ "$commits$files" != 00 ] || continue
+
+    # A handoff that names it, or one written later on its branch, took over.
+    covered=no
+    for ref in "$RELEVIO_NONE" "refs/heads/$branch" "refs/remotes/origin/$branch" ${MAIN:+"$MAIN"}; do
+      if [ "$ref" = "$RELEVIO_NONE" ]; then
+        [ "${#LOCAL_HANDOFFS[@]}" -eq 0 ] || ! grep -qE "^Resume: .*$id" "${LOCAL_HANDOFFS[@]}" || covered=yes
+      elif git rev-parse -q --verify "$ref^{commit}" >/dev/null; then
+        ! git grep -qE "^Resume: .*$id" "$ref" -- docs/handoff/ || covered=yes
+        [ "$ref" = "$MAIN" ] || [ -z "$(TZ=UTC git log --date=format-local:%Y-%m-%dT%H:%M:%S --format=%cd "$ref" ${MAIN:+"^$MAIN"} -- docs/handoff/ | awk -v e="$end" '$0 > e')" ] || covered=yes
+      fi
+    done
+    [ "$covered" = no ] || continue
+    rows="${rows}${end}	${id}	${commits}	${files}	${t}	${folder:-$RELEVIO_NONE}	${branch}
+"
+  done
+  [ -n "$rows" ] || return 0
+  printf '%s' "$rows" | sort -r | first_lines "$HALF_MAX" | while IFS=$'\t' read -r end id commits files t folder branch; do
+    echo "  a session stopped without handing off, last active ${end%T*} on $(relevio_safe "$branch"), leaving $commits commit(s) not on the main branch and $files uncommitted file(s)"
+    # The newest name it had: the user's own, or the one the app gave it.
+    f="$(last_field customTitle < "$t")"; [ -n "$f" ] || f="$(last_field aiTitle < "$t")"
+    [ -z "$f" ] || printf 'its name: %s\n' "$f" | quoted
+    echo "    to go on where it stopped$([ "$folder" = "$RELEVIO_NONE" ] || echo ", from $(relevio_safe "$folder")"): claude --resume $id"
+    echo "    if the user does not want it back: bash \"$SCRIPTS/relevio-open.sh\" --dismiss $id"
+  done
+  t="$(printf '%s' "$rows" | grep -c '')"
+  [ "$t" -le "$HALF_MAX" ] || echo "  ... and $((t - HALF_MAX)) more sessions like these, older"
+}
+half="$(half_way)"
+[ -z "$half" ] || unfinished="${unfinished}${half}
+"
 [ -z "$unfinished" ] || printf '\nUNFINISHED\n%s' "$unfinished"
 
 # --- FORK -------------------------------------------------------------------------

@@ -49,7 +49,11 @@ what git already knows.
    - `UNFINISHED`: files nobody committed. Name them. Never discard, stash or
      commit them on your own. If the task changes one of them, read its diff
      first, work alongside it and say so; ask only if your change would
-     overwrite it.
+     overwrite it. If it names a session that stopped without handing off, tell
+     the user in one line what it left, with the command that reopens it in its
+     own code block: that conversation knows more than you can rebuild. It is
+     theirs to resume, not yours. With a task, say it and go on, unless the task
+     is that same work. If they do not want it back, run the `--dismiss` line.
    - `FORK`: two real ways to go on, the first with its own handoff under it.
      No `FORK`, no question about the branch.
    - `NOTICE`: something is wrong. One line each to the user.

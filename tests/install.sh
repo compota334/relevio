@@ -40,7 +40,7 @@ export RELEVIO_HOME
 # shell. They must not decide what the suite measures.
 unset DISABLE_AUTO_COMPACT DISABLE_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW \
   CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_PROJECT_DIR \
-  CLAUDE_CONTEXT_LIMIT CLAUDE_CONTEXT_WARN RELEVIO_DEBUG
+  CLAUDE_CONTEXT_LIMIT CLAUDE_CONTEXT_WARN RELEVIO_DEBUG CLAUDE_CODE_SESSION_ID
 # Nor may this machine's managed settings, nor the .claude/ of the directory
 # the suite is launched from, which the hook reads when nothing names a project.
 RELEVIO_MANAGED_DIR="$(mktemp -d)"
@@ -2700,6 +2700,68 @@ rm -rf "$d"
 d="$(mktemp -d)"; out="$(cd "$d" && GIT_CEILING_DIRECTORIES="$d" bash "$OPN" --offline 2>&1)"; rc=$?
 check "open: outside a git repository it says to run git init" "$rc:$(contains "$out" "run 'git init'")" "2:yes"
 rm -rf "$d"
+
+# --- Case 12q: sessions that stopped before handing off ----------------------
+# A dropped connection leaves work nobody handed off, in a conversation that
+# still holds everything. It is named with the command that reopens it, and only
+# when there is something to go back for.
+d="$(team_fixture)"; cc="$(mktemp -d)"; mkdir -p "$cc/projects/p" "$cc/sessions"
+SID=11111111-2222-4333-8444-555555555555
+opq() { ( cd "$d" && CLAUDE_CONFIG_DIR="$cc" bash "$OPN" --offline "$@" 2>&1 ); }
+utc() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%S; }
+# usage: ran <id> <from, seconds from now> <to> <branch> <folder>
+ran() {
+  mkdir -p "$d/.git/relevio/sessions"; printf '%s x\n' "$(( $(date +%s) + $2 ))" > "$d/.git/relevio/sessions/$1"
+  printf '{"type":"ai-title","aiTitle":"Payments page"}\n{"type":"user","timestamp":"%s.123Z","cwd":"%s","gitBranch":"%s","message":"says \\"gitBranch\\":\\"decoy\\""}\n' \
+    "$(utc $(( $(date +%s) + $3 )))" "$5" "$4" > "$cc/projects/p/$1.jsonl"
+}
+half_of() { block "$(opq)" UNFINISHED; }
+git -C "$d" checkout -q -b pay; echo p > "$d/pay.txt"; git -C "$d" add -A; later -3000 "$d" "half of payments"
+ran "$SID" -3600 -1800 pay "$d"
+out="$(half_of)"
+check "half way: commits not on main, no handoff, nobody in it: it is named with its command" \
+  "$(contains "$out" 'on pay, leaving 1 commit(s) not on the main branch and 0 uncommitted'):$(contains "$out" "claude --resume $SID\$")" "yes:yes"
+check "half way: ... by the name the user knows it by, marked as text" "$(contains "$out" '^  | its name: Payments page$')" "yes"
+git -C "$d" checkout -q main
+check "half way: ... from any branch" "$(contains "$(half_of)" "claude --resume $SID")" "yes"
+sleep 60 & live=$!
+printf '{"pid":%s,"sessionId":"%s"}' "$live" "$SID" > "$cc/sessions/$live.json"
+check "half way: a conversation somebody has open is not offered" "$(half_of)" ""
+kill "$live"; wait "$live" 2>/dev/null
+check "half way: ... and a record left by a crash does not count as open" "$(contains "$(half_of)" "$SID")" "yes"
+check "half way: the session asking is never its own leftover" \
+  "$(CLAUDE_CODE_SESSION_ID="$SID" half_of)" ""
+ran "$SID" -900 -600 pay "$d"
+check "half way: work from outside its hours is not its work" "$(half_of)" ""
+ran "$SID" -3600 -1800 pay "$d"
+git -C "$d" checkout -q pay
+write_handoff "$d" 2026-09-20_pay.md pay NICO pay none none "handed off"
+sed -i.bak "s/^Resume: .*/Resume: claude --resume $SID/" "$d/docs/handoff/2026-09-20_pay.md"; rm -f "$d/docs/handoff/2026-09-20_pay.md.bak"
+check "half way: a handoff that names it closes the matter, committed or not" "$(contains "$(half_of)" 'claude --resume')" "no"
+rm "$d/docs/handoff/2026-09-20_pay.md"; write_handoff "$d" 2026-09-21_next.md next NICO pay none none "went on from there"
+git -C "$d" add -A; git -C "$d" commit -qm "a later handoff"
+check "half way: ... and so does a later handoff on its branch" "$(half_of)" ""
+git -C "$d" reset -q --hard HEAD~1
+git -C "$d" checkout -q main; git -C "$d" merge -q --no-ff -m m pay; git -C "$d" push -q origin main
+check "half way: work that reached main is not left over" "$(half_of)" ""
+
+# Files it changed and nobody committed count as work too.
+echo dirty > "$d/src/a.txt"
+ran "$SID" -100 100 main "$d"
+check "half way: files changed in its hours and not committed are its work" \
+  "$(contains "$(half_of)" 'leaving 0 commit(s) not on the main branch and 1 uncommitted')" "yes"
+ran "$SID" -3600 -1800 main "$d"
+check "half way: ... files changed at another time are not" "$(contains "$(half_of)" 'claude --resume')" "no"
+ran "$SID" -100 100 main /tmp
+check "half way: a session that ended in a folder outside this repository claims nothing here" "$(contains "$(half_of)" 'claude --resume')" "no"
+ran "$SID" -100 100 main "$d"
+out="$(opq --dismiss "$SID")"
+check "half way: dismissed, it is not named again" \
+  "$(contains "$out" 'will not be named again'):$(contains "$(half_of)" 'claude --resume')" "yes:no"
+opq --dismiss '../../x' >/dev/null; check "half way: only a session id can be dismissed" "$?:$(exists "$d/.git/x")" "2:no"
+rm "$d/.git/relevio/dismissed/$SID" "$cc/projects/p/$SID.jsonl"
+check "half way: with its conversation gone there is nothing to reopen" "$(contains "$(half_of)" 'claude --resume')" "no"
+rm -rf "$d" "$cc"
 
 # --- Case 12b: the format has one definition, not four ----------------------
 # The header is described in three languages: the awk parser, the /handoff
