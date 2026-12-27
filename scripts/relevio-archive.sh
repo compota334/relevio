@@ -822,7 +822,6 @@ build_bundle() {
   rm -rf "$stage"
   N_ARCHIVED=$((N_ARCHIVED + 1))
 }
-relevio_version() { sed -n 's/^# relevio v//p' "$(dirname "$SELF")/../hooks/session-start.sh" 2>/dev/null | head -1 | grep . || echo "$RELEVIO_NONE"; }
 
 all_folders() { find "$PROJECTS" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's|.*/||' | sort; }
 repo_folders() {  # every folder whose cwd is the repo or one of its worktrees, or under them

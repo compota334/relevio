@@ -40,8 +40,9 @@ the start of every session.
    ```
 
 2. Open a new session and type `/relevio:kickoff` (`/kickoff` on ZCode or
-   with the script installer). The agent reads the last handoff, shows the
-   board of open work, and asks which branch to continue on.
+   with the script installer). If you already know what you want, write it
+   right after the command: the agent reads the last handoff, tells you where
+   the work stood and starts. With no task, it shows what is left and waits.
 3. Work as usual. When you are done, ask for a handoff. The agent writes
    `docs/handoff/YYYY-MM-DD_<title>.md`, commits it, and gives you the two
    commands to rename this conversation and open the next one (on ZCode,
@@ -89,8 +90,8 @@ This is your first report; the next one arrives when you cross 10%, and silence
 until then means you have not. Status update, no action needed.
 ```
 
-`/kickoff` opens with the team board, generated from every handoff on every
-branch:
+Ask for the team board and you get one row per open branch, generated from
+every handoff on every branch:
 
 ```
 | Branch | Dev(s) | Last handoff | Areas | Ahead of main | Note |
@@ -104,13 +105,14 @@ branch:
 |------|---------|
 | `.claude/hooks/context-warn.sh` | PostToolUse hook: reads token usage from the transcript and keeps the agent aware of its window. A first report on the first tool call, informational checkpoints every 10% (10-60%), close-out warnings at 70% and 80%, revisit guards at 85/90/95/99% (each once per session). |
 | `.claude/settings.json` | Hook registration (merged into your existing settings, never clobbered). |
-| `.claude/commands/kickoff.md` | The `/kickoff` slash command: opens a session (regenerates the index, shows the lane board, reads the latest handoff **of your branch**, traces who else has touched the surfaces you are about to work on, checks git state, summarizes where things stand). |
+| `.claude/commands/kickoff.md` | The `/kickoff` slash command: opens a session (reads the latest handoff **of your branch**, says where the work stood, and starts on what you asked; before the first edit it checks whether another open branch changes the same files). It asks only when there are two real ways to go on. |
 | `.claude/commands/handoff.md` | The `/handoff` slash command: closes a session (writes the dated handoff with its metadata header, regenerates the index, hands over the literal close-out steps). |
 | `.claude/commands/revisit.md` | The `/revisit` slash command: finds an old session in the library and returns the `claude --resume <session-id>` command to reopen its conversation. |
 | `.claude/hooks/session-end.sh` | SessionEnd hook: launches the archiving of the session that just ended, detached, and prints nothing. A no-op until the archive is set up. |
 | `.claude/hooks/session-start.sh` | SessionStart hook: tells the agent the session cycle at the start of every session (open with `/kickoff`; a hook will speak when it needs something). It names no close-out threshold and teaches no close-out procedure: those travel inside the warning that triggers them, so the agent cannot anticipate them. What it does say is that ending a session is the user's call. A conversation reopened from the archive gets the revisit rules instead, one resumed after a restart carries on, and one that just auto-compacted is told to salvage what remains into a handoff. |
 | `docs/handoff/` | Where handoffs live. They accumulate; the newest one is the next session's starting point. |
 | `.claude/scripts/relevio-index.sh` | Regenerates `docs/handoff/INDEX.md` from the header of every handoff on every branch. Fails loud naming the file and field if a header is malformed. |
+| `.claude/scripts/relevio-open.sh` | Gathers what `/kickoff` opens with, in one call: the branch, its handoff and what it left pending, uncommitted files, and anything wrong. Changes nothing. |
 | `.claude/scripts/relevio-trace.sh` | Answers "which sessions touched this path, and who has unmerged work on it right now". |
 | `.claude/scripts/relevio-areas.sh` | Derives a handoff's `Areas:` value from a commit range, for fixing a header by hand. At close-out `relevio-header.sh` computes it with the same code, so the inclusive-range subtlety is handled in one place. |
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
@@ -128,9 +130,9 @@ branch:
 
 ## What the methodology makes your agent do
 
-- **Open with the baton.** `/kickoff` reads the index and the latest handoff
-  before touching code, finds it even when the previous session left it on
-  another branch, and settles with you which branch to work on.
+- **Open with the baton.** `/kickoff` reads the latest handoff of your branch
+  before touching code and goes on from there. It asks which branch to work on
+  only when your last work was left on another one, not merged yet.
 - **Stay aware of the window.** The agent cannot see its own context
   percentage; the hook tells it, roughly every 10%, stating used AND free
   tokens (a bare percentage reads as scarcer than it is). The checkpoints
@@ -193,14 +195,15 @@ with a written handoff while there is still room to do it well.
 
 End the session with a handoff: a dated file in `docs/handoff/` with what was
 done (with commit hashes), what is pending and why. The next session opens
-with `/kickoff`, which reads that handoff before touching code and asks which
-branch to continue on. The old conversation itself stays reopenable with
+with `/kickoff`, which reads that handoff before touching code and goes on
+from it. The old conversation itself stays reopenable with
 `claude --resume <session-id>`, and `/revisit <topic>` finds it for you.
 
 ### Does it work for a team?
 
-Yes. Each branch is a lane with its own handoffs, `/kickoff` shows a board of
-who has open work where, and a trace answers who touched a file. See
+Yes. Each branch is a lane with its own handoffs, a board shows who
+has open work where, and the agent tells you when another open branch changes
+the files it is about to edit. See
 [docs/teams.md](docs/teams.md).
 
 ### Does it work with ZCode or GLM models?
@@ -211,8 +214,9 @@ plugged into Claude Code are recognized with their real window size.
 ### Does it send my code or conversations anywhere?
 
 No. relevio runs locally in your project and sends no code or conversation
-anywhere. Out of the box its only network call is `/kickoff` reading the
-published version number from GitHub, to tell you when an update exists. The
+anywhere. Out of the box, opening a session makes two network calls: a `git
+fetch` from your project's own remotes, and reading relevio's published version
+number from GitHub, to tell you when an update exists. The
 encrypted archive stays in `~/.relevio/` unless you choose to keep a copy off
 the machine or turn on timestamps (which send only fingerprints, never
 content). relevio is free and open source under the [MIT](LICENSE) license.
@@ -293,9 +297,8 @@ curl -fsSL https://raw.githubusercontent.com/compota334/relevio/main/install.sh 
 ```
 
 `/kickoff` tells you when that is needed: it compares the version stamped in
-your install against the published one and reports the result at session start
-(including when it could not check, so a failed lookup never passes as
-"up to date").
+your install against the published one and speaks up when yours is behind, or
+when it could not check (so a failed lookup never passes as "up to date").
 
 By default the installed files are left for you to commit (team mode:
 every dev's agent follows the same rules and the handoff history is shared).
@@ -332,7 +335,7 @@ when you know that check is a false positive.
 
 **Which version am I on?** The installed files carry a stamp: the first lines of
 `.claude/hooks/context-warn.sh` and `.claude/hooks/session-start.sh` both read
-`relevio vX.Y.Z`, so `/kickoff` reports it at session start and you can check
+`relevio vX.Y.Z`, so you can check
 offline with `grep -m1 'relevio v' .claude/hooks/context-warn.sh`. No stamp at
 all means the install predates version stamping and is well behind.
 This matters more than it looks: a stale install runs stale rules, and an
@@ -359,19 +362,18 @@ that is simply wrong.
 ## The cycle
 
 ```
-new session, first message: /kickoff
-  -> agent regenerates INDEX.md from every handoff on every branch and shows
-     you the Active lanes board: who has open work, on which branch, on which
-     areas
-  -> agent reads the latest handoff OF YOUR BRANCH (not the newest in the
-     repo, which is probably somebody else's lane); on a brand new branch it
-     reads main's and says so
-  -> agent asks which files you will touch and traces them: earlier sessions
-     that changed them, and unmerged branches sitting on them right now
-  -> agent reconciles the branch: it reads the handoff's Branch field, tells
-     you where the last session worked and whether that work is on main yet,
-     and ASKS whether to continue there or start a new branch (never switches
-     on its own)
+new session, first message: /kickoff, with your task if you have one
+  -> agent gathers the facts in one call: your branch, its latest handoff
+     (not the newest in the repo, which is probably somebody else's lane; on
+     a brand new branch it reads main's and says so), what was left pending,
+     and files nobody committed
+  -> it tells you in a few lines where the work stood and starts on your task;
+     with no task, it lists what is left and waits
+  -> it asks which branch to work on only when there is a real choice: you are
+     on main and your last work sits on another branch, not merged. It never
+     switches on its own
+  -> before the first edit it checks who else is on those files, and tells
+     you if another open branch changes them too
   -> work (checkpoints every 10% keep the agent aware: used and free tokens,
      no instructions attached; the agent knows the cadence, so silence
      means the next mark is not crossed yet)

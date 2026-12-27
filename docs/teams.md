@@ -33,8 +33,9 @@ header of every handoff found across `git log --all`, and has two parts:
   field: that one is yours to fix. Before v0.24.5 any malformed handoff anywhere
   stopped everyone, so one developer's slip froze the board for a whole team.
 
-`/kickoff` reads the row for **your** branch. On a brand new branch there is no
-such row, so it reads main's last handoff and says in plain words that it is
+`/kickoff` does not show the board: it tells you when somebody else's open work
+touches yours, and the board is there when you ask for it. It reads the latest
+handoff of **your** branch. A brand new branch has none, so it reads main's last handoff and says in plain words that it is
 doing so, instead of handing you a stranger's lane as if it were yours.
 
 Because the file is generated, nobody edits it and nobody resolves merge
@@ -120,8 +121,8 @@ Two kinds of row. `handoff` rows are past sessions whose commit range touched
 that path: read them before you undo their reasoning. `OPEN WORK` rows are
 unmerged branches changing the same surface right now, which is the collision
 you cannot see from your own branch because their commits are not in main and
-therefore not in yours either. `/kickoff` runs this for the areas you say you
-will touch, before any code.
+therefore not in yours either. `/kickoff` has the agent run this before its first
+edit, for the files your task needs, and tell you only if somebody is there.
 
 ## Worktrees and parallel sessions
 
@@ -134,13 +135,9 @@ worktree directory stays alive, pinned at the session's final commit, so the
 closed conversation can still be revisited with its exact code state. If a
 closed session is later asked to write more code anyway, it must not commit on
 that detached HEAD (such commits belong to no branch): it creates a fresh
-worktree or asks first. On the opening side, when `/kickoff` finds the target
-branch held by another worktree it asks whether that session is still alive
-(open the session there) or finished (free the branch with `git worktree
-remove`, never forced), and offers to prune detached leftovers. Before
-choosing a branch at all, `/kickoff` maps every worktree (folder, branch or
-detached, number of uncommitted files) and marks the one the session runs in,
-so a branch still held by an earlier session, or work left uncommitted in
-another folder, shows up at the start instead of at the first failed switch.
-Uncommitted files in someone else's worktree are listed for the user to
-decide about, never discarded.
+worktree or asks first. On the opening side, `/kickoff` names the
+folder when the branch your last work sits on is open in another worktree
+(open the session there: git will not check it out twice), and lists every
+worktree holding uncommitted files, so work left behind in another folder
+shows up at the start. Those files are named for the user to decide about,
+never touched.

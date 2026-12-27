@@ -83,7 +83,7 @@ $CATALOG
 EOF
 
 trace_one() {
-  local p="$1" file dev branch range note hits b rows="" open_rows=""
+  local p="$1" file dev branch range note kind hits b rows="" open_rows=""
   while IFS='	' read -r file dev branch range note; do
     [ -n "$file" ] || continue
     if [ "$range" = "$RELEVIO_NONE" ]; then
@@ -111,9 +111,11 @@ EOF
     hits="$(git log --no-walk=unsorted --format=%H ${UNMERGED[$b]} -- "$p")" || die "git log could not read the open commits of $(relevio_safe "$b")."
     hits="$(grep -c . <<<"$hits" || true)"
     [ "$hits" -gt 0 ] || continue
-    note="collision risk"
-    [ "$b" = "$HERE" ] && note="your own branch"
-    open_rows="${open_rows}OPEN WORK	${b}	${tip}	$(devs_of "$b")	${hits}	${note}
+    # Your own branch is no collision: it gets another kind, so that OPEN WORK
+    # always means somebody to talk to.
+    kind="OPEN WORK"; note="collision risk"
+    [ "$b" != "$HERE" ] || { kind="THIS BRANCH"; note="your own work"; }
+    open_rows="${open_rows}${kind}	${b}	${tip}	$(devs_of "$b")	${hits}	${note}
 "
   done <<EOF
 $STATES

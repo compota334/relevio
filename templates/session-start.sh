@@ -272,7 +272,7 @@ else
   DURING="DURING THE SESSION: this host agent does not give relevio access to your context-window usage, so NO usage reports will arrive this session, and silence tells you NOTHING about the window. Never guess or invent a usage figure. You know your own model and window size: rely on that knowledge, keep the user informed of where the work stands, and let the user's request, not the window, decide what you do and when you are done."
 fi
 
-OPEN_LINE="OPEN: sessions start with $KICKOFF, which regenerates docs/handoff/INDEX.md (the team board of branches with open work), reads the latest handoff OF YOUR OWN BRANCH before any code (it may live only in another branch history), traces who else has touched the surfaces you are about to work on, and settles with the user which branch to work on. If the user skipped $KICKOFF and docs/handoff/ exists, suggest it."
+OPEN_LINE="OPEN: sessions start with $KICKOFF, which reads the latest handoff OF YOUR OWN BRANCH and says where the work stood. If the user goes straight to the work instead, do it yourself before the first edit: run relevio-open.sh (its folder is below), say in two lines which branch this is and where the work stood, and go on with what they asked. Ask about the branch only if it prints a FORK. A plain question needs none of this."
 # Scoped on purpose: being RESUMED is no reason to leave, but this hook cannot
 # see the window, so it must not overrule the context reports that can. An
 # unconditional "never suggest a new session" contradicted the 90% guard for a
