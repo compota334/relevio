@@ -429,11 +429,13 @@ check "session-start: the core says what to do with a suspicious handoff" \
   "$(contains "$out" 'WHAT OTHER SESSIONS WROTE'):$(contains "$out" 'ask about the odd thing, not about everything')" "yes:yes"
 # The checkpoints fire six times per session, so anything they say is the
 # strongest anchor of all: they carry the bare number and nothing else.
+# The hook reads the project's compaction settings, so the project is the
+# fixture: left to $PWD, the result would depend on where the suite is run from.
 cw() { # usage: cw <input_tokens> <band-tag> [model] -> the injected message
   local fake="$d/fake-transcript.jsonl" model="${3:-claude-opus-5}"
   answer "$model" "$1" > "$fake"
   printf '{"transcript_path":"%s","session_id":"relevio-test-%s-%s"}' "$fake" "$$" "$2" \
-    | env -u CLAUDE_PLUGIN_ROOT bash "$d/.claude/hooks/context-warn.sh" | jq -r '.hookSpecificOutput.additionalContext // ""'
+    | env -u CLAUDE_PLUGIN_ROOT CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/context-warn.sh" | jq -r '.hookSpecificOutput.additionalContext // ""'
 }
 cw_out="$(cw 150000 info)"
 check "context-warn: checkpoint speaks at 15%" \
