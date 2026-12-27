@@ -33,7 +33,8 @@ relevio computes the mechanical fields for you.
 `<session-id>` is the id relevio gave you at session start, on the line
 beginning "SESSION ID". Run it once the session's work is committed (the
 handoff and the index go in a commit of their own right after), so that the
-range ends at your last real commit. The script prints all nine lines:
+range ends at your last real commit. The script prints the header's
+nine lines, and below them the outline of the body:
 
     Session: <fill in: ...>
     Date: YYYY-MM-DD
@@ -73,21 +74,37 @@ the conversation in the Claude Code session list, so anyone reading the
 handoff later can find and reopen the original conversation, with its full
 context, for questions.
 
-Then write the body: general context, what we have done (with commit hashes),
-the main files touched, and the lessons learned. Pay attention to any problem
-that was hard to solve (several tries and errors) and could teach something
-for similar future situations, but only if such a problem actually existed; do
-not invent one. For anything you are leaving OPEN that depended on context you
-had derived (approaches already ruled out, why the obvious fix does not work, a
-coupling you only noticed after reading several files), write down that
-reasoning and not just the title: the next agent can re-read the code, but it
-cannot re-derive that for free. Do not repeat what relevio's methodology or the project's CLAUDE.md already says: the
-next agent reads it too. Be thorough: we need a long, good handoff. Structure
-it as a funnel, from general to specific, closing with the full picture. If
-you received a previous handoff, fold in whatever is still relevant so the
-next agent gets complete context. Handoffs ACCUMULATE: never delete or
-overwrite older ones (that is why they carry dates); yours becomes the new
-starting point and the old ones remain as history.
+Then write the body. The script printed its outline under the header: a first
+page of five fixed headings, and `## Detail`. The next session is shown the
+first page whole and opens the detail only when it needs it, so the first page
+has to stand on its own. Write it in the language this project's handoffs use,
+with the headings as printed.
+
+- `## Where it stands`: two or three sentences a person could read cold.
+- `## Pending, in order`: numbered, the next thing first, each with enough to
+  start on it. Include what you postponed. "Nothing" is a valid answer.
+- `## Decided by the user`: what they decided, each with their own words quoted
+  and the question it answered. The next session must not reopen these.
+- `## Do not try again, and why`: approaches you ruled out and the reason the
+  obvious fix does not work. It is what costs the next session most to
+  rediscover. Leave a heading empty rather than inventing something for it.
+- `## Not verified`: what you believe but did not check, and what was never run.
+
+Keep apart what you checked from what you think, and say "it is not clear"
+instead of guessing. Do not retell what git already tells: name the commit.
+
+- `## Detail`: as long as it needs to be, and no longer. The general context,
+  what was done (with commit hashes) and how it was checked, the main files, the
+  couplings you only noticed after reading several of them, the lessons that took
+  several attempts (only real ones; never invent one), and the state git does not
+  capture. Use `###` headings inside it.
+
+If you received a previous handoff, carry over what is still open or still
+true, so the next session does not have to read two. Do not repeat what relevio
+or the project's CLAUDE.md already says: the next agent reads those too.
+Handoffs ACCUMULATE: never delete or overwrite older ones (that is why they
+carry dates); yours becomes the new starting point and the old ones remain as
+history.
 
 Keep the whole file plain text. When you paste a log or test output, strip
 its terminal color codes and any other control characters: the index refuses

@@ -395,10 +395,13 @@ new session, first message: /kickoff, with your task if you have one
 
 Handoff rules (the agent gets them from the 80% warning and `/handoff`):
 
-- **Funnel structure**: general context, then what was done (with commit
-  hashes), files touched, lessons learned (only real ones), pending work in
-  order, and any operational state git does not capture (running services,
-  which environment is the source of truth, resumable long jobs).
+- **A first page that is always the same**: where it stands, what is pending (in
+  order), what the user decided (quoted), what not to try again and why, and
+  what was not verified. The next session is shown it whole. Everything else
+  goes under Detail and is opened when a task needs it: what was done (with
+  commit hashes), files touched, lessons learned (only real ones), and any
+  state git does not capture (running services, which environment is the source
+  of truth, resumable long jobs).
 - **Instructions travel with the event, never before** (the anti-anticipation
   rule): an agent that learns the close-out rules, or the threshold numbers,
   at minute zero anchors on them and starts closing before any warning

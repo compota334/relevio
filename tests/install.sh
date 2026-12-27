@@ -2388,6 +2388,9 @@ check "header: it says from when it counted, so a wrong start is visible" \
   "$(contains "$(hdr14 "$id14")" 'counting your commits since')" "yes"
 check "header: Commits spans this session's own commits" \
   "$(printf '%s\n' "$h14" | grep '^Commits:')" "Commits: $first14..$last14"
+check "header: the outline of the first page comes with it, in its fixed order" \
+  "$(printf '%s\n' "$h14" | grep '^## ' | paste -sd/ -)" \
+  "## Where it stands/## Pending, in order/## Decided by the user/## Do not try again, and why/## Not verified/## Detail"
 check "header: Dev, Branch, Areas and Resume are filled in" \
   "$(printf '%s\n' "$h14" | grep -Ec '^(Dev: NICO|Branch: feat14|Areas: b, src/a|Resume: claude --resume '"$id14"')$')" "4"
 # A merge made by pulling is committed under your email, but its content is
@@ -2658,6 +2661,13 @@ check "open: a very long pending section is cut, and says so" \
 write_handoff "$d" 2026-09-14_bare.md bare NICO brand-new none none "no sections"
 check "open: a handoff with no pending section sends the agent to the whole file" \
   "$(contains "$(opn "$d")" 'found no section naming it, so read the whole file')" "yes"
+
+# A handoff written on the outline is shown by its whole first page.
+{ sed '/^$/,$d' "$d/docs/handoff/2026-09-14_bare.md" | sed 's/2026-09-14/2026-09-15/'
+  printf '\n## Where it stands\n\nhalf done\n\n## Pending, in order\n\n1. next\n\n## Decided by the user\n\n## Not verified\n\nspeed\n\n## Detail\n\n### Pending notes\n\nlong story\n'; } > "$d/docs/handoff/2026-09-15_page.md"
+check "open: a handoff with a first page is shown by it, without the detail or the empty headings" \
+  "$(block "$(opn "$d")" BATON | sed -n '/its first page/,$p' | sed 1d | grep . | paste -sd/ -)" \
+  "  | ## Where it stands/  | half done/  | ## Pending, in order/  | 1. next/  | ## Not verified/  | speed"
 
 # The network: a published version, an answer that is not one, no remote.
 printf '99.0.0\n' > "$d/v"

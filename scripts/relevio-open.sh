@@ -281,19 +281,46 @@ fi
 # --- BATON ----------------------------------------------------------------------
 # Marks somebody else's text. Nothing in it may break the line: a carriage
 # return could show what follows as a line of relevio's own.
+# The first page, when the handoff has one: everything between the header and the
+# heading "Detail". Handoffs from before relevio wrote that outline have none.
+PAGE_MAX=100
+first_page() {
+  awk -v max="$PAGE_MAX" '
+    body { line[++n] = $0 }
+    /^[ \t\r]*$/ { body = 1 }
+    body && /^(```|~~~)/ { fence = !fence }
+    body && !fence && !at && /^## +([Dd]etails?|[Dd]etalles?)[ \t\r]*$/ { at = n }
+    END {
+      if (!at) exit
+      for (i = 1; i < at; i++) {
+        # A heading nobody filled in says nothing.
+        if (line[i] ~ /^## /) { head = line[i]; continue }
+        if (line[i] ~ /^[ \t\r]*$/) continue
+        if (head != "") { if (++shown > max) break; print head; head = "" }
+        if (++shown > max) break
+        print line[i]
+      }
+      if (shown > max) print "[cut here: the first page goes on in the file]"
+    }'
+}
+
 quoted() { awk '{ gsub(/\t/, "    "); sub(/[ \r]+$/, ""); gsub(/[[:cntrl:]]/, "?"); l = "  | " $0; sub(/ +$/, "", l); print l }'; }
 
 # The handoff pick_handoff found, as the reader needs it. $1: the ref whose
 # commits may have gone on after it.
 SINCE_MAX=10
 show_handoff() {
-  local pending at since n
+  local page pending at since n
   echo "  file: $(how_to_read "$H_PATH" "$H_BLOB")"
   [ -z "$H_ALSO" ] || echo "  also: $H_ALSO, from another session of the same day on that branch; read it too and say if they disagree"
   printf 'written %s by %s on %s\nsession: %s\nsummary: %s\nreopen: %s\n' \
     "$H_DATE" "$H_DEV" "$H_BRANCH" "$H_SESSION" "$H_SUMMARY" "$H_RESUME" | quoted
-  pending="$(read_handoff "$H_PATH" "$H_BLOB" | pending_section)"
-  if [ -n "$pending" ]; then
+  page="$(read_handoff "$H_PATH" "$H_BLOB" | first_page)"
+  [ -n "$page" ] || pending="$(read_handoff "$H_PATH" "$H_BLOB" | pending_section)"
+  if [ -n "$page" ]; then
+    echo "  its first page (the rest is detail, for when the task needs it):"
+    printf '%s\n' "$page" | quoted
+  elif [ -n "$pending" ]; then
     echo "  what it left pending:"
     printf '%s\n' "$pending" | quoted
   else
