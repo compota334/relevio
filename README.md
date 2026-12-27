@@ -112,7 +112,7 @@ every handoff on every branch:
 | `.claude/hooks/session-start.sh` | SessionStart hook: tells the agent the session cycle at the start of every session (open with `/kickoff`; a hook will speak when it needs something). It names no close-out threshold and teaches no close-out procedure: those travel inside the warning that triggers them, so the agent cannot anticipate them. What it does say is that ending a session is the user's call. A conversation reopened from the archive gets the revisit rules instead, one resumed after a restart carries on, and one that just auto-compacted is told to salvage what remains into a handoff. |
 | `docs/handoff/` | Where handoffs live. They accumulate; the newest one is the next session's starting point. |
 | `.claude/scripts/relevio-index.sh` | Builds the library index from the header of every handoff on every branch, inside `.git` (or in `docs/handoff/INDEX.md`, to see it on GitHub, after `git config relevio.publishIndex true`). Fails loud naming the file and field if a header is malformed. |
-| `.claude/scripts/relevio-open.sh` | Gathers what `/kickoff` opens with, in one call: the branch, its handoff and what it left pending, uncommitted files, and anything wrong. Changes nothing. |
+| `.claude/scripts/relevio-open.sh` | Gathers what `/kickoff` opens with, in one call: the branch, its handoff and what it left pending, uncommitted files, a session that stopped without handing off (with the command that reopens it), and anything wrong. Changes nothing. |
 | `.claude/scripts/relevio-trace.sh` | Answers "which sessions touched this path, and who has unmerged work on it right now". |
 | `.claude/scripts/relevio-areas.sh` | Derives a handoff's `Areas:` value from a commit range, for fixing a header by hand. At close-out `relevio-header.sh` computes it with the same code, so the inclusive-range subtlety is handled in one place. |
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
@@ -557,7 +557,8 @@ It leaves `Branch` bare and moves the explanation into the body as a
 `Branch note:` line, drops the `Commits` suffix, and derives `Areas` from the
 commit range with git. It never invents a value: if a range no longer resolves
 because the history was rebased or squashed, it reports that file and leaves it
-for you. Then rebuild the index and commit both:
+for you. Then rebuild the index, which checks the result, and commit the
+converted handoffs:
 
 ```
 bash .claude/scripts/relevio-index.sh

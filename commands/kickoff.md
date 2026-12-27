@@ -43,9 +43,9 @@ what git already knows.
      to start; open the file when the task needs the detail, and always when
      the script says it found no pending section. A `note` line means it is not
      this branch's own handoff: say so in a few words. If it says there is
-     none, this is the project's first session: one line, and go on. Commits
-     listed as `done since it was written` are newer than its pending list:
-     never offer as pending something they already did.
+     none, repeat what it says in one line, and go on. Commits listed as `done
+     since it was written` are newer than its pending list: do not offer what
+     they already did, and if they cover part of an item, offer what remains.
    - `UNFINISHED`: files nobody committed. Name them. Never discard, stash or
      commit them on your own. If the task changes one of them, read its diff
      first, work alongside it and say so; ask only if your change would
@@ -77,10 +77,13 @@ what git already knows.
      handoff's order) and anything from `UNFINISHED` or `NOTICE`. End by
      offering to go on with the first pending item, and wait. Do not start.
    - **There is a `FORK`.** A task that has nothing to do with the other branch
-     settles it: stay and start. Otherwise the fork is the one question, with
-     in the order printed, and it replaces the closing offer: show what is
+     settles it: stay and start (when unsure, run step 4 on the files the task
+     needs: an `OPEN WORK` row for that branch means it is related). Otherwise
+     the fork is the one question, its options in the order printed, and it
+     replaces the closing offer: show what is
      pending on that branch, not on this one. If that branch is open in another
-     folder, say where, instead of trying to switch to it. After a switch, run
+     folder, say where, instead of trying to switch to it; if a stopped session is
+     on it, its resume command is the way to take that option. After a switch, run
      `relevio-open.sh` again and open from what it prints.
 
    Never switch branches without the user's yes, and never over uncommitted

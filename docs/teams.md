@@ -148,3 +148,9 @@ folder when the branch your last work sits on is open in another worktree
 worktree holding uncommitted files, so work left behind in another folder
 shows up at the start. Those files are named for the user to decide about,
 never touched.
+
+A session can also stop without handing off: the connection drops, the laptop
+closes. Its conversation still holds everything, so the next opening names it,
+with `claude --resume <id>` ready to copy. That happens only when it left commits
+that are not on main or files nobody committed, no later handoff covers it, and
+nobody has it open. `relevio-open.sh --dismiss <id>` silences one for good.

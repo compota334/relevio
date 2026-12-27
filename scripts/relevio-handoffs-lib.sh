@@ -31,9 +31,8 @@ RELEVIO_FIELDS="Session Date Dev Branch Commits Areas Resume Topics Summary"
 # reading.
 RELEVIO_NONE="-"
 
-# Byte ordering everywhere. `sort` collates differently per locale, so without
-# this two devs regenerating the same index on the same commits would produce
-# two different files and a pointless merge conflict.
+# Byte ordering everywhere. `sort` collates differently per locale, and the same
+# commits must give the same index on every machine.
 export LC_ALL=C
 
 # A handoff's path. The date in front is what makes filename order chronological.
@@ -491,6 +490,18 @@ parse_cached() {  # sets PARSED, one line per HANDOFF_REFS entry not repeated
     ($1 FS $2) in want && !seen[$1 FS $2]++' <(printf '%s\n' "$HANDOFF_REFS") <(printf '%s\n%s' "$known" "$new"))"
   [ -n "$new" ] || return 0
   { mkdir -p "$dir" && [ ! -d "$file" ] && printf '%s\n%s\n' "$stamp" "$PARSED" > "$file.$$" && mv "$file.$$" "$file"; } 2>/dev/null || rm -f "$file.$$" 2>/dev/null || true
+}
+
+# Does any handoff, on any branch or not committed yet, name session $1 as its
+# own? Every ref is searched: a handoff lives on the branch that wrote it, which
+# is not always the one the session ended on. hooks/session-start.sh asks the
+# same question (it cannot source this file) and must give the same answer.
+handoff_names_session() {
+  local refs
+  ! grep -qsE "^Resume: .*$1" "$TOP"/docs/handoff/[0-9]*_*.md || return 0
+  refs="$(git for-each-ref --format='%(refname)' refs/heads refs/remotes)"
+  # shellcheck disable=SC2086  # one argument per ref
+  [ -n "$refs" ] && git grep -qE "^Resume: .*$1" $refs -- docs/handoff/ 2>/dev/null
 }
 
 load_catalog() {

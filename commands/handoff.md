@@ -32,7 +32,7 @@ relevio computes the mechanical fields for you.
 
 `<session-id>` is the id relevio gave you at session start, on the line
 beginning "SESSION ID". Run it once the session's work is committed (the
-handoff and the index go in a commit of their own right after), so that the
+handoff goes in a commit of its own right after), so that the
 range ends at your last real commit. The script prints the header's
 nine lines, and below them the outline of the body:
 
@@ -46,7 +46,8 @@ nine lines, and below them the outline of the body:
     Topics: <fill in: ...>
     Summary: <fill in: ...>
 
-Paste them unchanged and replace only the three `<fill in: ...>` values:
+Send its output straight into the new file (`... > docs/handoff/<file>`), so
+nothing is retyped, and replace only the three `<fill in: ...>` values:
 `Session` (see below), `Topics` (comma-separated lowercase tags) and
 `Summary` (one line, with no vertical bar character). The index refuses a
 header that still holds a placeholder.
@@ -68,8 +69,8 @@ user, not from a guess:
   `--no-session-id` if there is no id;
 - a detached HEAD: switch to the branch the work lives on first.
 
-`Session` is the exact name this conversation will get with `/rename` (you
-build it: date plus a short title of what was done). It ties the handoff to
+`Session` is the exact name this conversation will get with `/rename`: `DD-MM-YY`
+plus the same title words as the filename. It ties the handoff to
 the conversation in the Claude Code session list, so anyone reading the
 handoff later can find and reopen the original conversation, with its full
 context, for questions.
@@ -77,17 +78,19 @@ context, for questions.
 Then write the body. The script printed its outline under the header: a first
 page of five fixed headings, and `## Detail`. The next session is shown the
 first page whole and opens the detail only when it needs it, so the first page
-has to stand on its own. Write it in the language this project's handoffs use,
-with the headings as printed.
+has to stand on its own. Keep the headings in English, exactly as printed, and
+write the text under them in the language this project's handoffs use. Where
+there is nothing to say, write "None" rather than inventing something: an empty
+heading looks forgotten.
 
 - `## Where it stands`: two or three sentences a person could read cold.
 - `## Pending, in order`: numbered, the next thing first, each with enough to
-  start on it. Include what you postponed. "Nothing" is a valid answer.
+  start on it. Include what you postponed.
 - `## Decided by the user`: what they decided, each with their own words quoted
   and the question it answered. The next session must not reopen these.
 - `## Do not try again, and why`: approaches you ruled out and the reason the
   obvious fix does not work. It is what costs the next session most to
-  rediscover. Leave a heading empty rather than inventing something for it.
+  rediscover.
 - `## Not verified`: what you believe but did not check, and what was never run.
 
 Keep apart what you checked from what you think, and say "it is not clear"

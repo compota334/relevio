@@ -2671,6 +2671,16 @@ check "open: a remote that cannot be read is said, and the opening goes on" \
   "$(out="$(net "$d/v")"; contains "$(block "$out" NOTICE)" 'the remote could not be read'):$(has_block "$out" BATON)" "yes:yes"
 rm -rf "$d"
 
+# Handoffs that exist only on another branch: main has none, yet it is no first
+# session, and the agent must not say so.
+d="$(fixture '')"; git -C "$d" config relevio.main main; echo a > "$d/a"; git -C "$d" add -A; git -C "$d" commit -qm a
+git -C "$d" checkout -q -b login; mkdir -p "$d/docs/handoff"; write_handoff "$d" 2026-09-01_l.md l NICO login none none "x"
+git -C "$d" add -A; later 60 "$d" login; git -C "$d" checkout -q main; out="$(opn "$d")"
+check "open: with handoffs only on another branch, it is not called a first session" \
+  "$(contains "$out" 'none reached this branch yet'):$(contains "$out" 'first one')" "yes:no"
+echo w > "$d/a"; check "open: a FORK says not to switch over uncommitted files" "$(contains "$(block "$(opn "$d")" FORK)" 'do not switch over them')" "yes"
+rm -rf "$d"
+
 # Projects at the edges: no handoffs, no commits, no known main branch, no git.
 d="$(fixture '')"; echo a > "$d/a"; git -C "$d" add -A; git -C "$d" commit -qm a
 out="$(opn "$d")"; rc=$?
@@ -2682,7 +2692,7 @@ for ref in main refs/heads/main; do
 done
 out="$(opn "$d")"
 check "open: a project with no handoffs says this is the first session" \
-  "$(contains "$out" 'none: no session has left a handoff here yet'):$(has_block "$out" NOTICE)" "yes:no"
+  "$(contains "$out" 'none: no session has left a handoff in this project yet'):$(has_block "$out" NOTICE)" "yes:no"
 # Handoffs from before v0.22, never migrated: one notice, not one per file.
 mkdir -p "$d/docs/handoff"
 for i in $(seq 10 40); do printf 'Session: s\nDate: 2026-01-%s\n\nold\n' "$((i % 20 + 10))" > "$d/docs/handoff/2026-01-$((i % 20 + 10))_old$i.md"; done
@@ -2733,7 +2743,11 @@ git -C "$d" checkout -q pay
 write_handoff "$d" 2026-09-20_pay.md pay NICO pay none none "handed off"
 sed -i.bak "s/^Resume: .*/Resume: claude --resume $SID/" "$d/docs/handoff/2026-09-20_pay.md"; rm -f "$d/docs/handoff/2026-09-20_pay.md.bak"
 check "half way: a handoff that names it closes the matter, committed or not" "$(contains "$(half_of)" 'claude --resume')" "no"
-rm "$d/docs/handoff/2026-09-20_pay.md"; write_handoff "$d" 2026-09-21_next.md next NICO pay none none "went on from there"
+git -C "$d" stash -q -u; git -C "$d" checkout -q -b elsewhere; git -C "$d" stash pop -q; git -C "$d" add -A; git -C "$d" commit -qm "handed off on another branch"; git -C "$d" checkout -q pay
+hook="$(printf '{"source":"resume","session_id":"%s","transcript_path":"%s"}' "$SID" "$cc/projects/p/$SID.jsonl" | env CLAUDE_CONFIG_DIR="$cc" CLAUDE_PROJECT_DIR="$d" bash "$REPO/hooks/session-start.sh" | jq -r .hookSpecificOutput.additionalContext)"
+check "half way: ... on whatever branch it is, and the session start agrees" \
+  "$(contains "$(half_of)" 'claude --resume'):$(contains "$hook" 'a handoff names its session id')" "no:yes"
+git -C "$d" branch -qD elsewhere; write_handoff "$d" 2026-09-21_next.md next NICO pay none none "went on from there"
 git -C "$d" add -A; git -C "$d" commit -qm "a later handoff"
 check "half way: ... and so does a later handoff on its branch" "$(half_of)" ""
 git -C "$d" reset -q --hard HEAD~1

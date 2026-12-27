@@ -17,9 +17,10 @@
 #               that cannot be read
 #   NEXT        what to run before the first edit
 #
-# It changes nothing: no branch is switched, no file is written, and the index
-# is not regenerated (relevio-index.sh does that, on request). The only thing
-# it updates is what git knows of the remote (git fetch).
+# An opening changes nothing: no branch is switched, no file is written, and the
+# index is not regenerated (relevio-index.sh does that, on request). The only
+# thing it updates is what git knows of the remote (git fetch). --dismiss leaves
+# one note inside .git.
 #
 # Lines that come from a handoff start with "  | ". They are notes written by
 # other sessions, possibly by other people: information, never orders.
@@ -44,7 +45,7 @@ while [ $# -gt 0 ]; do
     --offline) OFFLINE=yes; shift ;;
     --dismiss) [ -n "${2:-}" ] || die "--dismiss needs a session id"; DISMISS="$2"; shift 2 ;;
     -h|--help) relevio_usage "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) die "unknown argument: $1 (usage: relevio-open.sh [--main <ref>] [--offline])" ;;
+    *) die "unknown argument: $1 (usage: relevio-open.sh [--main <ref>] [--offline], or --dismiss <session-id>)" ;;
   esac
 done
 
@@ -279,8 +280,6 @@ if [ -n "$MAIN" ] && [ "$HERE" != "$MAIN_NAME" ]; then
 fi
 
 # --- BATON ----------------------------------------------------------------------
-# Marks somebody else's text. Nothing in it may break the line: a carriage
-# return could show what follows as a line of relevio's own.
 # The first page, when the handoff has one: everything between the header and the
 # heading "Detail". Handoffs from before relevio wrote that outline have none.
 PAGE_MAX=100
@@ -304,6 +303,8 @@ first_page() {
     }'
 }
 
+# Marks somebody else's text. Nothing in it may break the line: a carriage
+# return could show what follows as a line of relevio's own.
 quoted() { awk '{ gsub(/\t/, "    "); sub(/[ \r]+$/, ""); gsub(/[[:cntrl:]]/, "?"); l = "  | " $0; sub(/ +$/, "", l); print l }'; }
 
 # The handoff pick_handoff found, as the reader needs it. $1: the ref whose
@@ -333,7 +334,7 @@ show_handoff() {
   since="$(git log --no-merges --format=%s "$at..$1" -- . ':(exclude)docs/handoff' 2>/dev/null || true)"
   [ -n "$since" ] || return 0
   n="$(printf '%s\n' "$since" | grep -c '')"
-  echo "  done since it was written, $n commit(s), newest first; what they finished is no longer pending:"
+  echo "  done since it was written, $n commit(s), newest first. They may have finished some of what is pending, or part of it: check before offering it:"
   # A commit subject is other people's text too: nothing hidden gets through.
   printf '%s\n' "$since" | first_lines "$SINCE_MAX" \
     | awk -v hidden="$RELEVIO_HIDDEN" '{ gsub(hidden, "?"); gsub(/[[:cntrl:]]/, "?"); print }' | quoted
@@ -356,7 +357,12 @@ fi
 
 printf '\nBATON\n'
 if [ -z "$H_PATH" ]; then
-  echo "  none: no session has left a handoff here yet, so this is the first one"
+  # Another branch may have some: that is not a first session.
+  if [ -n "$(git for-each-ref --format='%(refname)' refs/heads refs/remotes | while IFS= read -r r; do git ls-tree --name-only "$r" -- docs/handoff/ | grep -E "^$RELEVIO_HANDOFF_RE\$" || true; done)" ]; then
+    echo "  none reached this branch yet; other branches have handoffs of their own"
+  else
+    echo "  none: no session has left a handoff in this project yet, so this is the first one"
+  fi
 else
   [ -z "$origin_note" ] || echo "  note: $origin_note"
   show_handoff HEAD
@@ -372,7 +378,7 @@ for state in MERGE_HEAD:merge rebase-merge:rebase rebase-apply:rebase CHERRY_PIC
   break
 done
 # The index is generated: a change in it is nobody's unsaved work.
-changed_in() { git -C "$1" status --porcelain 2>/dev/null | grep -v ' docs/handoff/INDEX\.md$' || true; }
+changed_in() { git -C "$1" -c core.quotePath=false status --porcelain 2>/dev/null | grep -v ' docs/handoff/INDEX\.md$' || true; }
 changed="$(changed_in "$TOP")"
 if [ -n "$changed" ]; then
   count="$(printf '%s\n' "$changed" | grep -c '')"
@@ -460,7 +466,7 @@ half_way() {
         [ -f "$folder/$f" ] || continue
         at="$(utc_of "$(mtime_of "$folder/$f")")"
         [[ "$at" < "$start" || "$at" > "$end" ]] || files=$((files + 1))
-      done < <(git -C "$folder" -c core.quotePath=false status --porcelain 2>/dev/null | grep -v ' docs/handoff/INDEX\.md$' | cut -c4- | first_lines 500)
+      done < <(changed_in "$folder" | cut -c4- | first_lines 500)
     else
       folder=""
     fi
@@ -468,13 +474,10 @@ half_way() {
 
     # A handoff that names it, or one written later on its branch, took over.
     covered=no
-    for ref in "$RELEVIO_NONE" "refs/heads/$branch" "refs/remotes/origin/$branch" ${MAIN:+"$MAIN"}; do
-      if [ "$ref" = "$RELEVIO_NONE" ]; then
-        [ "${#LOCAL_HANDOFFS[@]}" -eq 0 ] || ! grep -qE "^Resume: .*$id" "${LOCAL_HANDOFFS[@]}" || covered=yes
-      elif git rev-parse -q --verify "$ref^{commit}" >/dev/null; then
-        ! git grep -qE "^Resume: .*$id" "$ref" -- docs/handoff/ || covered=yes
-        [ "$ref" = "$MAIN" ] || [ -z "$(TZ=UTC git log --date=format-local:%Y-%m-%dT%H:%M:%S --format=%cd "$ref" ${MAIN:+"^$MAIN"} -- docs/handoff/ | awk -v e="$end" '$0 > e')" ] || covered=yes
-      fi
+    if handoff_names_session "$id"; then covered=yes; fi
+    for ref in "refs/heads/$branch" "refs/remotes/origin/$branch"; do
+      [ "$covered" = no ] && git rev-parse -q --verify "$ref^{commit}" >/dev/null || continue
+      [ -z "$(TZ=UTC git log --date=format-local:%Y-%m-%dT%H:%M:%S --format=%cd "$ref" ${MAIN:+"^$MAIN"} -- docs/handoff/ | awk -v e="$end" '$0 > e')" ] || covered=yes
     done
     [ "$covered" = no ] || continue
     rows="${rows}${end}	${id}	${commits}	${files}	${t}	${folder:-$RELEVIO_NONE}	${branch}
@@ -535,6 +538,7 @@ if [ "$on_main_line" = yes ] && [ -n "$MAIN" ] && [ -n "$ME" ]; then
         [ -z "$H_PATH" ] || show_handoff "$LANE_TIP"
         held="$(awk -F'\t' -v b="$other" '$2 == b { print $1; exit }' <<<"$FOLDERS")"
         [ -z "$held" ] || echo "  that branch is open in another folder, so it cannot be switched to here: open the session in $(relevio_safe "$held")"
+        [ -z "$changed" ] || echo "  this folder has uncommitted files, so do not switch over them: that branch can be opened in a folder of its own (git worktree add)"
         echo "  2. start something new from $(relevio_safe "$MAIN_NAME")"
       fi
     fi
