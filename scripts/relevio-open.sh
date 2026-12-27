@@ -110,6 +110,19 @@ handoffs_naming() {
     | sort -t"$(printf '\t')" -k1,1r -k2,2n | cut -f1,3 || true
 }
 
+# Does the text on stdin hide something from a human reader? parse_header stops
+# at the first error, so a broken header line would mask what is further down.
+hides_text() {
+  awk -v hidden="$RELEVIO_HIDDEN" '
+    $0 ~ hidden { found = 1 }
+    { gsub(/[\t\r]/, ""); if (/[[:cntrl:]]/) found = 1 }
+    END { exit !found }'
+}
+
+# The first $1 lines of stdin. Not head: it stops reading, and under pipefail
+# the writer's broken pipe then ends the whole script on a long list.
+first_lines() { awk -v n="$1" 'NR <= n'; }
+
 # The newest readable handoff among handoffs_naming's lines (stdin) that was
 # written on branch $1 (empty: on any). Sets H_PATH, H_BLOB and the header
 # fields H_*, plus H_ALSO: another handoff the same branch got the same day,
@@ -129,6 +142,7 @@ pick_handoff() {
       # Only one newer than the handoff found matters to this session.
       if [ -z "$H_PATH" ] && [ -z "$bad" ]; then
         bad=yes; bad_path="$path"; bad_read="$(how_to_read "$path" "$blob")"; bad_why="${rec#ERROR: }"
+        ! read_handoff "$path" "$blob" | hides_text || bad=hides
       fi
       # A project whose handoffs were never migrated has nothing readable at
       # all: finding that out must not take the whole history.
@@ -154,11 +168,11 @@ pick_handoff() {
   done
   [ -n "$bad" ] || return 0
   H_DAMAGED=yes
-  case "$bad_why" in
+  case "$bad:$bad_why" in
     # Text hidden from a human reader, or a name that carries shell syntax: the
     # agent is not sent to read that.
-    *invisible*|*"control character"*|*filename:*)
-      notice "a newer handoff was refused and must not be opened until its owner looks at it: $bad_why" ;;
+    hides:*|*filename:*)
+      notice "a newer handoff was refused and must not be opened until its owner looks at it, because it hides text or its name is not safe: $bad_why" ;;
     *) notice "a newer handoff has a damaged header ($bad_why). Read it as plain text, $bad_read, and tell the user which field is wrong." ;;
   esac
 }
@@ -258,7 +272,7 @@ show_handoff() {
   n="$(printf '%s\n' "$since" | grep -c '')"
   echo "  done since it was written, $n commit(s), newest first; what they finished is no longer pending:"
   # A commit subject is other people's text too: nothing hidden gets through.
-  printf '%s\n' "$since" | head -n "$SINCE_MAX" \
+  printf '%s\n' "$since" | first_lines "$SINCE_MAX" \
     | awk -v hidden="$RELEVIO_HIDDEN" '{ gsub(hidden, "?"); gsub(/[[:cntrl:]]/, "?"); print }' | quoted
   [ "$n" -le "$SINCE_MAX" ] || echo "  ... and $((n - SINCE_MAX)) more"
 }
@@ -300,7 +314,7 @@ changed="$(changed_in "$TOP")"
 if [ -n "$changed" ]; then
   count="$(printf '%s\n' "$changed" | grep -c '')"
   unfinished="${unfinished}  $count file(s) with uncommitted changes:
-$(printf '%s\n' "$changed" | head -n "$FILES_MAX" | while IFS= read -r l; do printf '    %s\n' "$(relevio_safe "$l")"; done)
+$(printf '%s\n' "$changed" | first_lines "$FILES_MAX" | while IFS= read -r l; do printf '    %s\n' "$(relevio_safe "$l")"; done)
 "
   [ "$count" -le "$FILES_MAX" ] || unfinished="${unfinished}    ... and $((count - FILES_MAX)) more (git status)
 "
@@ -329,10 +343,10 @@ done <<<"$FOLDERS"
 if [ "$on_main_line" = yes ] && [ -n "$MAIN" ] && [ -n "$ME" ]; then
   last="$(git for-each-ref --sort=-committerdate --format='%(committerdate:unix)%09%(committerdate:short)%09%(authoremail)%09%(refname)' refs/heads refs/remotes/origin \
     | awk -F'\t' -v me="<$ME>" -v m="$MAIN_NAME" '
-        $3 != me { next }
+        done || $3 != me { next }
         { b = $4; sub(/^refs\/(heads|remotes\/origin)\//, "", b) }
         b == m || b == "HEAD" { next }
-        { print $1 "\t" $2 "\t" b; exit }')"
+        { print $1 "\t" $2 "\t" b; done = 1 }')"
   if [ -n "$last" ]; then
     IFS=$'\t' read -r when day other <<<"$last"
     # Commits on the local main not pushed yet are work on main too. A detached

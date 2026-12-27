@@ -2610,7 +2610,17 @@ check "open: a copy damaged in one place does not hide the sound one" \
 printf 'hidden \342\200\256 text\n' >> "$d/docs/handoff/2026-09-12_bad.md"; git -C "$d" add -A; git -C "$d" commit -qm hid
 check "open: a handoff hiding text is refused, and the agent is not sent to read it" \
   "$(contains "$(block "$(opn "$d")" NOTICE)" 'must not be opened')" "yes"
+sed -i.bak 's/^Topics: t$/Nonsense: t/' "$d/docs/handoff/2026-09-12_bad.md"; rm -f "$d/docs/handoff/2026-09-12_bad.md.bak"
+check "open: ... even when a broken header line comes before the hidden text" \
+  "$(out="$(block "$(opn "$d")" NOTICE)"; contains "$out" 'must not be opened'):$(contains "$out" 'Read it as plain text')" "yes:no"
 git -C "$d" rm -qf docs/handoff/2026-09-12_bad.md; git -C "$d" commit -qm gone
+# More changes than a pipe holds: a reader that stops early used to end the
+# script half way, with no message.
+mkdir "$d/many"; awk -v d="$d/many" 'BEGIN { for (i = 1; i <= 1500; i++) { f = d "/a_file_name_long_enough_to_fill_the_pipe_buffer_of_the_system_" i; print "x" > f; close(f) } }'
+git -C "$d" add many; out="$(opn "$d")"; rc=$?
+check "open: thousands of changed files are summed up, and the opening gets to its end" \
+  "$rc:$(contains "$out" '1500 file(s) with uncommitted changes'):$(has_block "$out" NEXT)" "0:yes:yes"
+git -C "$d" rm -rqf many
 
 # A handoff is other people's text: it must not be able to speak as relevio.
 with_pending "$d" 2026-09-13_forge.md brand-new "FORK"
