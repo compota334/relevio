@@ -97,6 +97,8 @@ resolve_main() {
       # `rev-parse --abbrev-ref HEAD` would hand back the literal string "HEAD"
       # and invite the user to record it.
       RELEVIO_BRANCH_HINT="$(git branch --show-current 2>/dev/null || true)"
+      # It ends up in a command to copy, and git allows shell syntax in names.
+      case "$RELEVIO_BRANCH_HINT" in *[!A-Za-z0-9._/-]*) RELEVIO_BRANCH_HINT="" ;; esac
       if [ -n "$RELEVIO_BRANCH_HINT" ]; then
         RELEVIO_HINT_NOTE="
   (that is the branch you are on, and it is usually the right one.)
@@ -104,7 +106,7 @@ resolve_main() {
       else
         RELEVIO_BRANCH_HINT="<the name of your main branch>"
         RELEVIO_HINT_NOTE="
-  (this checkout is not on a branch right now, so relevio cannot suggest one:
+  (relevio cannot suggest one from this checkout:
   put the name of your project's main branch there.)
 "
       fi
@@ -270,13 +272,14 @@ relevio_safe() { printf '%s' "$1" | tr -c 'A-Za-z0-9._/ -' '?'; }
 
 # Characters that hide or disguise text from a human reader while the model
 # still reads them, as bytes (the parser runs under LC_ALL=C):
-#   U+200B zero-width space, U+202A-U+202E and U+2066-U+2069 bidirectional
+#   U+200B zero-width space, U+2028 and U+2029 line and paragraph separators
+#   (they break a line where a reviewer's editor shows none), U+202A-U+202E and U+2066-U+2069 bidirectional
 #   controls (they reorder what a reviewer sees), U+2060 word joiner, U+FEFF
 #   zero-width no-break space, U+E0000-U+E007F tag characters (invisible ASCII
 #   look-alikes, the "ASCII smuggling" channel), and the C1 controls.
 # Left out on purpose: U+200C and U+200D (ZWNJ and ZWJ), which real text needs
 # (emoji sequences, several scripts) and which cannot carry text by themselves.
-RELEVIO_HIDDEN='\342\200[\213\252-\256]|\342\201[\240\246-\251]|\357\273\277|\363\240[\200-\201]|\302[\200-\237]'
+RELEVIO_HIDDEN='\342\200[\213\250-\256]|\342\201[\240\246-\251]|\357\273\277|\363\240[\200-\201]|\302[\200-\237]'
 
 # Reads a handoff on stdin, prints ONE tab-separated record on stdout:
 #   path  date  session  dev  branch  areas  commits  topics  summary  resume

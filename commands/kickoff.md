@@ -74,15 +74,14 @@ what git already knows.
      offering to go on with the first pending item, and wait. Do not start.
    - **There is a `FORK`.** A task that has nothing to do with the other branch
      settles it: stay and start. Otherwise the fork is the one question, with
-     the recommended way first, and it replaces the closing offer: show what is
+     in the order printed, and it replaces the closing offer: show what is
      pending on that branch, not on this one. If that branch is open in another
      folder, say where, instead of trying to switch to it. After a switch, run
      `relevio-open.sh` again and open from what it prints.
 
    Never switch branches without the user's yes, and never over uncommitted
-   changes. If nobody is there to answer (an unattended run), you may take the
-   recommended way when nothing is uncommitted, and note it; otherwise finish
-   by leaving the question.
+   changes. If nobody is there to answer (an unattended run), work on the branch
+   you stand on if the task allows it; otherwise finish by leaving the question.
 
 4. Before the FIRST edit, once you know which files the task touches, check who
    else is on them. Do not ask the user which files: the task tells you.

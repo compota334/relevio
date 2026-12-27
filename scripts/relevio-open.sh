@@ -79,6 +79,19 @@ ME="$(git config --get user.email || true)"
 # it asks git which files name the branch and parses only those, newest first:
 # the time does not grow with the history.
 
+# The handoffs in this folder whose name is safe to put in a line an agent will
+# run. A name may hold anything but "/": with a tab in it, what follows would
+# pass for the blob id below. The others are refused here, out loud.
+LOCAL_HANDOFFS=(); refused=0
+for f in docs/handoff/[0-9]*_*.md; do
+  [ -f "$f" ] || continue
+  case "${f##*/}" in
+    *[!A-Za-z0-9._-]*) refused=$((refused + 1)) ;;
+    *) LOCAL_HANDOFFS+=("$f") ;;
+  esac
+done
+[ "$refused" -eq 0 ] || notice "$refused file(s) in docs/handoff have a name with characters relevio does not accept (only letters, digits, '.', '_' and '-'), so they were not read. Tell the user, and do not open them."
+
 # Every place a handoff of branch $1 can be, as "path<TAB>blob" lines, newest
 # filename first; the working tree comes first within a filename, as "-". With
 # no argument, every handoff there is in the given refs. $2...: refs to look in.
@@ -89,10 +102,11 @@ handoffs_naming() {
   # blanks are tolerated because the parser tolerates them.
   line="^Branch: $(printf '%s' "$branch" | sed 's/[][\.*^$]/\\&/g')[[:space:]]*\$"
   {
-    if [ -n "$branch" ]; then
-      grep -l -- "$line" docs/handoff/*.md 2>/dev/null || true
+    if [ "${#LOCAL_HANDOFFS[@]}" -eq 0 ]; then :
+    elif [ -n "$branch" ]; then
+      grep -l -- "$line" "${LOCAL_HANDOFFS[@]}" /dev/null || true
     else
-      ls docs/handoff/*.md 2>/dev/null || true
+      printf '%s\n' "${LOCAL_HANDOFFS[@]}"
     fi | awk -v none="$RELEVIO_NONE" '{ print $0 "\t0\t" none }'
     for r in "$@"; do
       git rev-parse -q --verify "$r^{commit}" >/dev/null || continue
@@ -178,8 +192,10 @@ pick_handoff() {
 }
 
 # By blob, never by branch name: git allows branch names holding shell syntax,
-# and this line is meant to be run.
+# and this line is meant to be run. For the same reason, nothing but a blob id
+# is ever printed in the command.
 how_to_read() {
+  case "$2" in "$RELEVIO_NONE") ;; ""|*[!0-9a-f]*) die "internal: not a blob id for $(relevio_safe "$1")." ;; esac
   if [ "$2" = "$RELEVIO_NONE" ]; then printf '%s' "$1"; else printf '%s (not in this folder: git cat-file blob %s)' "$1" "$2"; fi
 }
 
@@ -245,7 +261,9 @@ if [ -n "$MAIN" ] && [ "$HERE" != "$MAIN_NAME" ]; then
 fi
 
 # --- BATON ----------------------------------------------------------------------
-quoted() { sed 's/^/  | /; s/[ \t]*$//'; }
+# Marks somebody else's text. Nothing in it may break the line: a carriage
+# return could show what follows as a line of relevio's own.
+quoted() { awk '{ gsub(/\t/, "    "); sub(/[ \r]+$/, ""); gsub(/[[:cntrl:]]/, "?"); l = "  | " $0; sub(/ +$/, "", l); print l }'; }
 
 # The handoff pick_handoff found, as the reader needs it. $1: the ref whose
 # commits may have gone on after it.
@@ -341,14 +359,16 @@ done <<<"$FOLDERS"
 # left behind, and asking about it every day would teach people to skip the
 # question.
 if [ "$on_main_line" = yes ] && [ -n "$MAIN" ] && [ -n "$ME" ]; then
-  last="$(git for-each-ref --sort=-committerdate --format='%(committerdate:unix)%09%(committerdate:short)%09%(authoremail)%09%(refname)' refs/heads refs/remotes/origin \
-    | awk -F'\t' -v me="<$ME>" -v m="$MAIN_NAME" '
-        done || $3 != me { next }
+  last="$(git for-each-ref --sort=-committerdate --format='%(committerdate:unix)%09%(committerdate:short)%09%(authoremail)%09%(refname)%09%(objectname)' refs/heads refs/remotes/origin \
+    | awk -F'\t' -v me="<$ME>" -v m="$MAIN_NAME" -v now="$(date +%s)" '
+        # A date in the future is a wrong clock or a forged one; either way it
+        # would stay "the last work" forever.
+        done || $3 != me || $1 > now + 86400 { next }
         { b = $4; sub(/^refs\/(heads|remotes\/origin)\//, "", b) }
         b == m || b == "HEAD" { next }
-        { print $1 "\t" $2 "\t" b; done = 1 }')"
+        { print $1 "\t" $2 "\t" b "\t" $5; done = 1 }')"
   if [ -n "$last" ]; then
-    IFS=$'\t' read -r when day other <<<"$last"
+    IFS=$'\t' read -r when day other tip <<<"$last"
     # Commits on the local main not pushed yet are work on main too. A detached
     # HEAD is not: relevio's own close-out leaves one at the branch's last commit.
     on_main="$(git log -1 --fixed-strings --author="<$ME>" --format=%ct "$MAIN" ${HERE:+HEAD})"
@@ -357,8 +377,16 @@ if [ "$on_main_line" = yes ] && [ -n "$MAIN" ] && [ -n "$ME" ]; then
       if [ "$LANE_STATE" = open ]; then
         pick_handoff "$other" < <(handoffs_naming "$other" "$LANE_TIP" "refs/heads/$other")
         safe="$(relevio_safe "$other")"
+        # An author's email is whatever the committer typed. Commits held by a
+        # local branch are the user's own; ones seen only on the remote are not
+        # vouched for.
+        if git merge-base --is-ancestor "$tip" "refs/heads/$other" 2>/dev/null; then
+          whose="(recommended) go on with $safe: the user's last work"
+        else
+          whose="go on with $safe: it is on the remote and not on this machine, its last commit carries the user's email, and only the user can say it is theirs"
+        fi
         printf '\nFORK\n'
-        echo "  1. (recommended) go on with $safe: the user's last work, from $day, with $(grep -c . <<<"$LANE_UNMERGED") commit(s) not on $(relevio_safe "$MAIN_NAME") yet"
+        echo "  1. $whose, from $day, with $(grep -c . <<<"$LANE_UNMERGED") commit(s) not on $(relevio_safe "$MAIN_NAME") yet"
         [ -z "$H_PATH" ] || show_handoff "$LANE_TIP"
         held="$(awk -F'\t' -v b="$other" '$2 == b { print $1; exit }' <<<"$FOLDERS")"
         [ -z "$held" ] || echo "  that branch is open in another folder, so it cannot be switched to here: open the session in $(relevio_safe "$held")"
