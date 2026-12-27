@@ -147,7 +147,8 @@ fi
 # Whoever opens the folder without knowing relevio finds out what it is. Once:
 # a project that deleted it does not want it.
 about="$TOP/docs/handoff/README.md"
-if [ "$CATALOG_COUNT" -gt 0 ] && [ -d "$TOP/docs/handoff" ] && [ ! -e "$about" ] \
+if [ "$CATALOG_COUNT" -gt 0 ] && [ -d "$TOP/docs/handoff" ] && [ ! -e "$about" ] && [ ! -L "$about" ] \
+   && [ ! -L "$TOP/docs" ] && [ ! -L "$TOP/docs/handoff" ] \
    && [ -z "$(git log -1 --all --format=%h -- docs/handoff/README.md 2>/dev/null)" ]; then
   cat > "$about" <<'ABOUT'
 # Handoffs

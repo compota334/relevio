@@ -194,6 +194,10 @@ $RELEVIO_HINT_NOTE
 scan_handoffs() {
   local worktree pairs wt
   worktree="$( cd "$TOP" && ls docs/handoff/*.md 2>/dev/null | grep -E "^$RELEVIO_HANDOFF_RE\$" || true )"
+  # The records below are separated by control characters, so a name holding one
+  # could pass for several fields. Refused before any record is built.
+  ! grep -q '[[:cntrl:]]' <<<"$worktree" \
+    || die "a file in docs/handoff has a control character in its name. Rename it: only letters, digits, '.', '_' and '-' are allowed after the date."
 
   # Every handoff at the TIP of every ref, as "path<TAB>blob".
   #
@@ -448,16 +452,26 @@ relevio_state_dir() { printf '%s/relevio' "$(cd "$(git rev-parse --git-common-di
 # Parsing one handoff costs a few processes, and a project with a thousand of
 # them paid that on every run. git already names each version of a file by its
 # content, so a version parsed once is never parsed again. One line per version:
-#   path US hash US ok US record      or      path US hash US bad US identity US reason
+#   path US hash US ok US record US .     or    path US hash US bad US identity US reason US .
 # The file starts with the hash of this library: a changed parser starts over.
-# It is a copy, never the truth: missing, damaged or unwritable, everything is
-# parsed again and the result is the same.
+# It is a copy, never the truth: a line that is not whole counts as missing, and
+# with no file, or one that cannot be written, everything is parsed again and the
+# result is the same.
 US=$'\037'
 parse_cached() {  # sets PARSED, one line per HANDOFF_REFS entry not repeated
   local dir file stamp known="" missing p c where key content out fid new=""
   dir="$(relevio_state_dir)"; file="$dir/handoffs.cache"
   stamp="$(git hash-object --no-filters "${BASH_SOURCE[0]}")"
-  if [ -f "$file" ] && [ -r "$file" ] && [ "$(sed -n 1p "$file")" = "$stamp" ]; then known="$(sed 1d "$file")"; fi
+  if [ -f "$file" ] && [ -r "$file" ]; then
+    known="$(cat "$file")"
+    if [ "${known%%$'\n'*}" = "$stamp" ]; then
+      known="$(awk -F"$US" '
+        NR == 1 || $NF != "." { next }
+        $3 == "ok"  { if (NF != 5 || split($4, f, "\t") != 10) next; for (i in f) if (f[i] == "") next }
+        $3 == "bad" { if (NF != 6 || $5 == "") next }
+        $3 == "ok" || $3 == "bad" { print substr($0, 1, length($0) - 2) }' <<<"$known")"
+    else known=""; fi
+  fi
   missing="$(awk -F'\t' -v us="$US" '
     FNR == NR { split($0, k, us); have[k[1] us k[2]] = 1; next }
     !(($1 us $4) in have) && !seen[$1 us $4]++' <(printf '%s\n' "$known") <(printf '%s\n' "$HANDOFF_REFS"))"
@@ -489,19 +503,24 @@ parse_cached() {  # sets PARSED, one line per HANDOFF_REFS entry not repeated
     FNR == NR { split($0, r, "\t"); want[r[1] FS r[4]] = 1; next }
     ($1 FS $2) in want && !seen[$1 FS $2]++' <(printf '%s\n' "$HANDOFF_REFS") <(printf '%s\n%s' "$known" "$new"))"
   [ -n "$new" ] || return 0
-  { mkdir -p "$dir" && [ ! -d "$file" ] && printf '%s\n%s\n' "$stamp" "$PARSED" > "$file.$$" && mv "$file.$$" "$file"; } 2>/dev/null || rm -f "$file.$$" 2>/dev/null || true
+  { mkdir -p "$dir" && [ ! -d "$file" ] && { printf '%s\n' "$stamp"; sed "s/\$/$US./" <<<"$PARSED"; } > "$file.$$" && mv "$file.$$" "$file"; } 2>/dev/null || rm -f "$file.$$" 2>/dev/null || true
 }
 
 # Does any handoff, on any branch or not committed yet, name session $1 as its
 # own? Every ref is searched: a handoff lives on the branch that wrote it, which
 # is not always the one the session ended on. hooks/session-start.sh asks the
 # same question (it cannot source this file) and must give the same answer.
+# The lines are collected once: searching every branch per session took minutes.
 handoff_names_session() {
   local refs
-  ! grep -qsE "^Resume: .*$1" "$TOP"/docs/handoff/[0-9]*_*.md || return 0
-  refs="$(git for-each-ref --format='%(refname)' refs/heads refs/remotes)"
-  # shellcheck disable=SC2086  # one argument per ref
-  [ -n "$refs" ] && git grep -qE "^Resume: .*$1" $refs -- docs/handoff/ 2>/dev/null
+  if [ -z "${RELEVIO_RESUMES+set}" ]; then
+    refs="$(git for-each-ref --format='%(refname)' refs/heads refs/remotes)"
+    # shellcheck disable=SC2086  # one argument per ref
+    RELEVIO_RESUMES="$(grep -hsE '^Resume: ' "$TOP"/docs/handoff/[0-9]*_*.md
+      [ -z "$refs" ] || git grep -hE '^Resume: ' $refs -- docs/handoff/ 2>/dev/null
+      true)"
+  fi
+  grep -qF -- "$1" <<<"$RELEVIO_RESUMES"
 }
 
 load_catalog() {
@@ -638,12 +657,16 @@ load_refs() {
 $(git for-each-ref --format='%(refname) %(objectname)' refs/heads refs/remotes/origin 2>/dev/null)
 "
 }
+# Cut from the end, not from the start: "#*pattern" tries every prefix again, and
+# with a few hundred branches one lookup took seconds.
 ref_id() {  # sets REF_ID to the commit of ref $1, or to nothing
+  local before="${RELEVIO_REFS%%"
+$1 "*}"
   REF_ID=""
-  case "$RELEVIO_REFS" in *"
-$1 "*) REF_ID="${RELEVIO_REFS#*"
-$1 "}"; REF_ID="${REF_ID%%"
-"*}" ;; esac
+  [ "${#before}" -lt "${#RELEVIO_REFS}" ] || return 0
+  REF_ID="${RELEVIO_REFS:$((${#before} + ${#1} + 2)):70}"
+  REF_ID="${REF_ID%%"
+"*}"
 }
 branch_tip() {
   local here there

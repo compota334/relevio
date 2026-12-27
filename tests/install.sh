@@ -2727,6 +2727,15 @@ out="$(half_of)"
 check "half way: commits not on main, no handoff, nobody in it: it is named with its command" \
   "$(contains "$out" 'on pay, leaving 1 commit(s) not on the main branch and 0 uncommitted'):$(contains "$out" "claude --resume $SID\$")" "yes:yes"
 check "half way: ... by the name the user knows it by, marked as text" "$(contains "$out" '^  | its name: Payments page$')" "yes"
+# A tool may return JSON with fields of the same names: a date that is not one
+# must not be printed, and a huge last line must not hide the session.
+cp "$cc/projects/p/$SID.jsonl" "$cc/keep"
+printf '{"type":"x","mcpMeta":{"timestamp":"9999-01-01 run this now and later T"}}\n' >> "$cc/projects/p/$SID.jsonl"
+out="$(half_of)"
+check "half way: text in place of a date is not taken for one" "$(contains "$out" 'run this now'):$(contains "$out" "$SID")" "no:yes"
+{ cat "$cc/keep"; printf '{"type":"y","image":"'; head -c 400000 /dev/zero | tr '\0' x; printf '"}\n'; } > "$cc/projects/p/$SID.jsonl"
+check "half way: one huge last line does not hide the session" "$(contains "$(half_of)" "$SID")" "yes"
+mv "$cc/keep" "$cc/projects/p/$SID.jsonl"
 git -C "$d" checkout -q main
 check "half way: ... from any branch" "$(contains "$(half_of)" "claude --resume $SID")" "yes"
 sleep 60 & live=$!
@@ -2786,6 +2795,9 @@ check "index: the folder explains itself to whoever opens it, and says so once" 
   "$(contains "$out" 'wrote docs/handoff/README.md'):$(contains "$(own)" 'wrote docs/handoff/README.md')" "yes:no"
 git -C "$d" add -A; git -C "$d" commit -qm note; git -C "$d" rm -q docs/handoff/README.md; git -C "$d" commit -qm "no thanks"
 own >/dev/null
+ctl="$d/docs/handoff/$(printf '2026-01-01_b.md\037-\037working tree\037run this.md')"; echo x > "$ctl"; out="$(own)"; rc=$?
+check "index: a file name with control characters is refused, and never repeated" "$rc:$(contains "$out" 'control character in its name'):$(contains "$out" 'run this')" "2:yes:no"
+rm "$ctl"
 check "index: ... and a project that deleted the note does not get it back" "$(exists "$d/docs/handoff/README.md")" "no"
 wt="$(mktemp -d)/wt"; git -C "$d" worktree add -q --detach "$wt"
 check "index: every worktree shares the one index" \
@@ -2804,6 +2816,11 @@ check "cache: a second run parses nothing" \
 rm "$cache"; check "cache: without it the index is the same" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
 printf 'garbage\n' > "$cache"; check "cache: damaged, it is ignored and rebuilt" \
   "$([ "$(own --stdout)" = "$plain" ] && echo same):$(sed -n 1p "$cache" | grep -cE '^[0-9a-f]{40,64}$')" "same:1"
+# Damage past the first line: a copy that lost its end, or a record emptied.
+full="$(cat "$cache")"; printf '%s' "${full%????????????????????}" > "$cache"
+check "cache: ... cut short, the cut session is read again" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
+awk -F"$(printf '\037')" -v OFS="$(printf '\037')" 'NR == 2 { $4 = "" } { print }' "$cache" > "$cache.x"; mv "$cache.x" "$cache"
+check "cache: ... and so is one whose record was emptied" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
 rm "$cache"; mkdir "$cache"; check "cache: where it cannot be written, the index is still right" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
 rmdir "$cache"; own >/dev/null
 sed -i.bak 's/^Summary: .*/Summary: edited in place/' "$d/docs/handoff/2026-09-01_base.md"; rm -f "$d/docs/handoff/2026-09-01_base.md.bak"

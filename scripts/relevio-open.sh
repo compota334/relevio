@@ -305,7 +305,7 @@ first_page() {
 
 # Marks somebody else's text. Nothing in it may break the line: a carriage
 # return could show what follows as a line of relevio's own.
-quoted() { awk '{ gsub(/\t/, "    "); sub(/[ \r]+$/, ""); gsub(/[[:cntrl:]]/, "?"); l = "  | " $0; sub(/ +$/, "", l); print l }'; }
+quoted() { awk -v hidden="$RELEVIO_HIDDEN" '{ gsub(/\t/, "    "); gsub(hidden, "?"); sub(/[ \r]+$/, ""); gsub(/[[:cntrl:]]/, "?"); l = "  | " $0; sub(/ +$/, "", l); print l }'; }
 
 # The handoff pick_handoff found, as the reader needs it. $1: the ref whose
 # commits may have gone on after it.
@@ -413,10 +413,18 @@ done <<<"$FOLDERS"
 #   - the user did not dismiss it.
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 HALF_MAX=3
-utc_of() { date -u -d "@$1" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null || date -u -r "$1" '+%Y-%m-%dT%H:%M:%S'; }
-mtime_of() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+epoch_of() { date -u -d "${1}Z" +%s 2>/dev/null || date -u -j -f '%Y-%m-%dT%H:%M:%S' "$1" +%s; }
+# When each uncommitted file of folder $1 last changed, one number per line.
+change_times() {
+  local how=(-c %Y)
+  stat -c %Y / >/dev/null 2>&1 || how=(-f %m)
+  ( cd "$1" && changed_in . | cut -c4- | first_lines 500 | tr '\n' '\0' | xargs -0 stat "${how[@]}" 2>/dev/null ) || true
+}
 # The last value of a field in a transcript, whose lines are JSON. A mention
-# inside a message has its quotes escaped, so it never matches.
+# inside a message has its quotes escaped, but a tool can return real JSON with
+# a field of the same name: what comes out of here is somebody's text, to be
+# checked or marked before it is printed.
+last_time() { grep -aoE '"timestamp":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}' | tail -1 | cut -d'"' -f4 || true; }
 last_field() { grep -aoE "\"$1\":\"[^\"]*\"" | tail -1 | sed 's/^"[^"]*":"//; s/"$//' || true; }
 # Claude Code keeps one file per open conversation, named by its process id; a
 # file whose process is gone is left over from a crash.
@@ -430,7 +438,8 @@ open_sessions() {
   printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}"
 }
 half_way() {
-  local rec id start t end branch folder commits files f at ref covered live rows=""
+  local rec id start t end tail_ branch folder commits files f ref covered live times="" until now rows=""
+  now="$(date +%s)"
   [ -d "$STATE_DIR/sessions" ] || return 0
   live="$(open_sessions)"
   for rec in "$STATE_DIR"/sessions/*; do
@@ -441,32 +450,39 @@ half_way() {
     [ -n "$t" ] || continue
     read -r start _ < "$rec" || true
     case "$start" in ""|*[!0-9]*) continue ;; esac
-    start="$(utc_of "$start")"
     # When it stopped, from what it wrote: a file's date also changes when an
     # update or a backup touches it.
-    end="$(tail -c 262144 "$t" | last_field timestamp)"; end="${end%%.*}"
-    branch="$(tail -c 262144 "$t" | last_field gitBranch)"
-    folder="$(tail -c 262144 "$t" | last_field cwd)"
+    # Its end is enough, unless one huge line fills it.
+    tail_="$(tail -c 262144 "$t" | tr -d '\000')"
+    end="$(last_time <<<"$tail_")"; branch="$(last_field gitBranch <<<"$tail_")"; folder="$(last_field cwd <<<"$tail_")"
+    if [ -z "$end" ] || [ -z "$branch" ] || [ -z "$folder" ]; then
+      end="$(last_time < "$t")"; branch="$(last_field gitBranch < "$t")"; folder="$(last_field cwd < "$t")"
+    fi
     [ -n "$end" ] && [ -n "$branch" ] || continue
+    until="$(epoch_of "$end")" || continue
+    # Nothing stopped in the future: that date is not the host's.
+    [ "$until" -le "$((now + 86400))" ] || continue
 
     commits=0
     if [ -n "$MAIN" ] && [ -n "$ME" ] && git show-ref --verify -q "refs/heads/$branch"; then
       unmerged_commits "refs/heads/$branch"
       if [ -n "$UNMERGED" ]; then
         # shellcheck disable=SC2086  # one hash per word
-        commits="$(TZ=UTC git log --no-walk=unsorted --date=format-local:%Y-%m-%dT%H:%M:%S --format='%cd %ce' $UNMERGED \
-          | awk -v me="$ME" -v a="$start" -v b="$end" '$2 == me && $1 >= a && $1 <= b { n++ } END { print n + 0 }')"
+        commits="$(git log --no-walk=unsorted --format='%ct %ce' $UNMERGED \
+          | awk -v me="$ME" -v a="$start" -v b="$until" '$2 == me && $1 >= a && $1 <= b { n++ } END { print n + 0 }')"
       fi
     fi
     files=0
     # Only the folders of this repository: it may have ended somewhere else.
     if [ -d "$folder" ] && folder="$(git -C "$folder" rev-parse --show-toplevel 2>/dev/null)" \
        && cut -f1 <<<"$FOLDERS" | grep -qxF -- "$folder"; then
-      while IFS= read -r f; do
-        [ -f "$folder/$f" ] || continue
-        at="$(utc_of "$(mtime_of "$folder/$f")")"
-        [[ "$at" < "$start" || "$at" > "$end" ]] || files=$((files + 1))
-      done < <(changed_in "$folder" | cut -c4- | first_lines 500)
+      # Read once per folder, however many sessions ended in it.
+      case "$times" in *"
+$folder	"*) ;; *) times="$times
+$folder	$(change_times "$folder" | tr '\n' ' ')" ;; esac
+      files="$(awk -F'\t' -v d="$folder" -v a="$start" -v b="$until" '
+        $1 == d { k = split($2, at, " "); for (i = 1; i <= k; i++) if (at[i] >= a + 0 && at[i] <= b + 0) n++ }
+        END { print n + 0 }' <<<"$times")"
     else
       folder=""
     fi
@@ -474,12 +490,11 @@ half_way() {
 
     # A handoff that names it, or one written later on its branch, took over.
     covered=no
-    if handoff_names_session "$id"; then covered=yes; fi
     for ref in "refs/heads/$branch" "refs/remotes/origin/$branch"; do
       [ "$covered" = no ] && git rev-parse -q --verify "$ref^{commit}" >/dev/null || continue
-      [ -z "$(TZ=UTC git log --date=format-local:%Y-%m-%dT%H:%M:%S --format=%cd "$ref" ${MAIN:+"^$MAIN"} -- docs/handoff/ | awk -v e="$end" '$0 > e')" ] || covered=yes
+      [ -z "$(git log --format=%ct "$ref" ${MAIN:+"^$MAIN"} -- docs/handoff/ | awk -v e="$until" '$0 > e + 0')" ] || covered=yes
     done
-    [ "$covered" = no ] || continue
+    [ "$covered" = no ] && ! handoff_names_session "$id" || continue
     rows="${rows}${end}	${id}	${commits}	${files}	${t}	${folder:-$RELEVIO_NONE}	${branch}
 "
   done
