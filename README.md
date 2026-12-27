@@ -1,12 +1,27 @@
 # relevio
 
-**Claude Code deletes your conversations after 30 days, and auto-compact
-throws away the detail of the ones it keeps.** relevio turns both off, tells
-the agent how full its context window is, and makes every session end with a
-written handoff that the next one starts from. Nothing one conversation
-learned is lost to the next. For Claude Code and ZCode.
+**Your agent passes the baton. The next one picks it up.** relevio makes a
+Claude Code session end with a handoff, written by the agent that did the work
+and committed to your repo: what is done, what is pending and why. The next
+session starts from it. No second model, no database, no service left running.
 
 ![A real Claude Code session opening with /kickoff: it reads the last handoff, checks the branch, the version and the archive, lists the pending work and asks where to continue](docs/assets/demo.gif)
+
+## What a handoff looks like
+
+A real one from this project, shortened and translated:
+
+> **Pending, in order**
+> 1. A project with no GitHub remote: the first `/kickoff` stops and asks for
+>    the main branch. If there is only one local branch, use it. This changes
+>    an earlier decision, so ask before touching it.
+>
+> **Lessons**
+> - An error message has two hidden limits (200 and 150 characters). A URL
+>   inside a failure reason never arrives whole.
+
+It is a Markdown file in `docs/handoff/`. You can read it, correct it, and
+review it in a pull request like any other file.
 
 ## Quick start
 
@@ -33,6 +48,36 @@ the start of every session.
    which has no rename command, it asks you to rename it in the session
    list).
 
+## How it works
+
+1. **Open.** The agent reads the last handoff of your branch and tells you
+   where things stand.
+2. **Work.** relevio tells the agent how full its context window is, because
+   it cannot see that on its own.
+3. **Pass the baton.** At 80% of the window, or whenever you ask, the same
+   agent writes the handoff while it still remembers everything.
+4. **Go back.** Every handoff has the command that reopens its conversation,
+   for when you need the full story.
+
+## What it also does
+
+- **Keeps your conversations.** Claude Code deletes terminal sessions after 30
+  days by default; relevio raises that to 100 years and tells you.
+- **Stops the automatic summary** that replaces a long conversation and loses
+  its detail.
+- **Shows who is working on what**: one row per open branch, and a warning when
+  another branch already touches the same files.
+- **Optional encrypted archive** of every conversation.
+
+## When relevio is not for you
+
+- Your sessions are short and unrelated: there is no baton to pass.
+- You want search over everything you ever did: a memory tool such as
+  claude-mem does that.
+- You are on Windows: not supported yet.
+- You want sessions to go on by themselves past the window: relevio turns the
+  automatic summary off on purpose.
+
 ## What you will see
 
 The agent cannot see how full its own context window is. relevio tells it, on
@@ -52,46 +97,6 @@ branch:
 |--------|--------|--------------|-------|---------------|------|
 | `session-archive` | NICO | 2026-11-26_relevio-v0250-prueba-real-con-backblaze-b2.md | .claude-plugin, README.md, VERSION, commands, docs, hooks, +10 more | 39 |  |
 ```
-
-## What it does
-
-- **Tells the agent how much room it has**, in tokens, so it neither starts a
-  big change it cannot finish nor stops early "to be safe".
-- **Ends every session with a handoff**: what was done (with commit hashes),
-  what is pending and why. Handoffs accumulate in `docs/handoff/`, and
-  `docs/handoff/INDEX.md` catalogs them: one row per session, linking the
-  handoff, the conversation name and the commit range.
-- **Keeps a team's work apart**: one lane per branch, a board of who has open
-  work where, and a trace of who touched a file
-  ([docs/teams.md](docs/teams.md)).
-- **Stops Claude Code from summarizing a conversation behind your back**: it
-  turns off its automatic compaction (`autoCompactEnabled`,
-  `precomputeCompactionEnabled` and `idleCompaction`, all `false`), so any
-  old conversation can be reopened weeks later with its full detail and
-  asked "why did we choose X here?". (ZCode's own settings are left alone.)
-- **Stops Claude Code from deleting old conversations**: `cleanupPeriodDays`
-  goes to 36500 (100 years, instead of the default 30 days). An open Claude
-  Code bug can still delete some
-  ([details](docs/reference.md#claude-code-no-longer-deletes-old-conversations)),
-  so an optional [encrypted archive](#archiving-every-conversation) keeps a
-  copy of every conversation, with a copy off the machine and Bitcoin
-  timestamps.
-
-> **About `docs/handoff/` in this repository:** relevio is developed with
-> relevio. Those notes (in Spanish) are this project's own session history,
-> not something the installer ships.
-
-## The two problems it solves
-
-1. **Auto-compact loses the detail.** Left on, Claude Code summarizes a
-   conversation when its window fills (or while you are away), and the
-   fine-grained state of your work (what was tried, what failed, what is
-   half-done) is gone forever. relevio turns it off and closes each session
-   with a handoff instead, at 80% of the window, with room to do it well.
-2. **The agent is blind to its own context usage.** You can see the percentage
-   in your statusline; the model cannot. It will happily start a large
-   refactor at 85% of the window and hit the wall in the middle of it. The
-   installed hook un-blinds it.
 
 ## What gets installed (into your project)
 
@@ -116,6 +121,10 @@ branch:
 | `.claude/scripts/relevio-ots-helper.py` | Reads an OpenTimestamps proof without a Bitcoin node; run only with the archive's own Python. |
 | `.claude/scripts/relevio-handoffs-lib.sh` | Shared library for the scripts above (sourced, not run). |
 | `docs/handoff/INDEX.md` | The library index, **generated** by `relevio-index.sh`: an **Active lanes** board (branches with open work) plus the full **Catalog** (date, conversation name, handoff file, dev, branch, areas, commit range, topics, summary). Never edited by hand, never overwritten by the installer. |
+
+> **About `docs/handoff/` in this repository:** relevio is developed with
+> relevio. Those notes (in Spanish) are this project's own session history,
+> not something the installer ships.
 
 ## What the methodology makes your agent do
 
@@ -335,7 +344,7 @@ that is simply wrong.
 - Restart Claude Code in the project (hooks load when a session starts).
 - Per dev, once: run `claude update` (old versions do not support the hook)
   and `/statusline` (so the human sees the context % too). The hook maps the
-  model to its real context window (1M for current models, 200k for Haiku) and
+  model to its real context window (1M for current models, 200k for Haiku 4.5) and
   warns by percentage; a model it does not recognize gets its raw token count
   every 100k instead of a guessed size. Force percentage mode (or fix a
   mis-detected known model) with

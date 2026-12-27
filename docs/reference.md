@@ -50,8 +50,9 @@ Nothing is ever lost to compaction again.
 
 The hook reads the usage through one READER PER HOST AGENT, and everything
 else (window table, bands, messages) is shared. On Claude Code, the reader
-uses the JSONL transcript the host emits per session, which includes
-per-message token usage; on ZCode, it queries ZCode's local usage database
+uses the JSONL transcript the host emits per session: the model and the token
+usage come from the same record, the main agent's last answer, so a subagent
+running on another model never changes the session's window; on ZCode, it queries ZCode's local usage database
 (see [ZCode support](../README.md#zcode-zai-support) in the README); on a host it cannot read at all, it says so
 loudly once instead of staying silent. On every tool call (PostToolUse,
 matcher `*`), the hook reads the most recent usage; what it does with it
@@ -77,7 +78,9 @@ notice into the agent's context via `additionalContext`:
   first tool call and every 100k after that; the agent reads it against its
   own window and tells the user when it is nearly full, and the user decides.
 
-A marker file in `/tmp` guarantees each band fires only once per session, and
+A marker file in `~/.cache/relevio/markers` guarantees each band fires only
+once per session and window size (switching to a model with another window
+starts its bands afresh, so its 80% notice still arrives), and
 if one tool call jumps several bands at once, only the most serious one
 speaks, so the agent is nudged, not spammed.
 
@@ -94,8 +97,11 @@ they do NOT interfere:
   context is discarded when it finishes and cannot be revisited, so anything
   important a subagent finds must come back in its summary to the main
   thread: that is what the handoff (and the archive) preserves.
-- The context hooks do not reach subagents: warnings are injected into the
-  main agent only, so a subagent will never try to close your session.
+- The context warnings do not reach subagents: the hook also runs for a
+  subagent's tool calls, but it stays quiet there and spends no marker, so the
+  main agent gets every warning on its own next tool call and a subagent will
+  never try to close your session. If the main agent ends its turn without
+  another tool call, the warning waits for the first one of the next turn.
 
 ## What relevio says to the agent (and when)
 
