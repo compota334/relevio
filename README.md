@@ -335,7 +335,7 @@ that is simply wrong.
 - Restart Claude Code in the project (hooks load when a session starts).
 - Per dev, once: run `claude update` (old versions do not support the hook)
   and `/statusline` (so the human sees the context % too). The hook maps the
-  model to its real context window (1M for current models, 200k for Haiku) and
+  model to its real context window (1M for current models, 200k for Haiku 4.5) and
   warns by percentage; a model it does not recognize gets its raw token count
   every 100k instead of a guessed size. Force percentage mode (or fix a
   mis-detected known model) with

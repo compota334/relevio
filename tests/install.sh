@@ -51,6 +51,14 @@ failed() { echo "  FAIL  $1"; FAILURES=$((FAILURES + 1)); }
 check() { [ "$2" = "$3" ] && pass "$1" || failed "$1 (expected '$3', got '$2')"; }
 yesno() { [ "$1" -eq 0 ] && echo yes || echo no; }
 
+# One line of a Claude Code transcript: an answer of the main agent, in the
+# shape measured in real transcripts (the model and the usage sit side by side
+# in .message). $3 replaces the content, $4 is isSidechain.
+answer() { # usage: answer <model> <tokens in context> [content json] [isSidechain]
+  printf '{"parentUuid":"p1","isSidechain":%s,"type":"assistant","message":{"model":"%s","id":"msg_1","type":"message","role":"assistant","content":[%s],"usage":{"input_tokens":2,"cache_creation_input_tokens":1000,"cache_read_input_tokens":%s,"output_tokens":7}},"uuid":"u1"}\n' \
+    "${4:-false}" "$1" "${3:-{\"type\":\"text\",\"text\":\"ok\"\}}" "$(( $2 - 1002 ))"
+}
+
 # A throwaway git repo with the given CLAUDE.md content (empty = no CLAUDE.md).
 fixture() {
   local dir; dir="$(mktemp -d)"
@@ -423,7 +431,7 @@ check "session-start: the core says what to do with a suspicious handoff" \
 # strongest anchor of all: they carry the bare number and nothing else.
 cw() { # usage: cw <input_tokens> <band-tag> [model] -> the injected message
   local fake="$d/fake-transcript.jsonl" model="${3:-claude-opus-5}"
-  printf '{"model":"%s","message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}\n' "$model" "$1" > "$fake"
+  answer "$model" "$1" > "$fake"
   printf '{"transcript_path":"%s","session_id":"relevio-test-%s-%s"}' "$fake" "$$" "$2" \
     | env -u CLAUDE_PLUGIN_ROOT bash "$d/.claude/hooks/context-warn.sh" | jq -r '.hookSpecificOutput.additionalContext // ""'
 }
@@ -570,7 +578,7 @@ cp_dir="$(mktemp -d)"; mkdir -p "$cp_dir/proj/.claude" "$cp_dir/managed"
 echo '{"autoCompactEnabled": false}' > "$cp_dir/proj/.claude/settings.json"
 cwc() { # usage: cwc <input_tokens> <tag> [env...] -> the injected message
   local t="$1" tag="$2"; shift 2
-  printf '{"model":"claude-opus-5-5","message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}\n' "$t" > "$cp_dir/tr.jsonl"
+  answer claude-opus-5-5 "$t" > "$cp_dir/tr.jsonl"
   printf '{"transcript_path":"%s","session_id":"relevio-test-%s-cp%s","cwd":"%s"}' "$cp_dir/tr.jsonl" "$$" "$tag" "$cp_dir/proj" \
     | env -u CLAUDE_PLUGIN_ROOT RELEVIO_MANAGED_DIR="$cp_dir/managed" "$@" bash "$REPO/hooks/context-warn.sh" \
     | jq -r '.hookSpecificOutput.additionalContext // ""'
@@ -629,6 +637,120 @@ echo '{"autoCompactEnabled": true}' > "$cp_dir/proj/.claude/settings.local.json"
 check "compaction: turned on mid-session with no band to carry it, the note still arrives" \
   "$(cwc 55000 late | grep -c 'automatic compaction is ON')" "1"
 rm -rf "$cp_dir"
+rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
+
+# --- Case 9a-bis: the meter reads the main agent's last answer ---------------
+# Model and usage come from ONE record: the last answer of the main agent. The
+# hook used to take the last "model":"..." text of the whole file, and the line
+# that launches a subagent carries the Agent tool's own "model":"haiku" after
+# the real one. A session on Opus then got a 200k window (and its close-out
+# marks spent at 17% real usage), or lost its percentages altogether.
+rd="$(mktemp -d)"; mkdir -p "$rd/proj/.claude" "$rd/managed"
+echo '{"autoCompactEnabled": false}' > "$rd/proj/.claude/settings.json"
+cwt() { # usage: cwt <tag> [env...] < transcript -> the injected message
+  local tag="$1"; shift
+  cat > "$rd/tr.jsonl"
+  printf '{"transcript_path":"%s","session_id":"relevio-test-%s-rd%s","cwd":"%s"}' "$rd/tr.jsonl" "$$" "$tag" "$rd/proj" \
+    | env -u CLAUDE_PLUGIN_ROOT RELEVIO_MANAGED_DIR="$rd/managed" "$@" bash "$REPO/hooks/context-warn.sh" \
+    | jq -r '.hookSpecificOutput.additionalContext // ""'
+}
+launch() { # usage: launch <model> <tokens> <subagent model> -> the answer that launches it
+  answer "$1" "$2" '{"type":"tool_use","id":"toolu_1","name":"Agent","input":{"description":"d","prompt":"p","model":"'"$3"'"}}'
+}
+# What Claude Code writes when the subagent ends: a user record that carries
+# the SUBAGENT's own usage.
+launched='{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"done"}]},"toolUseResult":{"status":"completed","totalTokens":9000,"usage":{"input_tokens":4000,"cache_read_input_tokens":5000}}}'
+# What it writes in place of an answer when a request fails or is resumed.
+synthetic='{"type":"assistant","isSidechain":false,"isApiErrorMessage":true,"message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"API Error"}],"usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}}}'
+
+out="$({ answer claude-opus-5-6 150000; launch claude-opus-5-6 213381 haiku; } | cwt haiku)"
+check "reader: launching a haiku subagent keeps the session's own 1M window" \
+  "$(contains "$out" '21% of your context window used: 213381 of 1000000 tokens'):$(contains "$out" 'exceeds the assumed')" "yes:no"
+launch claude-opus-5-6 170000 haiku | cwt burnt >/dev/null
+check "reader: ... and does not spend the 80% notice at 17%: it still arrives at 81%" \
+  "$(answer claude-opus-5-6 810000 | cwt burnt | grep -c 'Time to close the session')" "1"
+out="$({ answer claude-opus-5-6 150000; launch claude-opus-5-6 213381 sonnet; } | cwt sonnet)"
+check "reader: launching a sonnet subagent keeps the percentage" \
+  "$(contains "$out" '21% of your context window used: 213381 of 1000000 tokens')" "yes"
+out="$({ launch claude-opus-5-6 213381 haiku; echo "$launched"; } | cwt result)"
+check "reader: a finished subagent's own usage is not the session's" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+out="$({ answer claude-opus-5-6 213381; answer claude-haiku-4-5-20251001 9000 '' true; } | cwt side)"
+check "reader: a subagent's answer inside the same file is skipped" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+out="$({ answer claude-opus-5-6 213381; echo "$synthetic"; } | cwt synth)"
+check "reader: a failed request's placeholder answer is skipped" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+out="$({ answer claude-opus-5-6 213381; echo "${synthetic/\"input_tokens\":0/\"input_tokens\":5}"; } | cwt synthuse)"
+check "reader: ... even if it carries a token count" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+out="$({ answer claude-opus-5-6 213381; echo "${synthetic/<synthetic>/claude-opus-5-6}"; } | cwt zero)"
+check "reader: an answer with no usage recorded is skipped" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+out="$({ answer claude-opus-5-6 213381; answer claude-opus-5-6 300000 | head -c 200; } | cwt partial)"
+check "reader: a line still being written is skipped" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+out="$({ answer claude-opus-5-6 213381; echo '[1]'; echo '{"type":"assistant","message":"x"}'
+         echo '{"type":"progress","of":"assistant","message":{"model":"claude-haiku-4-5","usage":{"input_tokens":9000}}}'
+         echo '{"type":"assistant","message":{"model":"m","usage":{"input_tokens":"many"}}}'; } | cwt odd)"
+check "reader: records of another type or an unexpected shape are skipped" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+echo '{"autoCompactEnabled": true, "modelSettings": {"claude-opus-5-6": {"autoCompactWindow": "400k"}}}' > "$rd/proj/.claude/settings.local.json"
+out="$(launch claude-opus-5-6 90000 haiku | cwt compactwin)"
+check "reader: the compaction window is looked up for the session's model, not the subagent's" \
+  "$(contains "$out" '90000 of 400000 tokens')" "yes"
+rm -f "$rd/proj/.claude/settings.local.json"
+
+# A real change of model moves the window, and the marks with it: the ones
+# spoken against the old window say nothing about the new one.
+out="$(answer claude-haiku-4-5-20251001 165000 | cwt switch)"
+check "model change: on a 200k model, 165000 tokens ask for the handoff" \
+  "$(contains "$out" 'Time to close the session'):$(contains "$out" 'of 200000 tokens')" "yes:yes"
+out="$({ answer claude-haiku-4-5-20251001 165000; launch claude-opus-5-6 170000 haiku; } | cwt switch)"
+check "model change: moving to a 1M model reports against 1M at once" \
+  "$(contains "$out" '17% of your context window used: 170000 of 1000000 tokens')" "yes"
+check "model change: ... and its own 80% notice still arrives" \
+  "$(answer claude-opus-5-6 810000 | cwt switch | grep -c 'Time to close the session')" "1"
+check "model change: ... once" "$(answer claude-opus-5-6 815000 | cwt switch)" ""
+answer claude-opus-5-6 120000 | cwt down >/dev/null
+out="$({ answer claude-opus-5-6 120000; launch claude-haiku-4-5-20251001 130000 opus; } | cwt down)"
+check "model change: moving to a 200k model reports against 200k at once" \
+  "$(contains "$out" '65% of your context window used: 130000 of 200000 tokens')" "yes"
+
+# A resumed session appends to the old conversation, whose tail can be another
+# model, a subagent launch and a placeholder answer.
+out="$({ launch claude-haiku-4-5-20251001 150000 sonnet; echo "$launched"; echo "$synthetic"
+         echo '{"type":"user","isSidechain":false,"message":{"role":"user","content":"go on"}}'
+         launch claude-opus-5-6 160000 haiku; } | cwt resumed)"
+check "resumed session: the model and usage are the ones of the new answer" \
+  "$(contains "$out" '16% of your context window used: 160000 of 1000000 tokens')" "yes"
+
+# An unknown model is never given a size, whatever its subagents run on.
+out="$(launch claude-novel-9 213381 claude-opus-5-6 | cwt unknown)"
+check "unknown model: raw count, even when it launches a known one" \
+  "$(contains "$out" '213381 tokens of your context window used so far'):$(contains "$out" 'cannot compute a percentage')" "yes:yes"
+# Haiku 4.5 has 200k and Haiku 5.5 has 1M: the family name alone sizes neither.
+check "haiku 5.5 gets its 1M window" \
+  "$(contains "$(answer claude-haiku-5-5 150000 | cwt haiku55)" '150000 of 1000000 tokens')" "yes"
+check "a haiku the table does not list gets a raw count, not 200k" \
+  "$(contains "$(answer claude-haiku-9 150000 | cwt haiku9)" 'cannot compute a percentage')" "yes"
+
+# A long transcript is read from its end, in growing pieces: the last answer
+# has to be found right at the end, behind several MB of tool output, and at
+# the very start of the file.
+blob() { printf '{"type":"user","isSidechain":false,"message":{"role":"user","content":"%s"}}\n' "$(head -c "$1" /dev/zero | tr '\0' x)"; }
+big="$(blob 1000000)"
+out="$({ answer claude-haiku-4-5-20251001 90000; for _ in 1 2 3 4 5; do echo "$big"; done; launch claude-opus-5-6 213381 haiku; } | cwt longend)"
+check "long transcript: the last answer is found at the end" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+out="$({ answer claude-haiku-4-5-20251001 90000; echo "$big"; launch claude-opus-5-6 213381 haiku; for _ in 1 2 3; do echo "$big"; done; } | cwt longmid)"
+check "long transcript: ... behind 3 MB of tool output" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+out="$({ launch claude-opus-5-6 213381 haiku; for _ in 1 2 3; do echo "$big"; done; } | cwt longstart)"
+check "long transcript: ... and on the first line of the file" \
+  "$(contains "$out" '213381 of 1000000 tokens')" "yes"
+check "a transcript with no answer yet stays quiet" "$(echo "$big" | cwt noanswer)" ""
+rm -rf "$rd"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
 
 # --- Case 9b: FOREIGN HOST (no transcript_path) fails LOUD, never silent ----
@@ -783,7 +905,7 @@ check "script install: core names plain /kickoff" \
 check "script install: core has no namespaced command" \
   "$(contains "$out" 'relevio:kickoff')" "no"
 fake="$d/fake-transcript.jsonl"
-printf '{"model":"claude-opus-5","message":{"usage":{"input_tokens":810000,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}\n' > "$fake"
+answer claude-opus-5 810000 > "$fake"
 out="$(printf '{"transcript_path":"%s","session_id":"relevio-test-%s-plughard"}' "$fake" "$$" \
   | CLAUDE_PLUGIN_ROOT="$REPO" bash "$REPO/hooks/context-warn.sh" \
   | jq -r '.hookSpecificOutput.additionalContext // ""')"
@@ -796,7 +918,7 @@ check "plugin-on-claude: hard close-out namespaced kickoff present" \
 # names has to match the host it is running on.
 out="$(printf '{"source":"startup","transcript_path":"%s"}' "$REPO/VERSION" \
   | CLAUDE_PLUGIN_ROOT="$REPO" bash "$REPO/hooks/context-warn.sh" >/dev/null 2>&1; \
-  printf '{"model":"claude-opus-5","message":{"usage":{"input_tokens":810000,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}\n' > "$d/plug-transcript.jsonl"; \
+  answer claude-opus-5 810000 > "$d/plug-transcript.jsonl"; \
   printf '{"transcript_path":"%s","session_id":"relevio-test-%s-plugidx"}' "$d/plug-transcript.jsonl" "$$" \
   | CLAUDE_PLUGIN_ROOT="$REPO" bash "$REPO/hooks/context-warn.sh" \
   | jq -r '.hookSpecificOutput.additionalContext // ""')"

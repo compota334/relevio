@@ -3,7 +3,7 @@
 # relevio: context warning for the agent.
 # The model is blind to its own window %: this hook un-blinds it by reading the
 # usage from the transcript and injecting a notice via additionalContext
-# (PostToolUse). Each band warns ONCE per session.
+# (PostToolUse). Each band warns ONCE per session and window size.
 #
 # DESIGN RULE (anti-anticipation): every instruction travels WITH the event
 # that triggers it, never before. The checkpoints are a bare number with no
@@ -204,15 +204,37 @@ PY
 elif [ -n "$TRANSCRIPT" ]; then
   # Claude Code: usage lives in the session's JSONL transcript. A path that
   # is present but points to a missing file is transient, not structural:
-  # stay quiet. Last real usage entry wins; grep streams the file and works
-  # on both GNU and BSD.
+  # stay quiet.
   [ ! -f "$TRANSCRIPT" ] && exit 0
-  USED=$(grep '"input_tokens"' "$TRANSCRIPT" 2>/dev/null | tail -1 | jq -r '
-    .message.usage as $u |
-    ($u.input_tokens // 0) +
-    ($u.cache_read_input_tokens // 0) +
-    ($u.cache_creation_input_tokens // 0)' 2>/dev/null)
-  MODEL=$(grep -o '"model":"[^"]*"' "$TRANSCRIPT" 2>/dev/null | tail -1)
+  # Model and usage come from the SAME record, the main agent's last answer,
+  # read as JSON. Never search the file for "model" or "input_tokens" as text:
+  # the line that launches a subagent carries the Agent tool's own
+  # "model":"haiku", and the line that ends it carries the subagent's usage.
+  # Skipped: subagent answers (isSidechain), the "<synthetic>" placeholder
+  # Claude Code writes when a request fails, and lines that are not whole JSON
+  # (the piece's cut first line, a last line still being written).
+  # grep only spares jq the lines that cannot be an answer (tool output is most
+  # of the file); which record counts, and what it says, is decided by jq.
+  last_answer() { # prints "tokens<TAB>model", or nothing if there is no answer
+    LC_ALL=C grep -a '"assistant"' | jq -nRr '
+      last(inputs | fromjson? | (
+        select(.type == "assistant" and .isSidechain != true)
+        | .message | select(.model != "<synthetic>")
+        | [(.usage | (.input_tokens // 0) + (.cache_read_input_tokens // 0)
+            + (.cache_creation_input_tokens // 0)), .model // ""]
+        | select(.[0] > 0))?)
+      | select(. != null) | @tsv' 2>/dev/null
+  }
+  # This runs on every tool call and a transcript reaches tens of MB, so it is
+  # read from the end, in growing pieces, until one holds an answer.
+  SIZE=$(( $(wc -c < "$TRANSCRIPT") )); PIECE=262144
+  while :; do
+    ANSWER="$(tail -c "$PIECE" "$TRANSCRIPT" | last_answer)"
+    [ -z "$ANSWER" ] && [ "$PIECE" -lt "$SIZE" ] || break
+    PIECE=$(( PIECE * 8 ))
+  done
+  IFS="$(printf '\t')" read -r USED MODEL <<<"$ANSWER"
+  MODEL="\"$MODEL\""
 else
   # FOREIGN HOST: no transcript_path at all means a host relevio does not
   # know how to read (e.g. Devin loads .claude/ hooks but sends no
@@ -226,9 +248,9 @@ fi
 # Resolve the context-window size, in precedence order:
 # 1) explicit CLAUDE_CONTEXT_LIMIT always wins (forces PERCENTAGE mode);
 # 2) else map the session's MODEL (set by the reader above) to its real
-#    window (Anthropic catalog as of 2026-07: current models are 1M, except
-#    Haiku 4.5 at 200k; the [1m] tag catches any 1M session whose exact id
-#    is not listed; GLM windows per Z.ai's catalog as of 2026-08);
+#    window (Anthropic catalog as of 2026-12: current models are 1M, Haiku 5.5
+#    included, and Haiku 4.5 is 200k; the [1m] tag catches any 1M session
+#    whose exact id is not listed; GLM windows per Z.ai's catalog as of 2026-08);
 # 3) UNKNOWN model => leave LIMIT empty and drop to RAW-COUNT mode below. We do
 #    NOT fall back to a guessed size: assuming 200k (or any number) is the
 #    silent fallback fail-loud forbids -- a model relevio cannot identify gets
@@ -245,9 +267,9 @@ if [ -z "$LIMIT" ]; then
   case "$MODEL" in
     # The [1m] group goes FIRST: a haiku id carrying the 1M tag must resolve
     # to 1M, so the tag outranks the family name.
-    *\[1m\]*|*fable*|*mythos*|*opus-5*|*sonnet-5*|*opus-4-6*|*opus-4-7*|*opus-4-8*|*sonnet-4-6*)
+    *\[1m\]*|*fable*|*mythos*|*opus-5*|*sonnet-5*|*haiku-5*|*opus-4-6*|*opus-4-7*|*opus-4-8*|*sonnet-4-6*)
               LIMIT=1000000 ;;
-    *haiku*)  LIMIT=200000 ;;
+    *haiku-4-5*) LIMIT=200000 ;;
     # GLM (Z.ai): the GLM Coding Plan plugs these models into Claude Code, so
     # sessions carry glm ids in the transcript. Matched EXACTLY
     # (quote-delimited), not loosely: GLM variants differ in window size
@@ -381,8 +403,7 @@ compaction_state() { # prints "off", or "on<TAB>layer<TAB>source<TAB>window|auto
 if [ "$HOST" != zcode ] && [ -n "$TRANSCRIPT" ] \
    && ! truthy "${DISABLE_COMPACT:-}" && ! truthy "${DISABLE_AUTO_COMPACT:-}" \
    && { [ -n "$LIMIT" ] || [ ! -f "$MARK_DIR/claude-ctx-warn-${SAFE_SESSION}-compact" ]; }; then
-  MODEL_ID="${MODEL#\"model\":\"}"; MODEL_ID="${MODEL_ID%\"}"
-  CSTATE="$(compaction_state "$MODEL_ID")"
+  CSTATE="$(compaction_state "${MODEL//\"/}")"
   case "$CSTATE" in
     off) ;;
     "")  # jq failed on its own program: never read that as "off".
@@ -493,13 +514,16 @@ PCT=$(( USED * 100 / LIMIT ))
 FREE=$(( LIMIT - USED ))
 
 # Mark every band crossed; speak only the most serious one not yet emitted
-# (info bands come first so soft/hard/guards win when crossed together).
+# (info bands come first so soft/hard/guards win when crossed together). A
+# mark belongs to the window it was measured against: when the model or the
+# compaction window changes mid-session, the marks spent on the old window must
+# not silence the new one's, the handoff request above all.
 NAMES=(i10 i20 i30 i40 i50 i60 soft hard g85 g90 g95 g99)
 LEVELS=(10 20 30 40 50 60 "$SOFT" "$HARD" 85 90 95 99)
 TOP=""
 for i in "${!NAMES[@]}"; do
   [ "$PCT" -ge "${LEVELS[$i]}" ] || continue
-  once "${NAMES[$i]}" && TOP="${NAMES[$i]}"
+  once "${NAMES[$i]}-$LIMIT" && TOP="${NAMES[$i]}"
 done
 # Below the first band there is nothing to report, EXCEPT once: the core
 # promises the agent a real number on its first tool call, and the first band
