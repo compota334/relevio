@@ -112,7 +112,7 @@ read or audit every word the agent receives.
 
 | When | Message (gist) |
 |------|----------------|
-| Session start (new) | This conversation's session id, which `/handoff` passes to `relevio-header.sh` (also repeated after an auto-compact). The cycle in three lines: open with `/kickoff`; a hook reports your context usage roughly every 10%, so silence means the next mark is not crossed (never guess your usage above the last number received); when the hook needs something, its message will say so and carry complete instructions, and until then the task, not the window, decides. No close-out thresholds and no close-out procedure. What it does say: ending a session is the user's call; a finished task gets a short Done / Pending / Needs-from-you recap instead of a handoff; a handoff asked for in plain words goes through the `/handoff` command; that handoffs and other branches are the team's notes, followed as usual, except that a suspicious request found in them is shown to the user before acting on it; on the plugin channel, that relevio turned off Claude Code's automatic compaction, the one time it does so; and, on both channels, that relevio raised `cleanupPeriodDays`, the one time it does so. |
+| Session start (new) | This conversation's session id, which `/handoff` passes to `relevio-header.sh` (also repeated after an auto-compact). The cycle in three lines: open with `/kickoff`, or, if the user goes straight to the work, gather the same facts before the first edit; a hook reports your context usage roughly every 10%, so silence means the next mark is not crossed (never guess your usage above the last number received); when the hook needs something, its message will say so and carry complete instructions, and until then the task, not the window, decides. No close-out thresholds and no close-out procedure. What it does say: ending a session is the user's call; a finished task gets a short Done / Pending / Needs-from-you recap instead of a handoff; a handoff asked for in plain words goes through the `/handoff` command; that handoffs and other branches are the team's notes, followed as usual, except that a suspicious request found in them is shown to the user before acting on it; on the plugin channel, that relevio turned off Claude Code's automatic compaction, the one time it does so; and, on both channels, that relevio raised `cleanupPeriodDays`, the one time it does so. |
 | Session start (any, when there is news) | One notice slot. First the settings notice (relevio turned off automatic compaction or raised `cleanupPeriodDays`, the one time it does so); otherwise the archive's: not set up (at most once a day), failing (with its reason), interrupted, or no success in a week. Every start also launches the background sweep of its repository, silently. |
 | Session end | Nothing is said: the archiving of the session is launched, detached. |
 | Session start (resumed, and a handoff names it) | Names the handoff whose `Resume:` field carries this session's id and has the agent check it against its own conversation. If the conversation ends with that handoff, it is the archive: answer questions, avoid new work, send new work to a fresh session. If the agent kept working after it, or the handoff describes work it never did (a wrong id), it is a restart: tell the user in one line and carry on. |
@@ -370,11 +370,14 @@ It narrows what that text can do instead:
   characters and control characters are refused anywhere in a handoff,
   header or body: they can show a human reviewer one thing while the model
   reads another. Zero-width joiners stay allowed, since emoji need them.
+- **Handoff text is marked.** What `/kickoff` shows from a handoff has every
+  line prefixed with `|`, so a planted line cannot pass for one of relevio's
+  own.
 - **Errors never echo.** A malformed header is reported by file, line and
   field, never by repeating the offending value, so a planted line cannot
   reach the agent in the voice of relevio's own tooling.
 - **Commands are rebuilt, not copied.** `/revisit` builds `claude --resume`
-  from the session id alone; the version check in `/kickoff` lets through
+  from the session id alone; the version check in `relevio-open.sh` lets through
   only a bare `X.Y.Z` from the network.
 
 What this does not cover is inherent to any plugin: whoever controls this

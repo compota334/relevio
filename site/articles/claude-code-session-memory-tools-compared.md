@@ -75,7 +75,7 @@ Mine, so read this one with that in mind ([README](https://github.com/compota334
 
 It also changes two Claude Code defaults: it sets `cleanupPeriodDays` to 36500 so conversations are not deleted after 30 days, and it turns off the three automatic compactions. It tells the agent its context usage in tokens about every 10%, and the close-out checklist arrives at 80%. An optional archive keeps an age-encrypted copy of every conversation in `~/.relevio/`.
 
-To start, `/relevio:kickoff` reads the latest handoff of your branch, shows open work per branch, and asks which one to continue. On a team each branch is its own lane ([teams](https://github.com/compota334/relevio/blob/main/docs/teams.md)). Needs Linux or macOS, a git repository and `jq`. MIT.
+To start, `/relevio:kickoff` reads the latest handoff of your branch and goes on from it, and asks which branch to continue only when your last work was left on another one. On a team each branch is its own lane ([teams](https://github.com/compota334/relevio/blob/main/docs/teams.md)). Needs Linux or macOS, a git repository and `jq`. MIT.
 
 ## When relevio is the wrong pick
 

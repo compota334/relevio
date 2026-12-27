@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # relevio: shared library for the handoff scripts (relevio-index.sh,
-# relevio-trace.sh, relevio-areas.sh, relevio-header.sh, relevio-migrate.sh).
+# relevio-trace.sh, relevio-open.sh, relevio-areas.sh, relevio-header.sh,
+# relevio-migrate.sh).
 # Source it, do not run it.
 #
 # Everything here is POSIX awk + bash 3.2 + git. No jq, no GNU-only flags,
@@ -12,7 +13,7 @@
 # silently, and no output file is touched until every header has parsed.
 
 [ "${BASH_SOURCE[0]}" != "${0}" ] || {
-  echo "relevio-handoffs-lib.sh is a library: run relevio-index.sh, relevio-trace.sh, relevio-areas.sh, relevio-header.sh or relevio-migrate.sh instead." >&2
+  echo "relevio-handoffs-lib.sh is a library: run relevio-open.sh, relevio-index.sh, relevio-trace.sh, relevio-areas.sh, relevio-header.sh or relevio-migrate.sh instead." >&2
   exit 2
 }
 
