@@ -13,8 +13,8 @@ whoever closed last, which is usually not you, and it is often not even in
 your working tree.
 
 So relevio does not have "the latest handoff". It has **one lane per branch**,
-plus a board listing the lanes. `docs/handoff/INDEX.md` is generated from the
-header of every handoff found across `git log --all`, and has two parts:
+plus a board listing the lanes. `relevio-index.sh` builds it from the header of
+every handoff at the tip of every branch, and it has two parts:
 
 - **Active lanes**: one row per branch that still has open work (it exists and
   is not merged into `origin/main`), with the dev who owns it, the areas it
@@ -38,11 +38,17 @@ touches yours, and the board is there when you ask for it. It reads the latest
 handoff of **your** branch. A brand new branch has none, so it reads main's last handoff and says in plain words that it is
 doing so, instead of handing you a stranger's lane as if it were yours.
 
-Because the file is generated, nobody edits it and nobody resolves merge
-conflicts on it. When git reports a conflict there, the fix is to rerun the
-script and commit the result. The index on a feature branch legitimately lists
-sessions from other branches: it is a view of the repository as you last
-fetched it, not of your branch.
+The file is generated and lives inside `.git` (`relevio/INDEX.md`), so it never
+shows up as a change, never conflicts, and is never somebody else's stale copy:
+it is a view of the repository as you last fetched it. The script says where it
+wrote it. To read it on GitHub, run `git config relevio.publishIndex true` once in
+the clone that publishes it: the script then writes `docs/handoff/INDEX.md`, to be
+committed. If git ever reports a conflict there, run the script again and commit
+the result.
+
+Reading a handoff once is enough: relevio remembers each version by git's own
+content hash, in `.git/relevio/handoffs.cache`. Delete it whenever you like; the
+next run builds it again.
 
 ## The header is computed, not typed
 
@@ -117,11 +123,12 @@ $ bash .claude/scripts/relevio-trace.sh src/auth
 | handoff   | `main`      | 2026-08-17_auth-rewrite.md   | NICO | 11               | merged         |
 ```
 
-Two kinds of row. `handoff` rows are past sessions whose commit range touched
+`handoff` rows are past sessions whose commit range touched
 that path: read them before you undo their reasoning. `OPEN WORK` rows are
 unmerged branches changing the same surface right now, which is the collision
 you cannot see from your own branch because their commits are not in main and
-therefore not in yours either. `/kickoff` has the agent run this before its first
+therefore not in yours either. A `THIS BRANCH` row is your own open work, shown
+so the count is complete: it is not a collision. `/kickoff` has the agent run this before its first
 edit, for the files your task needs, and tell you only if somebody is there.
 
 ## Worktrees and parallel sessions

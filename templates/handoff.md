@@ -110,10 +110,11 @@ Also record any operational state that git does not capture: services or jobs
 left running, which database or environment is the source of truth right now,
 and any long process in progress with the information needed to resume it.
 
-After writing the handoff, REGENERATE the library index. Never edit
-`docs/handoff/INDEX.md` by hand: it is a generated file, built from the
-header of every handoff on every branch, and a hand-added row would be
-discarded by the next regeneration.
+After writing the handoff, run the index script. It checks the header you just
+wrote, and rebuilds the library index from the header of every handoff on every
+branch. The index is generated and lives inside `.git`, so there is nothing to
+commit and nothing to edit, unless this project publishes it (then the script
+says it wrote `docs/handoff/INDEX.md`: commit that file too).
 
     S=<the path from relevio's "WHERE THE SCRIPTS ARE" line>
     bash "$S/relevio-index.sh"
@@ -132,13 +133,15 @@ user's call, not yours.
 
 Finally, close with LITERAL instructions the user can copy (assume an
 inexperienced user):
-1. Commit and push all verified work, the handoff and the regenerated
-   `docs/handoff/INDEX.md` together (if the machine has more than one GitHub
-   account, check first that the active one is correct for this repo). This is
-   what makes the handoff visible to the next session, so it MUST happen before
-   the later steps. Say which branch you pushed to. If the push is rejected and
-   the rebase reports a conflict on INDEX.md, do not resolve it: rerun the
-   index script, `git add docs/handoff/INDEX.md`, and continue the rebase.
+1. Commit and push all verified work and the handoff together (if the machine
+   has more than one GitHub account, check first that the active one is correct
+   for this repo). If the index script said it wrote `docs/handoff/README.md`,
+   or that an old `docs/handoff/INDEX.md` has to leave git, do that in the same
+   commit and tell the user in one line. This push is what makes the handoff
+   visible to the next session, so it MUST happen before the later steps. Say
+   which branch you pushed to. In a project that publishes the index, a rebase
+   may report a conflict on INDEX.md: do not resolve it; run the index script
+   again, `git add docs/handoff/INDEX.md`, and continue the rebase.
 2. If this session runs inside a git worktree (check: the path from
    `git rev-parse --git-dir` contains `/worktrees/`), release the branch NOW,
    AFTER the push succeeded: run `git switch --detach`. Git allows a branch to

@@ -76,6 +76,7 @@ join_csv() { paste -sd, - | sed 's/,/, /g'; }
 # it, whatever form the ref was given in (origin/x, upstream/x, @{u}, refs/...).
 resolve_main() {
   MAIN_NAME=""
+  load_refs
   MAIN="${1:-${RELEVIO_MAIN:-}}"
   [ -n "$MAIN" ] || MAIN="$(git config --get relevio.main 2>/dev/null || true)"
   # A repository with no commits at all has no branches to compare, so there
@@ -189,7 +190,8 @@ $RELEVIO_HINT_NOTE
 # guaranteed to still carry the blob. Doing this per file instead would mean
 # one full ref walk per handoff, which is the common case for a team whose
 # handoffs live on each other's branches.
-# Sets HANDOFF_REFS to "path<TAB>commit" lines, sorted by path.
+# Sets HANDOFF_REFS to "path<TAB>source<TAB>where<TAB>content hash" lines, sorted
+# by path.
 scan_handoffs() {
   local worktree pairs wt
   worktree="$( cd "$TOP" && ls docs/handoff/*.md 2>/dev/null | grep -E "^$RELEVIO_HANDOFF_RE\$" || true )"
@@ -257,7 +259,7 @@ scan_handoffs() {
     { [ -n "$wt" ] && printf '%s\n' "$wt"
       [ -n "$pairs" ] && printf '%s\n' "$pairs" | awk -F'\t' 'NF == 3 { print $1 "\t" $2 "\t" $2 "\t" $3 }'
       true; } \
-      | awk -F'\t' 'NF == 4 && $3 != "" && !seen[$1 FS $3]++ { print $1 "\t" $2 "\t" $4 }' \
+      | awk -F'\t' 'NF == 4 && $3 != "" && !seen[$1 FS $3]++ { print $1 "\t" $2 "\t" $4 "\t" $3 }' \
       | sort -t"$(printf '\t')" -k1,1 -s
   )"
 }
@@ -271,7 +273,7 @@ scan_handoffs() {
 #
 # A path or branch name made printable for a message: anything outside a
 # plain filename alphabet becomes "?".
-relevio_safe() { printf '%s' "$1" | tr -c 'A-Za-z0-9._/ -' '?'; }
+relevio_safe() { printf '%s' "${1//[!A-Za-z0-9._\/ -]/?}"; }
 
 # Characters that hide or disguise text from a human reader while the model
 # still reads them, as bytes (the parser runs under LC_ALL=C):
@@ -387,7 +389,9 @@ EOF
     "$date"_*) : ;;
     *) echo "ERROR: $safe: Date: disagrees with the filename (the catalog is ordered by filename, so they must match)" >&2; return 2 ;;
   esac
-  git check-ref-format --branch "$branch" >/dev/null 2>&1 \
+  # Names made only of plain words are always valid; git is asked about the rest.
+  [[ "$branch" != HEAD && "$branch" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*)*$ ]] \
+    || git check-ref-format --branch "$branch" >/dev/null 2>&1 \
     || { echo "ERROR: $safe: Branch: is not a valid git branch name" >&2; return 2; }
   printf '%s\n' "$rec"
 }
@@ -437,11 +441,62 @@ read_handoff() {  # $1 path  $2 blob, or RELEVIO_NONE for the working tree
   if [ "$2" = "$RELEVIO_NONE" ]; then cat "$TOP/$1"; else git cat-file blob "$2"; fi
 }
 
+# What relevio remembers about this clone, shared by all its worktrees: inside
+# .git, so nothing here is ever committed, and all of it can be deleted.
+relevio_state_dir() { printf '%s/relevio' "$(cd "$(git rev-parse --git-common-dir)" && pwd)"; }
+
+# --- the parse cache --------------------------------------------------------
+# Parsing one handoff costs a few processes, and a project with a thousand of
+# them paid that on every run. git already names each version of a file by its
+# content, so a version parsed once is never parsed again. One line per version:
+#   path US hash US ok US record      or      path US hash US bad US identity US reason
+# The file starts with the hash of this library: a changed parser starts over.
+# It is a copy, never the truth: missing, damaged or unwritable, everything is
+# parsed again and the result is the same.
+US=$'\037'
+parse_cached() {  # sets PARSED, one line per HANDOFF_REFS entry not repeated
+  local dir file stamp known="" missing p c where key content out fid new=""
+  dir="$(relevio_state_dir)"; file="$dir/handoffs.cache"
+  stamp="$(git hash-object --no-filters "${BASH_SOURCE[0]}")"
+  if [ -f "$file" ] && [ -r "$file" ] && [ "$(sed -n 1p "$file")" = "$stamp" ]; then known="$(sed 1d "$file")"; fi
+  missing="$(awk -F'\t' -v us="$US" '
+    FNR == NR { split($0, k, us); have[k[1] us k[2]] = 1; next }
+    !(($1 us $4) in have) && !seen[$1 us $4]++' <(printf '%s\n' "$known") <(printf '%s\n' "$HANDOFF_REFS"))"
+  while IFS=$'\t' read -r p c where key; do
+    [ -n "$p" ] || continue
+    content="$(read_handoff "$p" "$c")" || exit 2
+    # parse_header prints the record on stdout OR the reason on stderr, never
+    # both, so one capture serves for either outcome. An `if`, not a bare
+    # assignment: under `set -e` a failing substitution would abort the run
+    # before the failure could be judged.
+    if out="$(printf '%s\n' "$content" | parse_header "$p" 2>&1)"; then
+      new="${new}${p}${US}${key}${US}ok${US}${out}
+"
+    else
+      # The copy's identity, read leniently, since the strict parse refused it.
+      fid="$(printf '%s\n' "$content" | awk '
+        /^[ \t]*$/ { exit }
+        { l = $0; sub(/[ \t]+$/, "", l); gsub(/[[:cntrl:]]/, "?", l) }
+        index(l, "Date: ")    == 1 { d = substr(l, 7) }
+        index(l, "Session: ") == 1 { s = substr(l, 10) }
+        index(l, "Dev: ")     == 1 { v = substr(l, 6) }
+        END { printf("%s\t%s\t%s", d, s, v) }')"
+      new="${new}${p}${US}${key}${US}bad${US}${fid}${US}${out}
+"
+    fi
+  done <<<"$missing"
+  # Only what the refs still hold is kept, so the file does not grow forever.
+  PARSED="$(awk -F"$US" '
+    FNR == NR { split($0, r, "\t"); want[r[1] FS r[4]] = 1; next }
+    ($1 FS $2) in want && !seen[$1 FS $2]++' <(printf '%s\n' "$HANDOFF_REFS") <(printf '%s\n%s' "$known" "$new"))"
+  [ -n "$new" ] || return 0
+  { mkdir -p "$dir" && [ ! -d "$file" ] && printf '%s\n%s\n' "$stamp" "$PARSED" > "$file.$$" && mv "$file.$$" "$file"; } 2>/dev/null || rm -f "$file.$$" 2>/dev/null || true
+}
+
 load_catalog() {
   # Unit separator (0x1F) between the fields of a failure record. Not tab:
   # tab is IFS whitespace, so an empty field would collapse and shift.
-  local US=$'\037'
-  local p c where content out rec ident fid err idents="" parsed_paths=""
+  local p c where fid err idents parsed_paths joined
   local bad="" shown="" fatal=0 d rest ses dev
   scan_handoffs
   CATALOG=""
@@ -455,44 +510,37 @@ load_catalog() {
   NEEDS_FIX=""
   NEEDS_FIX_COUNT=0
   [ -n "$HANDOFF_REFS" ] || return 0
-  while IFS=$'\t' read -r p c where; do
-    [ -n "$p" ] || continue
-    content="$(read_handoff "$p" "$c")" || exit 2
-    # parse_header prints the record on stdout OR the reason on stderr, never
-    # both, so one capture serves for either outcome. An `if`, not a bare
-    # assignment: under `set -e` a failing substitution would abort the run
-    # before the failure could be judged.
-    if ! out="$(printf '%s\n' "$content" | parse_header "$p" 2>&1)"; then
-      # Not fatal yet: the same handoff sits at several branch tips, and a
-      # stale branch may still carry an old copy of a session that has since
-      # been migrated. Decided below, once every copy has been seen. Read the
-      # copy's identity leniently, since the strict parse just refused it.
-      fid="$(printf '%s\n' "$content" | awk '
-        /^[ \t]*$/ { exit }
-        { l = $0; sub(/[ \t]+$/, "", l) }
-        index(l, "Date: ")    == 1 { d = substr(l, 7) }
-        index(l, "Session: ") == 1 { s = substr(l, 10) }
-        index(l, "Dev: ")     == 1 { v = substr(l, 6) }
-        END { printf("%s\t%s\t%s", d, s, v) }')"
-      bad="${bad}${fid}${US}${p}${US}${c}${US}${where}${US}${out}
+  parse_cached
+  # One line per entry, in HANDOFF_REFS order: "c" a session for the catalog,
+  # "p" a path that parsed somewhere, "b" a copy that failed.
+  #
+  # A session is identified by its date, its conversation name and its dev.
+  # Two devs who happen to choose the same filename on different branches
+  # differ here and both belong in the catalog; the same session found at
+  # five branch tips, or in a pre- and a post-migration copy, does not.
+  joined="$(awk -v us="$US" '
+    FNR == NR { split($0, k, us); id = k[1] us k[2]; body[id] = substr($0, length(id) + 2); next }
+    { split($0, r, "\t"); v = body[r[1] us r[4]]; split(v, k, us)
+      if (k[1] == "ok") {
+        print "p" us r[1]
+        split(k[2], f, "\t")
+        if (!seen[f[2] "\t" f[3] "\t" f[4]]++) print "c" us k[2]
+      } else print "b" us k[2] us r[1] us r[2] us r[3] us k[3] }' \
+    <(printf '%s\n' "$PARSED") <(printf '%s\n' "$HANDOFF_REFS"))"
+  CATALOG="$(sed -n "s/^c$US//p" <<<"$joined")"
+  if [ -n "$CATALOG" ]; then
+    CATALOG_COUNT="$(grep -c '' <<<"$CATALOG")"
+    CATALOG="$CATALOG
 "
-      continue
-    fi
-    parsed_paths="$parsed_paths<$p>"
-    rec="$out"
-    # A session is identified by its date, its conversation name and its dev.
-    # Two devs who happen to choose the same filename on different branches
-    # differ here and both belong in the catalog; the same session found at
-    # five branch tips, or in a pre- and a post-migration copy, does not.
-    ident="$(printf '%s' "$rec" | cut -f2,3,4)"
-    case "$idents" in *"<$ident>"*) continue ;; esac
-    idents="$idents<$ident>"
-    CATALOG="${CATALOG}${rec}
-"
-    CATALOG_COUNT=$((CATALOG_COUNT + 1))
-  done <<EOF
-$HANDOFF_REFS
-EOF
+  fi
+  # Copies that failed are not fatal yet: the same handoff sits at several
+  # branch tips, and a stale branch may still carry an old copy of a session
+  # that has since been migrated. Decided below, with every copy seen.
+  bad="$(sed -n "s/^b$US//p" <<<"$joined")"
+  if [ -n "$bad" ]; then
+    idents="$(printf '%s' "$CATALOG" | cut -f2,3,4 | sed 's/^/</; s/$/>/')"
+    parsed_paths="$(sed -n "s/^p$US//p" <<<"$joined" | sort -u | sed 's/^/</; s/$/>/')"
+  fi
 
   # Judge every copy that failed. A failing copy is EXCUSED, meaning it is an
   # older copy of a handoff that was indexed from a newer one, when:
@@ -571,15 +619,30 @@ EOF
 # strictly ahead of its remote: it holds everything the team can see plus work
 # not pushed yet, and measuring the remote copy hid that work from its own
 # author. A local copy that is behind, or diverged (rebased elsewhere), loses.
+#
+# Asked once per branch by every script, so it reads the list of refs that
+# resolve_main loaded instead of starting git several times per branch.
+load_refs() {
+  RELEVIO_REFS="
+$(git for-each-ref --format='%(refname) %(objectname)' refs/heads refs/remotes/origin 2>/dev/null)
+"
+}
+ref_id() {  # sets REF_ID to the commit of ref $1, or to nothing
+  REF_ID=""
+  case "$RELEVIO_REFS" in *"
+$1 "*) REF_ID="${RELEVIO_REFS#*"
+$1 "}"; REF_ID="${REF_ID%%"
+"*}" ;; esac
+}
 branch_tip() {
-  if git show-ref --verify -q "refs/remotes/origin/$1" && git show-ref --verify -q "refs/heads/$1" \
-     && [ "$(git rev-parse "refs/heads/$1")" != "$(git rev-parse "refs/remotes/origin/$1")" ] \
-     && git merge-base --is-ancestor "refs/remotes/origin/$1" "refs/heads/$1" 2>/dev/null; then
+  local here there
+  ref_id "refs/heads/$1"; here="$REF_ID"
+  ref_id "refs/remotes/origin/$1"; there="$REF_ID"
+  if [ -z "$there" ]; then echo "${here:+$1}"; return 0; fi
+  if [ -n "$here" ] && [ "$here" != "$there" ] && git merge-base --is-ancestor "$there" "$here" 2>/dev/null; then
     echo "$1"; return 0
   fi
-  if git show-ref --verify -q "refs/remotes/origin/$1"; then echo "origin/$1"; return 0; fi
-  if git show-ref --verify -q "refs/heads/$1"; then echo "$1"; return 0; fi
-  echo ""
+  echo "origin/$1"
 }
 
 # lane_measure <branch>: the single definition of what an active lane is. The
@@ -604,6 +667,10 @@ branch_tip() {
 lane_measure() {
   LANE_STATE=gone; LANE_TIP=""; LANE_UNMERGED=""
   [ "$REPO_UNBORN" = yes ] && return 0
+  # Most branches of an old project are gone: answered without a process.
+  case "$RELEVIO_REFS" in *"
+refs/heads/$1 "*|*"
+refs/remotes/origin/$1 "*) ;; *) return 0 ;; esac
   LANE_TIP="$(branch_tip "$1")"
   [ -n "$LANE_TIP" ] || return 0
   unmerged_commits "$LANE_TIP"

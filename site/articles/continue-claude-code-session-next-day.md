@@ -80,7 +80,7 @@ There is no built-in handoff feature as of this writing. The request is [anthrop
 I wrote [relevio](https://compota334.github.io/relevio/), a free, open source Claude Code plugin, to make this routine automatic. What it does:
 
 - Tells the agent how full its context window is, in tokens, about every 10%, and at 80% gives it the checklist to close the session with a handoff.
-- Writes handoffs to `docs/handoff/YYYY-MM-DD_<short-title>.md` and keeps a generated index in `docs/handoff/INDEX.md`.
+- Writes handoffs to `docs/handoff/YYYY-MM-DD_<short-title>.md` and builds an index of all of them.
 - `/relevio:kickoff` opens a session from the latest handoff of your branch; `/relevio:handoff` writes one.
 - Each handoff records the `claude --resume <session-id>` command for its conversation, and `/relevio:revisit <topic>` finds an old session for you.
 - Turns off Claude Code's three automatic compactions, raises `cleanupPeriodDays` to 36500, and can optionally keep an encrypted copy of every conversation.

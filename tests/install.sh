@@ -46,6 +46,9 @@ unset DISABLE_AUTO_COMPACT DISABLE_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW \
 RELEVIO_MANAGED_DIR="$(mktemp -d)"
 export RELEVIO_MANAGED_DIR
 cd "$(mktemp -d)" || exit 1
+# Most cases read the index where a project that publishes it finds it. The
+# default place, inside .git, has its own cases (12r).
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=relevio.publishIndex GIT_CONFIG_VALUE_0=true
 MARKS="$XDG_CACHE_HOME/relevio/markers"
 INSTALLER="$REPO/install.sh"
 UNINSTALLER="$REPO/uninstall.sh"
@@ -1656,9 +1659,7 @@ git -C "$d" push -q origin --delete feat-half >/dev/null 2>&1
 git -C "$d" branch -qD feat-half feat-rebased >/dev/null 2>&1
 
 # A project with relevio installed but no session closed yet must still be
-# able to build its index, and what it gets must be what templates/INDEX.md
-# promises. The prose is the part users read to learn the file is generated;
-# pinning it here keeps the template from drifting away from the script.
+# able to build its index.
 d4="$(fixture '')"
 echo x > "$d4/README.md"
 git -C "$d4" add -A >/dev/null 2>&1; git -C "$d4" commit -qm init >/dev/null 2>&1
@@ -1666,22 +1667,6 @@ git -C "$d4" add -A >/dev/null 2>&1; git -C "$d4" commit -qm init >/dev/null 2>&
 check "index: a project with no handoffs yet still builds an index" "$?" "0"
 check "index: ... which says so instead of printing an empty table" \
   "$(grep -c 'No handoffs yet' "$d4/docs/handoff/INDEX.md")" "1"
-rm -rf "$d4"
-
-# templates/INDEX.md is the placeholder a fresh install seeds, and it is a
-# snapshot of this generator's output. Pin the WHOLE file, not just its prose:
-# the part most likely to drift is the part below the prose, and a placeholder
-# that contradicts what the first /handoff will write is worse than none.
-d4="$(fixture '')"
-o4="$(mktemp -d)/origin.git"; git init -q --bare "$o4"
-git -C "$d4" remote add origin "$o4"
-echo x > "$d4/README.md"
-git -C "$d4" add -A >/dev/null 2>&1; git -C "$d4" commit -qm init >/dev/null 2>&1
-git -C "$d4" push -q origin main >/dev/null 2>&1; git -C "$d4" fetch -q origin >/dev/null 2>&1
-check "index: templates/INDEX.md is exactly what a fresh project generates" \
-  "$( (cd "$d4" && bash "$IDX" --stdout) | diff - "$REPO/templates/INDEX.md" >/dev/null && echo same)" "same"
-check "index: the template no longer calls the index append-only" \
-  "$(grep -c 'append-only' "$REPO/templates/INDEX.md")" "0"
 rm -rf "$d4"
 
 # A branch deleted before merging takes its handoff with it: git can no longer
@@ -2772,6 +2757,48 @@ opq --dismiss '../../x' >/dev/null; check "half way: only a session id can be di
 rm "$d/.git/relevio/dismissed/$SID" "$cc/projects/p/$SID.jsonl"
 check "half way: with its conversation gone there is nothing to reopen" "$(contains "$(half_of)" 'claude --resume')" "no"
 rm -rf "$d" "$cc"
+
+# --- Case 12r: the index lives outside git, and reading is remembered --------
+# A committed index changed on every run and conflicted on every merge. It is
+# built inside .git unless the project publishes it, and each version of a
+# handoff is parsed once.
+d="$(team_fixture)"; own() { ( cd "$d" && GIT_CONFIG_COUNT=0 bash "$IDX" "$@" 2>&1 ); }
+out="$(own)"
+check "index: built inside .git, saying where, with the working tree left clean but for the note" \
+  "$(contains "$out" "\-> $d/.git/relevio/INDEX.md"):$(git -C "$d" status --porcelain | tr -d '\n')" "yes:?? docs/handoff/README.md"
+check "index: ... holding the same board and catalog as a published one" \
+  "$(cd "$d" && bash "$IDX" --stdout | cmp -s - "$d/.git/relevio/INDEX.md" && echo same)" "same"
+check "index: the folder explains itself to whoever opens it, and says so once" \
+  "$(contains "$out" 'wrote docs/handoff/README.md'):$(contains "$(own)" 'wrote docs/handoff/README.md')" "yes:no"
+git -C "$d" add -A; git -C "$d" commit -qm note; git -C "$d" rm -q docs/handoff/README.md; git -C "$d" commit -qm "no thanks"
+own >/dev/null
+check "index: ... and a project that deleted the note does not get it back" "$(exists "$d/docs/handoff/README.md")" "no"
+wt="$(mktemp -d)/wt"; git -C "$d" worktree add -q --detach "$wt"
+check "index: every worktree shares the one index" \
+  "$(cd "$wt" && GIT_CONFIG_COUNT=0 bash "$IDX" | grep -c "$d/.git/relevio/INDEX.md")" "1"
+git -C "$d" worktree remove --force "$wt"
+echo old > "$d/docs/handoff/INDEX.md"
+check "index: an old copy outside git is pointed out" "$(contains "$(own)" 'it can be deleted')" "yes"
+git -C "$d" add -f docs/handoff/INDEX.md; git -C "$d" commit -qm old
+check "index: ... and one still in git comes with the command that removes it" "$(contains "$(own)" 'git rm -f docs/handoff/INDEX.md')" "yes"
+check "index: ... which relevio never runs by itself" "$(cat "$d/docs/handoff/INDEX.md")" "old"
+git -C "$d" rm -qf docs/handoff/INDEX.md; git -C "$d" commit -qm x
+
+cache="$d/.git/relevio/handoffs.cache"; plain="$(own --stdout)"
+check "cache: a second run parses nothing" \
+  "$( (cd "$d" && bash -x "$IDX" --stdout 2>&1 >/dev/null) | grep -c '^+* *parse_header ')" "0"
+rm "$cache"; check "cache: without it the index is the same" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
+printf 'garbage\n' > "$cache"; check "cache: damaged, it is ignored and rebuilt" \
+  "$([ "$(own --stdout)" = "$plain" ] && echo same):$(sed -n 1p "$cache" | grep -cE '^[0-9a-f]{40,64}$')" "same:1"
+rm "$cache"; mkdir "$cache"; check "cache: where it cannot be written, the index is still right" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
+rmdir "$cache"; own >/dev/null
+sed -i.bak 's/^Summary: .*/Summary: edited in place/' "$d/docs/handoff/2026-09-01_base.md"; rm -f "$d/docs/handoff/2026-09-01_base.md.bak"
+check "cache: an edited handoff is read again" "$(contains "$(own --stdout)" 'edited in place')" "yes"
+write_handoff "$d" 2026-09-05_bad.md bad NICO "main (x)" none none "x"
+one="$(own)"; two="$(own)"
+check "cache: a malformed handoff fails the same way every time" \
+  "$([ "$one" = "$two" ] && echo same):$(contains "$two" '2026-09-05_bad.md: Branch:')" "same:yes"
+rm -rf "$d"
 
 # --- Case 12b: the format has one definition, not four ----------------------
 # The header is described in three languages: the awk parser, the /handoff

@@ -51,9 +51,9 @@ done
 TOP="$(relevio_top)"
 cd "$TOP"
 
-# What relevio remembers about this clone, shared by all its worktrees. The
-# session-start hook writes sessions/<id>: when it began, and on which commit.
-STATE_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)/relevio"
+# The session-start hook writes sessions/<id> there: when it began, and on
+# which commit.
+STATE_DIR="$(relevio_state_dir)"
 if [ -n "$DISMISS" ]; then
   case "$DISMISS" in *[!A-Za-z0-9_-]*) die "that is not a session id." ;; esac
   mkdir -p "$STATE_DIR/dismissed"

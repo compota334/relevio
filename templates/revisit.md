@@ -2,7 +2,9 @@ Find an old session in the library and give back the exact command to reopen
 its conversation. The query is: $ARGUMENTS (a topic, date, or fragment of a
 session title; if empty, ask what the user is looking for).
 
-1. Search `docs/handoff/INDEX.md` (dates, session names, topics, summaries)
+1. Run `bash "$S/relevio-index.sh"`, where `$S` is the path on relevio's "WHERE
+   THE SCRIPTS ARE" line, and search the index file it names at the end of its
+   output (dates, session names, topics, summaries)
    and, if needed, grep the handoff files in `docs/handoff/` for the query.
 2. Pick the matching session (if several match, list them briefly and ask
    which one).

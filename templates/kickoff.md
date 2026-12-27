@@ -95,9 +95,9 @@ what git already knows.
    to other files later, check those too. If nobody else is there, say nothing.
 
 The team board (every open branch, who is on it, and every past session) is
-shown when the user asks for it: `bash "$S/relevio-index.sh"` writes it to
-`docs/handoff/INDEX.md`. That file is GENERATED: never edit it or resolve a
-merge conflict on it by hand; run the script again. If it lists a handoff under
+shown when the user asks for it: `bash "$S/relevio-index.sh"` rebuilds it and
+says which file to read. It is GENERATED: never edit it, or resolve a merge
+conflict on it by hand; run the script again. If it lists a handoff under
 **Needs fixing**, it belongs to another developer, and its owner fixes it on
 their branch. If a script names a handoff and a field of your own branch, tell
 the user; a header older than v0.22 is converted by `relevio-migrate.sh` (same
