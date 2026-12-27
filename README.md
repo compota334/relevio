@@ -98,10 +98,6 @@ branch:
 | `session-archive` | NICO | 2026-11-26_relevio-v0250-prueba-real-con-backblaze-b2.md | .claude-plugin, README.md, VERSION, commands, docs, hooks, +10 more | 39 |  |
 ```
 
-> **About `docs/handoff/` in this repository:** relevio is developed with
-> relevio. Those notes (in Spanish) are this project's own session history,
-> not something the installer ships.
-
 ## What gets installed (into your project)
 
 | File | Purpose |
@@ -125,6 +121,10 @@ branch:
 | `.claude/scripts/relevio-ots-helper.py` | Reads an OpenTimestamps proof without a Bitcoin node; run only with the archive's own Python. |
 | `.claude/scripts/relevio-handoffs-lib.sh` | Shared library for the scripts above (sourced, not run). |
 | `docs/handoff/INDEX.md` | The library index, **generated** by `relevio-index.sh`: an **Active lanes** board (branches with open work) plus the full **Catalog** (date, conversation name, handoff file, dev, branch, areas, commit range, topics, summary). Never edited by hand, never overwritten by the installer. |
+
+> **About `docs/handoff/` in this repository:** relevio is developed with
+> relevio. Those notes (in Spanish) are this project's own session history,
+> not something the installer ships.
 
 ## What the methodology makes your agent do
 
