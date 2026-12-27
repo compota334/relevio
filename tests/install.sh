@@ -20,6 +20,11 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# One short, physical temporary folder on every system: macOS's own is long and
+# reached through a link, so a path compared with what git prints never matched.
+TMPDIR="$(cd /tmp && pwd -P)"; export TMPDIR
+mktemp() { if [ "$*" = -d ]; then command mktemp -d "$TMPDIR/relevio.XXXXXX"; else command mktemp "$@"; fi; }
+sedi() { sed -i.bak "$1" "$2" && rm -f "$2.bak"; }  # GNU and BSD sed -i disagree
 # Since v0.24 the session-start hook writes the USER's Claude Code settings on
 # the plugin channel. Every hook this suite runs must find a throwaway config
 # dir instead of the developer's real ~/.claude, so it is fixed here, before
@@ -64,8 +69,11 @@ yesno() { [ "$1" -eq 0 ] && echo yes || echo no; }
 # shape measured in real transcripts (the model and the usage sit side by side
 # in .message). $3 replaces the content, $4 is isSidechain.
 answer() { # usage: answer <model> <tokens in context> [content json] [isSidechain]
+  # Not a ${3:-default}: bash 3.2, macOS's own, keeps the backslash of a "\}".
+  local content='{"type":"text","text":"ok"}'
+  [ -z "${3:-}" ] || content="$3"
   printf '{"parentUuid":"p1","isSidechain":%s,"type":"assistant","message":{"model":"%s","id":"msg_1","type":"message","role":"assistant","content":[%s],"usage":{"input_tokens":2,"cache_creation_input_tokens":1000,"cache_read_input_tokens":%s,"output_tokens":7}},"uuid":"u1"}\n' \
-    "${4:-false}" "$1" "${3:-{\"type\":\"text\",\"text\":\"ok\"\}}" "$(( $2 - 1002 ))"
+    "${4:-false}" "$1" "$content" "$(( $2 - 1002 ))"
 }
 
 # A throwaway git repo with the given CLAUDE.md content (empty = no CLAUDE.md).
@@ -351,13 +359,13 @@ nojq="$(mktemp -d)"; mkdir "$nojq/bin"
 for t in bash cat; do ln -s "$(command -v "$t")" "$nojq/bin/$t"; done
 out="$(printf '{"source":"startup","session_id":"nojq-1"}' | env -i HOME="$nojq" PATH="$nojq/bin" bash "$REPO/hooks/session-start.sh" 2>"$nojq/err")"; rc=$?
 check "session-start: without jq it says relevio is off and how to install jq, in valid JSON" \
-  "$rc:$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -c 'jq is missing.*brew install jq'):$(wc -c < "$nojq/err")" "0:1:0"
+  "$rc:$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -c 'jq is missing.*brew install jq'):$(($(wc -c < "$nojq/err")))" "0:1:0"
 out="$(printf '{"transcript_path":"x","session_id":"nojq-2"}' | env -i HOME="$nojq" PATH="$nojq/bin" bash "$REPO/hooks/context-warn.sh" 2>"$nojq/err")"; rc=$?
 check "context-warn: without jq it stays quiet (the session start already said why)" \
-  "$rc:${#out}:$(wc -c < "$nojq/err")" "0:0:0"
+  "$rc:${#out}:$(($(wc -c < "$nojq/err")))" "0:0:0"
 out="$(printf '{"transcript_path":"x","session_id":"nojq-3"}' | env -i HOME="$nojq" PATH="$nojq/bin" bash "$REPO/hooks/session-end.sh" 2>"$nojq/err")"; rc=$?
 check "session-end: without jq it stays quiet too" \
-  "$rc:${#out}:$(wc -c < "$nojq/err")" "0:0:0"
+  "$rc:${#out}:$(($(wc -c < "$nojq/err")))" "0:0:0"
 check "kickoff: tells the agent what to do when the folder is not a git repository" \
   "$(for c in commands templates; do grep -c 'git init` advice to the user and STOP' "$REPO/$c/kickoff.md"; done | sort -u)" "1"
 rm -rf "$nojq"
@@ -1304,7 +1312,7 @@ PY
 )"
   check "site: every Quick start command and FAQ question is on the page" "${missing:-all}" "all"
   check "site: ships the demo video and the share image" \
-    "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | wc -l)" "2"
+    "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | grep -c .)" "2"
   bad="$out/bad"; mkdir -p "$bad/.claude-plugin"
   cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
   sed '/^## FAQ$/,/^## /s/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/README.md" > "$bad/README.md"
@@ -1358,16 +1366,16 @@ PY
   check "site: llms.txt, llms-full.txt, IndexNow, Search Console file, dates and related guides cover every page" "${missing:-all}" "all"
   cp "$REPO/README.md" "$bad/README.md"
   first="$(ls "$bad"/site/articles/*.md | head -1)"
-  sed -i 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
+  sedi 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: an article whose canonical_url is not its own page stops the build" \
     "$(printf '%s' "$msg" | grep -c 'canonical_url must be https://')" "1"
   cp "$REPO/site/articles/$(basename "$first")" "$first"
-  sed -i 's|(https://compota334.github.io/relevio/)|(https://compota334.github.io/relevio/articles/gone/)|; s|^/plugin install relevio@relevio$|/plugin install relevio@elsewhere|' "$first"
+  sedi 's|(https://compota334.github.io/relevio/)|(https://compota334.github.io/relevio/articles/gone/)|; s|^/plugin install relevio@relevio$|/plugin install relevio@elsewhere|' "$first"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: an article linking to a page the site does not have stops the build" \
     "$(printf '%s' "$msg" | grep -c 'points at a page this site does not have')" "1"
-  sed -i 's|articles/gone/)|)|' "$first"
+  sedi 's|articles/gone/)|)|' "$first"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: an article whose install command differs from the README stops the build" \
     "$(printf '%s' "$msg" | grep -c "is not one of the README's install commands")" "1"
@@ -3010,7 +3018,7 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
   check "archive: status names the test keys as insecure and is not healthy" \
     "$rc:$(contains "$out" 'INSECURE TEST KEYS')" "1:yes"
   check "archive: ... and shows the recipients by prefix" "$(contains "$out" '2 recipient(s): age1')" "yes"
-  sed -i 's|^age=.*|age=/nonexistent/age|' "$arc_t/h2/config"
+  sedi 's|^age=.*|age=/nonexistent/age|' "$arc_t/h2/config"
   check "archive: an age recorded at a path that is gone fails loud" \
     "$(contains "$(arcg "$arc_t/h2" status 2>&1)" 'age is missing at')" "yes"
 else
@@ -3139,12 +3147,12 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
     "$(sed -n 's/^state //p' "$abh/status")" "ok"
   # Fail loud: a failing age, then an age that is gone. Nothing half-written.
   printf '#!/bin/sh\nexit 1\n' > "$ab/age-fail"; chmod +x "$ab/age-fail"
-  cp "$abh/config" "$ab/config.ok"; sed -i "s|^age=.*|age=$ab/age-fail|" "$abh/config"
+  cp "$abh/config" "$ab/config.ok"; sedi "s|^age=.*|age=$ab/age-fail|" "$abh/config"
   echo w >> "$abp/-r-main/$s5.jsonl"; touch -d '1 hour ago' "$abp/-r-main/$s5.jsonl"
   arcb sync --folder -r-main >/dev/null 2>&1
   check "archive: a failing age leaves status fail and no temporary file" \
     "$(sed -n 's/^state //p' "$abh/status"):$(find "$abh/archive" -name '.*tmp*' | grep -c .)" "fail:0"
-  sed -i "s|^age=.*|age=$ab/nowhere/age|" "$abh/config"
+  sedi "s|^age=.*|age=$ab/nowhere/age|" "$abh/config"
   arcb sync --folder -r-main >/dev/null 2>&1
   check "archive: an age that is gone fails loud in the status" \
     "$(sed -n 's/^state //p' "$abh/status"):$(contains "$(sed -n 's/^message //p' "$abh/status")" 'stopped early')" "fail:yes"
@@ -3555,11 +3563,11 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
     check "copy ($kind): ... and the next push writes the current catalog back" \
       "$(cpa verify >/dev/null 2>&1; echo $?)" "0"
     if [ "$kind" = rclone ]; then
-      sed -i 's|^rclone=.*|rclone=/nonexistent/rclone|' "$cp_t/h/config"
+      sedi 's|^rclone=.*|rclone=/nonexistent/rclone|' "$cp_t/h/config"
       out="$(cpa status 2>&1)"; rc=$?
       check "copy (rclone): with rclone gone, status still reports everything and names the copy as unreadable" \
         "$rc:$(contains "$out" 'copy: CANNOT READ: rclone is missing'):$(contains "$out" 'Claude Code keeps conversations')" "1:yes:yes"
-      sed -i "s|^rclone=.*|rclone=$(command -v rclone)|" "$cp_t/h/config"
+      sedi "s|^rclone=.*|rclone=$(command -v rclone)|" "$cp_t/h/config"
     fi
     if [ "$kind" = rclone ]; then
       # remote connect: the key is read hidden and written to rclone's config
@@ -3582,7 +3590,7 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
       cpa sync --all >/dev/null 2>&1
       check "copy (folder): a run with nothing new does not touch the copy" \
         "$(grep -c '^state ok' "$cp_t/h/remote.status")" "1"
-      sed -i 's/^remote_audit_at=.*/remote_audit_at=1/' "$cp_t/h/config"
+      sedi 's/^remote_audit_at=.*/remote_audit_at=1/' "$cp_t/h/config"
       cpa sync --all >/dev/null 2>&1
       check "copy (folder): ... and the daily audit does, and says when the copy is gone" \
         "$(grep -c '^state fail' "$cp_t/h/remote.status")" "1"
@@ -3750,7 +3758,7 @@ if [ "$cmd" = stamp ]; then
   for f in "${files[@]}"; do echo "PENDING $(sha256sum < "$f" | cut -c1-64)" > "$f.ots"; done
 else
   [ "${FAKE_OTS_CONFIRM:-}" = 1 ] || exit 1
-  for f in "${files[@]}"; do sed -i 's/^PENDING /COMPLETE /' "$f"; done
+  for f in "${files[@]}"; do sedi 's/^PENDING /COMPLETE /' "$f"; done
 fi
 FAKE
   cat > "$sp_t/helper" <<'FAKE'
@@ -3830,7 +3838,7 @@ FAKE
   check "stamp: ... no explorer answering is not a pass" "$rc:$(contains "$out" 'not checked yet')" "2:yes"
   out="$(SP_EXPLORERS="file://$sp_t/api file://$sp_t/bad" spa proof-check "$sp_t/p" 2>&1)"; rc=$?
   check "stamp: ... any explorer that disagrees fails the proof" "$rc:$(contains "$out" 'disagrees')" "2:yes"
-  sed -i 's/transcript-text-1/transcript-text-X/' "$sp_t/p/conversation.jsonl"
+  sedi 's/transcript-text-1/transcript-text-X/' "$sp_t/p/conversation.jsonl"
   check "stamp: proof-check catches one changed byte in the conversation" \
     "$(contains "$(spa proof-check "$sp_t/p" 2>&1)" 'does NOT match the stamped leaf')" "yes"
   check "stamp: proof of the session whose transcript is gone opens the archive (a key)" \
