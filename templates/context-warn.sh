@@ -54,6 +54,14 @@
 # off and how to fix it; here, stay quiet instead of failing on every tool call.
 command -v jq >/dev/null 2>&1 || { cat >/dev/null; exit 0; }
 INPUT=$(cat)
+# A SUBAGENT's tool calls run this hook too, with the MAIN session's id and
+# transcript. Speaking here would hand the main agent's notice to the subagent
+# and spend its once-marker, so leave before anything is said or marked: the
+# main agent hears it on its own next tool call (the end of the Agent call it
+# is waiting on is one). agent_id marks a subagent; agent_type does not, a main
+# session opened with --agent carries it too (measured on Claude Code 2.1.316
+# and 2.1.354).
+echo "$INPUT" | jq -e '(.agent_id // "") != ""' >/dev/null 2>&1 && exit 0
 TRANSCRIPT=$(echo "$INPUT" | jq -r '.transcript_path // empty')
 SESSION=$(echo "$INPUT" | jq -r '.session_id // "nosession"')
 PAYLOAD_MODEL=$(echo "$INPUT" | jq -r '.model // empty')

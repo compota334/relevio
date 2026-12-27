@@ -647,10 +647,10 @@ rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
 # marks spent at 17% real usage), or lost its percentages altogether.
 rd="$(mktemp -d)"; mkdir -p "$rd/proj/.claude" "$rd/managed"
 echo '{"autoCompactEnabled": false}' > "$rd/proj/.claude/settings.json"
-cwt() { # usage: cwt <tag> [env...] < transcript -> the injected message
+cwt() { # usage: [CALLER=<json fields>] cwt <tag> [env...] < transcript -> the injected message
   local tag="$1"; shift
   cat > "$rd/tr.jsonl"
-  printf '{"transcript_path":"%s","session_id":"relevio-test-%s-rd%s","cwd":"%s"}' "$rd/tr.jsonl" "$$" "$tag" "$rd/proj" \
+  printf '{%s"transcript_path":"%s","session_id":"relevio-test-%s-rd%s","cwd":"%s"}' "${CALLER:-}" "$rd/tr.jsonl" "$$" "$tag" "$rd/proj" \
     | env -u CLAUDE_PLUGIN_ROOT RELEVIO_MANAGED_DIR="$rd/managed" "$@" bash "$REPO/hooks/context-warn.sh" \
     | jq -r '.hookSpecificOutput.additionalContext // ""'
 }
@@ -750,6 +750,29 @@ out="$({ launch claude-opus-5-6 213381 haiku; for _ in 1 2 3; do echo "$big"; do
 check "long transcript: ... and on the first line of the file" \
   "$(contains "$out" '213381 of 1000000 tokens')" "yes"
 check "a transcript with no answer yet stays quiet" "$(echo "$big" | cwt noanswer)" ""
+
+# The hook also runs for the tool calls a SUBAGENT makes, with the main
+# session's id and transcript. Its text would be injected into the subagent,
+# and the once-marker spent, so the main agent never heard that notice.
+# Payload fields as captured from Claude Code 2.1.316 and 2.1.354.
+sub='"agent_id":"a245dbb2296bd32cc","agent_type":"helper",'
+launch claude-opus-5-6 810000 haiku > "$rd/at80"
+check "subagent: its tool calls get no notice, not even the 80% one" \
+  "$(CALLER="$sub" cwt subhard < "$rd/at80")" ""
+check "subagent: ... which reaches the main agent on its own next tool call" \
+  "$(cwt subhard < "$rd/at80" | grep -c 'Time to close the session')" "1"
+answer claude-novel-9 213381 > "$rd/novel"
+check "subagent: a raw count is not spent on it either" \
+  "$(CALLER="$sub" cwt subraw < "$rd/novel"):$(contains "$(cwt subraw < "$rd/novel")" '213381 tokens')" ":yes"
+echo '{"autoCompactEnabled": true}' > "$rd/proj/.claude/settings.local.json"
+check "subagent: nor the note about automatic compaction" \
+  "$(CALLER="$sub" cwt subcomp < "$rd/at80"):$(contains "$(cwt subcomp < "$rd/at80")" 'automatic compaction is ON')" ":yes"
+rm -f "$rd/proj/.claude/settings.local.json"
+check "subagent: nor the notice of an invalid setting" \
+  "$(CALLER="$sub" cwt subconf CLAUDE_CONTEXT_WARN=bad < "$rd/at80"):$(contains "$(cwt subconf CLAUDE_CONTEXT_WARN=bad < "$rd/at80")" 'CLAUDE_CONTEXT_WARN is invalid')" ":yes"
+# A main session opened with --agent carries agent_type but no agent_id.
+check "subagent: a main agent opened with --agent still gets its notices" \
+  "$(CALLER='"agent_type":"helper",' cwt mainagent < "$rd/at80" | grep -c 'Time to close the session')" "1"
 rm -rf "$rd"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
 

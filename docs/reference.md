@@ -97,8 +97,11 @@ they do NOT interfere:
   context is discarded when it finishes and cannot be revisited, so anything
   important a subagent finds must come back in its summary to the main
   thread: that is what the handoff (and the archive) preserves.
-- The context hooks do not reach subagents: warnings are injected into the
-  main agent only, so a subagent will never try to close your session.
+- The context warnings do not reach subagents: the hook also runs for a
+  subagent's tool calls, but it stays quiet there and spends no marker, so the
+  main agent gets every warning on its own next tool call and a subagent will
+  never try to close your session. If the main agent ends its turn without
+  another tool call, the warning waits for the first one of the next turn.
 
 ## What relevio says to the agent (and when)
 
