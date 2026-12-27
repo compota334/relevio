@@ -36,6 +36,15 @@ RELEVIO_NONE="-"
 # two different files and a pointless merge conflict.
 export LC_ALL=C
 
+# A handoff's path. The date in front is what makes filename order chronological.
+RELEVIO_HANDOFF_RE='docs/handoff/[0-9]{4}-[0-9]{2}-[0-9]{2}_[^/]+\.md'
+
+# The version stamped in this install, or RELEVIO_NONE. The hooks sit beside
+# the scripts in both install channels.
+relevio_version() {
+  sed -n 's/^# relevio v//p' "$(dirname "${BASH_SOURCE[0]}")/../hooks/session-start.sh" 2>/dev/null | head -1 | grep . || echo "$RELEVIO_NONE"
+}
+
 die() { echo "ERROR: $*" >&2; exit 2; }
 
 # The repository root, from anywhere inside it (a worktree included).
@@ -63,7 +72,10 @@ join_csv() { paste -sd, - | sed 's/,/, /g'; }
 # what keeps a repo with no remote from having to be told again on every
 # single run, and it is a setting rather than a guess: somebody decided it once
 # and the repo remembers.
+# Sets MAIN, the ref to compare with, and MAIN_NAME, the bare branch name behind
+# it, whatever form the ref was given in (origin/x, upstream/x, @{u}, refs/...).
 resolve_main() {
+  MAIN_NAME=""
   MAIN="${1:-${RELEVIO_MAIN:-}}"
   [ -n "$MAIN" ] || MAIN="$(git config --get relevio.main 2>/dev/null || true)"
   # A repository with no commits at all has no branches to compare, so there
@@ -157,6 +169,12 @@ $RELEVIO_HINT_NOTE
          [ -n "${1:-}" ] && echo '--main' \
          || { [ -n "${RELEVIO_MAIN:-}" ] && echo 'RELEVIO_MAIN'; } \
          || echo 'git config relevio.main')."
+  MAIN_NAME="$(git rev-parse --symbolic-full-name "$MAIN" 2>/dev/null || true)"
+  case "$MAIN_NAME" in
+    refs/heads/*) MAIN_NAME="${MAIN_NAME#refs/heads/}" ;;
+    refs/remotes/*/*) MAIN_NAME="${MAIN_NAME#refs/remotes/*/}" ;;
+    *) MAIN_NAME="$MAIN" ;;  # a tag or a commit: no branch carries that name
+  esac
 }
 
 # --- finding the handoff files ---------------------------------------------
@@ -169,7 +187,7 @@ $RELEVIO_HINT_NOTE
 # Sets HANDOFF_REFS to "path<TAB>commit" lines, sorted by path.
 scan_handoffs() {
   local worktree pairs wt
-  worktree="$( cd "$TOP" && ls docs/handoff/*.md 2>/dev/null | grep -E '^docs/handoff/[0-9]{4}-[0-9]{2}-[0-9]{2}_[^/]+\.md$' || true )"
+  worktree="$( cd "$TOP" && ls docs/handoff/*.md 2>/dev/null | grep -E "^$RELEVIO_HANDOFF_RE\$" || true )"
 
   # Every handoff at the TIP of every ref, as "path<TAB>blob".
   #
@@ -203,7 +221,7 @@ scan_handoffs() {
           git ls-tree -r "$r" -- docs/handoff/ 2>/dev/null \
             | awk -v b="$b" '$2 == "blob" { oid = $3; sub(/^[^	]*	/, ""); print $0 "	" oid "	" b }'
         done \
-      | grep -E '^"?docs/handoff/[0-9]{4}-[0-9]{2}-[0-9]{2}_[^/]+\.md"?	' || true
+      | grep -E '^"?'"$RELEVIO_HANDOFF_RE"'"?	' || true
   )"
 
   # A handoff being written right now exists only in the working tree:
@@ -401,12 +419,16 @@ handoff_is_ours() {  # $1 path  $2 blob, or RELEVIO_NONE for the working tree  $
   [ "$2" = "$RELEVIO_NONE" ] && return 0
   here="$(git branch --show-current 2>/dev/null || true)"
   [ -n "$here" ] && [ "$3" = "$here" ] && return 0
-  [ "$REPO_UNBORN" != yes ] && [ "$3" = "${MAIN#origin/}" ] && return 0
+  [ "$REPO_UNBORN" != yes ] && [ "$3" = "$MAIN_NAME" ] && return 0
   # The scan records ONE branch per distinct content, so the same broken copy
   # may also sit here or on the integration branch under another name.
   [ "$(git rev-parse -q --verify "HEAD:$1" 2>/dev/null)" = "$2" ] && return 0
   [ "$REPO_UNBORN" != yes ] && [ "$(git rev-parse -q --verify "$MAIN:$1" 2>/dev/null)" = "$2" ] && return 0
   return 1
+}
+
+read_handoff() {  # $1 path  $2 blob, or RELEVIO_NONE for the working tree
+  if [ "$2" = "$RELEVIO_NONE" ]; then cat "$TOP/$1"; else git cat-file blob "$2"; fi
 }
 
 load_catalog() {
@@ -429,11 +451,7 @@ load_catalog() {
   [ -n "$HANDOFF_REFS" ] || return 0
   while IFS=$'\t' read -r p c where; do
     [ -n "$p" ] || continue
-    if [ "$c" = "$RELEVIO_NONE" ]; then
-      content="$(cat "$TOP/$p")" || exit 2
-    else
-      content="$(git cat-file blob "$c")" || exit 2
-    fi
+    content="$(read_handoff "$p" "$c")" || exit 2
     # parse_header prints the record on stdout OR the reason on stderr, never
     # both, so one capture serves for either outcome. An `if`, not a bare
     # assignment: under `set -e` a failing substitution would abort the run
@@ -543,8 +561,16 @@ EOF
 # The ref to measure a branch by. The remote-tracking ref wins when it exists,
 # because that is the branch the rest of the team can actually see; a
 # local-only branch still counts as a lane (flagged as such), and a branch
-# that exists nowhere is gone.
+# that exists nowhere is gone. The one exception is a local branch that is
+# strictly ahead of its remote: it holds everything the team can see plus work
+# not pushed yet, and measuring the remote copy hid that work from its own
+# author. A local copy that is behind, or diverged (rebased elsewhere), loses.
 branch_tip() {
+  if git show-ref --verify -q "refs/remotes/origin/$1" && git show-ref --verify -q "refs/heads/$1" \
+     && [ "$(git rev-parse "refs/heads/$1")" != "$(git rev-parse "refs/remotes/origin/$1")" ] \
+     && git merge-base --is-ancestor "refs/remotes/origin/$1" "refs/heads/$1" 2>/dev/null; then
+    echo "$1"; return 0
+  fi
   if git show-ref --verify -q "refs/remotes/origin/$1"; then echo "origin/$1"; return 0; fi
   if git show-ref --verify -q "refs/heads/$1"; then echo "$1"; return 0; fi
   echo ""
@@ -570,14 +596,23 @@ branch_tip() {
 # Known limit: a squash merge folds the commits into one patch that matches
 # none of them, so a squashed branch still counts as open.
 lane_measure() {
-  local c h rc
   LANE_STATE=gone; LANE_TIP=""; LANE_UNMERGED=""
   [ "$REPO_UNBORN" = yes ] && return 0
   LANE_TIP="$(branch_tip "$1")"
   [ -n "$LANE_TIP" ] || return 0
+  unmerged_commits "$LANE_TIP"
+  LANE_UNMERGED="$UNMERGED"
   LANE_STATE=merged
-  git merge-base --is-ancestor "$LANE_TIP" "$MAIN" 2>/dev/null && return 0
-  c="$(git cherry "$MAIN" "$LANE_TIP" 2>/dev/null)" || die "git cherry could not compare $(relevio_safe "$LANE_TIP") with $MAIN."
+  [ -z "$LANE_UNMERGED" ] || LANE_STATE=open
+}
+
+# Sets UNMERGED to the commits of ref $1 whose change is not on main, as
+# lane_measure defines it. Called directly, never inside $( ), like it.
+unmerged_commits() {
+  local c h rc
+  UNMERGED=""
+  git merge-base --is-ancestor "$1" "$MAIN" 2>/dev/null && return 0
+  c="$(git cherry "$MAIN" "$1" 2>/dev/null)" || die "git cherry could not compare $(relevio_safe "$1") with $MAIN."
   for h in $(awk '$1 == "+" { print $2 }' <<<"$c"); do
     # An empty commit (--allow-empty) has no patch-id, so cherry always lists
     # it; it carries no change, so nothing of it can be missing from main.
@@ -586,12 +621,11 @@ lane_measure() {
     rc=0; git diff-tree --quiet --no-commit-id --root -r "$h" >/dev/null || rc=$?
     case "$rc" in
       0) continue ;;
-      1) LANE_UNMERGED="${LANE_UNMERGED}${h}
+      1) UNMERGED="${UNMERGED}${h}
 " ;;
-      *) die "git diff-tree could not read commit $h of $(relevio_safe "$LANE_TIP")." ;;
+      *) die "git diff-tree could not read commit $h of $(relevio_safe "$1")." ;;
     esac
   done
-  [ -z "$LANE_UNMERGED" ] || LANE_STATE=open
 }
 
 # The devs who closed a session on a branch, as "ANA, NICO".
@@ -652,7 +686,7 @@ areas_from_paths() {
 
 # The distinct branches in the catalog, minus the integration branch itself.
 catalog_branches() {
-  printf '%s' "$CATALOG" | awk -F'\t' -v m="${MAIN#origin/}" '$5 != "" && $5 != m { print $5 }' | sort -u
+  printf '%s' "$CATALOG" | awk -F'\t' -v m="$MAIN_NAME" '$5 != "" && $5 != m { print $5 }' | sort -u
 }
 
 # One tab-separated board row per ACTIVE lane:
@@ -674,7 +708,10 @@ board_rows() {
       | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep -v '^$' | sort -u \
       | awk 'NR <= 6 { out = (NR == 1 ? $0 : out ", " $0) }
              END { if (NR == 0) print "none"; else print (NR > 6 ? out ", +" NR - 6 " more" : out) }')"
-    case "$LANE_TIP" in origin/*) note="" ;; *) note="local only" ;; esac
+    case "$LANE_TIP" in
+      origin/*) note="" ;;
+      *) note="local only"; ! git show-ref --verify -q "refs/remotes/origin/$b" || note="commits not pushed" ;;
+    esac
     rows="${rows}${b}	$(devs_of "$b")	${last}	${areas}	${ahead}	${note}
 "
   done

@@ -13,6 +13,7 @@
 #   FORK        two real ways to go on, the recommended one first
 #   NOTICE      something is wrong: relevio out of date, no network, a handoff
 #               that cannot be read
+#   NEXT        what to run before the first edit
 #
 # It changes nothing: no branch is switched, no file is written, and the index
 # is not regenerated (relevio-index.sh does that, on request). The only thing
@@ -49,6 +50,8 @@ notice() { NOTICES="${NOTICES}  - $1
 "; }
 
 # --- the network, at most once ----------------------------------------------
+# The version check runs while git fetches, and is read at the end.
+[ "$OFFLINE" = yes ] || exec 3< <(curl -fsSL --max-time 5 "${RELEVIO_VERSION_URL:-https://raw.githubusercontent.com/compota334/relevio/main/VERSION}" 2>/dev/null || true)
 # Never waits for a password or a dead connection: an opening that hangs is
 # worse than one that says it is working with what this machine already has.
 if [ "$OFFLINE" = no ] && [ -n "$(git remote)" ]; then
@@ -64,11 +67,10 @@ fi
 if why="$( (resolve_main "$MAIN_ARG") 2>&1 )"; then
   resolve_main "$MAIN_ARG"
 else
-  MAIN=""; REPO_UNBORN=no
+  MAIN=""; MAIN_NAME=""; REPO_UNBORN=no
   notice "relevio does not know this project's main branch, so nothing below is compared with it. Relay this to the user and let them choose the branch:
 $(printf '%s\n' "$why" | sed 's/^/      /')"
 fi
-MAIN_NAME="${MAIN#origin/}"
 HERE="$(git branch --show-current)"
 ME="$(git config --get user.email || true)"
 
@@ -81,63 +83,84 @@ ME="$(git config --get user.email || true)"
 # filename first; the working tree comes first within a filename, as "-". With
 # no argument, every handoff there is in the given refs. $2...: refs to look in.
 handoffs_naming() {
-  local branch="$1" r; shift
+  local branch="$1" r n=0 line; shift
+  # The whole line, not a prefix of it: "login" must not drag in "login-2" and
+  # every other branch named alike, each of which would then be parsed. Trailing
+  # blanks are tolerated because the parser tolerates them.
+  line="^Branch: $(printf '%s' "$branch" | sed 's/[][\.*^$]/\\&/g')[[:space:]]*\$"
   {
     if [ -n "$branch" ]; then
-      grep -lF -- "Branch: $branch" docs/handoff/*.md 2>/dev/null || true
+      grep -l -- "$line" docs/handoff/*.md 2>/dev/null || true
     else
       ls docs/handoff/*.md 2>/dev/null || true
     fi | awk -v none="$RELEVIO_NONE" '{ print $0 "\t0\t" none }'
     for r in "$@"; do
       git rev-parse -q --verify "$r^{commit}" >/dev/null || continue
-      git ls-tree -r "$r" -- docs/handoff/ | awk '{ oid = $3; sub(/^[^\t]*\t/, ""); print $0 "\t1\t" oid }' \
+      n=$((n + 1))
+      git ls-tree -r "$r" -- docs/handoff/ | awk -v n="$n" '{ oid = $3; sub(/^[^\t]*\t/, ""); print $0 "\t" n "\t" oid }' \
         | if [ -n "$branch" ]; then
             # Only the files that mention the branch: the parser confirms it.
             awk -F'\t' 'NR == FNR { want[$0] = 1; next } $1 in want' \
-              <(git grep -lF -e "Branch: $branch" "$r" -- docs/handoff/ | cut -d: -f2- || true) -
+              <(git grep -l -e "$line" "$r" -- docs/handoff/ | cut -d: -f2- || true) -
           else
             cat
           fi
     done
-  } | grep -E '^docs/handoff/[0-9]{4}-[0-9]{2}-[0-9]{2}_[^/]+\.md	' \
+  } | grep -E "^$RELEVIO_HANDOFF_RE	" \
     | sort -t"$(printf '\t')" -k1,1r -k2,2n | cut -f1,3 || true
-}
-
-read_handoff() {  # $1 path  $2 blob, or RELEVIO_NONE for the working tree
-  if [ "$2" = "$RELEVIO_NONE" ]; then cat "$1"; else git cat-file blob "$2"; fi
 }
 
 # The newest readable handoff among handoffs_naming's lines (stdin) that was
 # written on branch $1 (empty: on any). Sets H_PATH, H_BLOB and the header
-# fields H_*, plus H_ALSO: another session's handoff of the same day, which two
-# sessions working side by side leave. H_PATH is empty when there is none.
+# fields H_*, plus H_ALSO: another handoff the same branch got the same day,
+# which two sessions working side by side leave. H_PATH is empty when there is
+# none. H_DAMAGED says a newer one exists that could not be read.
+DAMAGED_MAX=20
 pick_handoff() {
-  local want="$1" path blob rec err seen=""
-  H_PATH=""; H_ALSO=""
+  local tried=0 want="$1" path blob rec date session dev branch summary resume seen="" bad="" bad_path="" bad_read="" bad_why=""
+  H_PATH=""; H_ALSO=""; H_DAMAGED=no
   while IFS=$'\t' read -r path blob; do
     [ -n "$path" ] || continue
-    # The same file in several refs is one handoff: the first copy listed wins.
+    # The same file in several refs is one handoff: the first copy that reads
+    # well wins, so a copy broken here does not hide a good one elsewhere.
     case "$seen" in *"<$path>"*) continue ;; esac
-    if ! rec="$(read_handoff "$path" "$blob" | parse_header "$path" 2>/dev/null)"; then
-      err="$(read_handoff "$path" "$blob" | parse_header "$path" 2>&1 >/dev/null || true)"
-      seen="$seen<$path>"
-      # A damaged one newer than the handoff found is worth a line; older ones
-      # do not matter to this session.
-      [ -n "$H_PATH" ] || notice "a newer handoff could not be read and was left out: ${err#ERROR: }"
+    # One capture serves both outcomes: the record, or the reason.
+    if ! rec="$(read_handoff "$path" "$blob" | parse_header "$path" 2>&1)"; then
+      # Only one newer than the handoff found matters to this session.
+      if [ -z "$H_PATH" ] && [ -z "$bad" ]; then
+        bad=yes; bad_path="$path"; bad_read="$(how_to_read "$path" "$blob")"; bad_why="${rec#ERROR: }"
+      fi
+      # A project whose handoffs were never migrated has nothing readable at
+      # all: finding that out must not take the whole history.
+      tried=$((tried + 1))
+      if [ -z "$H_PATH" ] && [ "$tried" -ge "$DAMAGED_MAX" ]; then
+        notice "the $DAMAGED_MAX newest handoffs could not be read, so relevio stopped looking. If they are older than relevio v0.22, relevio-migrate.sh converts them all, with the user's OK."
+        break
+      fi
       continue
     fi
-    local date session dev branch summary resume
     IFS=$'\t' read -r _ date session dev branch _ _ _ summary resume <<<"$rec"
+    [ "$path" != "$bad_path" ] || { bad=""; bad_path=""; }
     [ -z "$want" ] || [ "$branch" = "$want" ] || continue
     seen="$seen<$path>"
     if [ -z "$H_PATH" ]; then
       H_PATH="$path"; H_BLOB="$blob"; H_DATE="$date"; H_SESSION="$session"; H_DEV="$dev"
       H_BRANCH="$branch"; H_SUMMARY="$summary"; H_RESUME="$resume"
-    else
-      [ "$date" != "$H_DATE" ] || H_ALSO="$(how_to_read "$path" "$blob")"
-      return 0
+    elif [ "$date" != "$H_DATE" ]; then
+      break
+    elif [ "$branch" = "$H_BRANCH" ]; then
+      H_ALSO="$(how_to_read "$path" "$blob")"; break
     fi
   done
+  [ -n "$bad" ] || return 0
+  H_DAMAGED=yes
+  case "$bad_why" in
+    # Text hidden from a human reader, or a name that carries shell syntax: the
+    # agent is not sent to read that.
+    *invisible*|*"control character"*|*filename:*)
+      notice "a newer handoff was refused and must not be opened until its owner looks at it: $bad_why" ;;
+    *) notice "a newer handoff has a damaged header ($bad_why). Read it as plain text, $bad_read, and tell the user which field is wrong." ;;
+  esac
 }
 
 # By blob, never by branch name: git allows branch names holding shell syntax,
@@ -175,8 +198,6 @@ pending_section() {
     }'
 }
 
-quoted() { sed 's/^/  | /; s/[ \t]*$//'; }
-
 # --- WHERE ----------------------------------------------------------------------
 echo "WHERE"
 if [ -n "$HERE" ]; then
@@ -204,32 +225,21 @@ fi
 if [ -n "$MAIN" ] && [ "$HERE" != "$MAIN_NAME" ]; then
   # The commits checked out here, not the copy on the remote: what matters is
   # what this session stands on.
-  open="$(git cherry "$MAIN" HEAD 2>/dev/null | grep -c '^+' || true)"
-  if [ "$open" -eq 0 ]; then echo "  work: everything here is already on $(relevio_safe "$MAIN_NAME")"
-  else echo "  work: $open commit(s) not on $(relevio_safe "$MAIN_NAME") yet"; fi
+  unmerged_commits HEAD
+  if [ -z "$UNMERGED" ]; then echo "  work: everything here is already on $(relevio_safe "$MAIN_NAME")"
+  else echo "  work: $(grep -c . <<<"$UNMERGED") commit(s) not on $(relevio_safe "$MAIN_NAME") yet"; fi
 fi
 
 # --- BATON ----------------------------------------------------------------------
-# A branch's own handoff. On the main branch it is the newest one that reached
-# it, whichever branch wrote it: merged work is main's context.
-on_main_line=no
-{ [ -z "$HERE" ] || [ "$HERE" = "$MAIN_NAME" ]; } && on_main_line=yes
-H_PATH=""; origin_note=""
-if [ "$on_main_line" = no ]; then
-  pick_handoff "$HERE" < <(handoffs_naming "$HERE" HEAD "refs/remotes/origin/$HERE" ${MAIN:+"$MAIN"})
-  [ -n "$H_PATH" ] || origin_note="this branch has no handoff of its own yet, so this is the last one on the main branch"
-fi
-[ -n "$H_PATH" ] || pick_handoff "" < <(handoffs_naming "" HEAD ${MAIN:+"$MAIN"})
+quoted() { sed 's/^/  | /; s/[ \t]*$//'; }
 
-echo
-if [ -z "$H_PATH" ]; then
-  echo "BATON"
-  echo "  none: no session has left a handoff here yet, so this is the first one"
-else
-  echo "BATON"
-  [ -z "$origin_note" ] || echo "  note: $origin_note"
+# The handoff pick_handoff found, as the reader needs it. $1: the ref whose
+# commits may have gone on after it.
+SINCE_MAX=10
+show_handoff() {
+  local pending at since n
   echo "  file: $(how_to_read "$H_PATH" "$H_BLOB")"
-  [ -z "$H_ALSO" ] || echo "  also: $H_ALSO, another session's from the same day; read it too and say if they disagree"
+  [ -z "$H_ALSO" ] || echo "  also: $H_ALSO, from another session of the same day on that branch; read it too and say if they disagree"
   printf 'written %s by %s on %s\nsession: %s\nsummary: %s\nreopen: %s\n' \
     "$H_DATE" "$H_DEV" "$H_BRANCH" "$H_SESSION" "$H_SUMMARY" "$H_RESUME" | quoted
   pending="$(read_handoff "$H_PATH" "$H_BLOB" | pending_section)"
@@ -239,6 +249,40 @@ else
   else
     echo "  what it left pending: relevio found no section naming it, so read the whole file"
   fi
+  # A session that ended without a handoff leaves commits its predecessor's
+  # pending list knows nothing about: work already done would be offered again.
+  at="$(git log -1 --format=%H "$1" -- "$H_PATH" 2>/dev/null || true)"
+  [ -n "$at" ] || return 0
+  since="$(git log --no-merges --format=%s "$at..$1" -- . ':(exclude)docs/handoff' 2>/dev/null || true)"
+  [ -n "$since" ] || return 0
+  n="$(printf '%s\n' "$since" | grep -c '')"
+  echo "  done since it was written, $n commit(s), newest first; what they finished is no longer pending:"
+  # A commit subject is other people's text too: nothing hidden gets through.
+  printf '%s\n' "$since" | head -n "$SINCE_MAX" \
+    | awk -v hidden="$RELEVIO_HIDDEN" '{ gsub(hidden, "?"); gsub(/[[:cntrl:]]/, "?"); print }' | quoted
+  [ "$n" -le "$SINCE_MAX" ] || echo "  ... and $((n - SINCE_MAX)) more"
+}
+
+# A branch's own handoff. On the main branch it is the newest one that reached
+# it, whichever branch wrote it: merged work is main's context.
+on_main_line=no
+{ [ -z "$HERE" ] || [ "$HERE" = "$MAIN_NAME" ]; } && on_main_line=yes
+H_PATH=""; H_DAMAGED=no; origin_note=""
+if [ "$on_main_line" = no ]; then
+  pick_handoff "$HERE" < <(handoffs_naming "$HERE" HEAD "refs/remotes/origin/$HERE" ${MAIN:+"$MAIN"})
+  if [ -z "$H_PATH" ]; then
+    origin_note="this branch has no handoff of its own yet, so this is the last one on the main branch"
+    [ "$H_DAMAGED" = no ] || origin_note="this branch's own handoff could not be read (see NOTICE), so this is the last one on the main branch"
+  fi
+fi
+[ -n "$H_PATH" ] || pick_handoff "" < <(handoffs_naming "" HEAD ${MAIN:+"$MAIN"})
+
+printf '\nBATON\n'
+if [ -z "$H_PATH" ]; then
+  echo "  none: no session has left a handoff here yet, so this is the first one"
+else
+  [ -z "$origin_note" ] || echo "  note: $origin_note"
+  show_handoff HEAD
 fi
 
 # --- UNFINISHED -------------------------------------------------------------------
@@ -251,7 +295,8 @@ for state in MERGE_HEAD:merge rebase-merge:rebase rebase-apply:rebase CHERRY_PIC
   break
 done
 # The index is generated: a change in it is nobody's unsaved work.
-changed="$(git status --porcelain | grep -v ' docs/handoff/INDEX\.md$' || true)"
+changed_in() { git -C "$1" status --porcelain 2>/dev/null | grep -v ' docs/handoff/INDEX\.md$' || true; }
+changed="$(changed_in "$TOP")"
 if [ -n "$changed" ]; then
   count="$(printf '%s\n' "$changed" | grep -c '')"
   unfinished="${unfinished}  $count file(s) with uncommitted changes:
@@ -261,14 +306,18 @@ $(printf '%s\n' "$changed" | head -n "$FILES_MAX" | while IFS= read -r l; do pri
 "
 fi
 # Work left in another folder of this repository is just as easy to lose.
-while IFS= read -r w; do
+# FOLDERS: "folder<TAB>branch", RELEVIO_NONE for a detached one.
+FOLDERS="$(git worktree list --porcelain | awk -v none="$RELEVIO_NONE" '
+  /^worktree / { if (w != "") print w "\t" b; w = substr($0, 10); b = none }
+  /^branch refs\/heads\// { b = substr($0, 19) }
+  END { if (w != "") print w "\t" b }')"
+while IFS=$'\t' read -r w b; do
   [ -n "$w" ] && [ "$w" != "$TOP" ] && [ -d "$w" ] || continue
-  count="$(git -C "$w" status --porcelain 2>/dev/null | grep -vc ' docs/handoff/INDEX\.md$' || true)"
-  [ "${count:-0}" -gt 0 ] || continue
-  b="$(git -C "$w" branch --show-current 2>/dev/null || true)"
-  unfinished="${unfinished}  another folder, $(relevio_safe "$w") ($([ -n "$b" ] && echo "branch $(relevio_safe "$b")" || echo "no branch")), has $count file(s) with uncommitted changes
+  count="$(changed_in "$w" | grep -c '' || true)"
+  [ "$count" -gt 0 ] || continue
+  unfinished="${unfinished}  another folder, $(relevio_safe "$w") ($([ "$b" != "$RELEVIO_NONE" ] && echo "branch $(relevio_safe "$b")" || echo "no branch")), has $count file(s) with uncommitted changes
 "
-done < <(git worktree list --porcelain | sed -n 's/^worktree //p')
+done <<<"$FOLDERS"
 [ -z "$unfinished" ] || printf '\nUNFINISHED\n%s' "$unfinished"
 
 # --- FORK -------------------------------------------------------------------------
@@ -292,17 +341,13 @@ if [ "$on_main_line" = yes ] && [ -n "$MAIN" ] && [ -n "$ME" ]; then
     if [ "$when" -gt "${on_main:-0}" ]; then
       lane_measure "$other"
       if [ "$LANE_STATE" = open ]; then
-        main_path="$H_PATH"
         pick_handoff "$other" < <(handoffs_naming "$other" "$LANE_TIP" "refs/heads/$other")
         safe="$(relevio_safe "$other")"
         printf '\nFORK\n'
         echo "  1. (recommended) go on with $safe: the user's last work, from $day, with $(grep -c . <<<"$LANE_UNMERGED") commit(s) not on $(relevio_safe "$MAIN_NAME") yet"
-        if [ -n "$H_PATH" ] && [ "$H_PATH" != "$main_path" ]; then
-          echo "     its handoff: $(how_to_read "$H_PATH" "$H_BLOB")"
-          printf 'summary: %s\n' "$H_SUMMARY" | quoted
-        fi
-        held="$(git worktree list --porcelain | awk -v b="branch refs/heads/$other" '/^worktree / { w = substr($0, 10) } $0 == b { print w; exit }')"
-        [ -z "$held" ] || echo "     that branch is open in another folder, so it cannot be switched to here: open the session in $(relevio_safe "$held")"
+        [ -z "$H_PATH" ] || show_handoff "$LANE_TIP"
+        held="$(awk -F'\t' -v b="$other" '$2 == b { print $1; exit }' <<<"$FOLDERS")"
+        [ -z "$held" ] || echo "  that branch is open in another folder, so it cannot be switched to here: open the session in $(relevio_safe "$held")"
         echo "  2. start something new from $(relevio_safe "$MAIN_NAME")"
       fi
     fi
@@ -314,8 +359,8 @@ fi
 # whatever else the network returns is dropped here, before an agent reads it.
 version_of() { grep -Eo '^[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true; }
 if [ "$OFFLINE" = no ]; then
-  mine="$(sed -n 's/^# relevio v\([0-9.]*\)$/\1/p' "$SCRIPTS/../hooks/context-warn.sh" 2>/dev/null | version_of)"
-  latest="$( { curl -fsSL --max-time 5 "${RELEVIO_VERSION_URL:-https://raw.githubusercontent.com/compota334/relevio/main/VERSION}" 2>/dev/null || true; } | version_of)"
+  mine="$(relevio_version | version_of)"
+  latest="$(version_of <&3)"; exec 3<&-
   if [ -z "$mine" ]; then
     notice "this relevio carries no version, so it is old or incomplete: updating it is worth doing before real work."
   elif [ -z "$latest" ]; then
@@ -325,3 +370,8 @@ if [ "$OFFLINE" = no ]; then
   fi
 fi
 [ -z "$NOTICES" ] || printf '\nNOTICE\n%s' "$NOTICES"
+
+# --- NEXT -------------------------------------------------------------------------
+# Said here, not only in /kickoff, because a session may open without it.
+printf '\nNEXT\n  before the first edit, see who else is on those files: bash "%s/relevio-trace.sh" <file> [<file> ...]\n' "$SCRIPTS"
+[ -z "$changed" ] || echo "  leave the uncommitted files as they are: work alongside them, and never discard, stash or commit them"

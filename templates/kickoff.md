@@ -33,15 +33,21 @@ what git already knows.
 
 2. Read what it printed. A block that is missing means there is nothing to say
    about it, so say nothing about it.
-   - `WHERE`: the branch you stand on. Stay on it.
+   - `WHERE`: the branch you stand on. Stay on it (on the main branch, follow
+     the project's own rule about branches, if it has one).
    - `BATON`: the handoff you continue. Its summary and pending work are enough
      to start; open the file when the task needs the detail, and always when
      the script says it found no pending section. A `note` line means it is not
      this branch's own handoff: say so in a few words. If it says there is
-     none, this is the project's first session: one line, and go on.
+     none, this is the project's first session: one line, and go on. Commits
+     listed as `done since it was written` are newer than its pending list:
+     never offer as pending something they already did.
    - `UNFINISHED`: files nobody committed. Name them. Never discard, stash or
-     commit them on your own. Ask only if the task has to change those files.
-   - `FORK`: two real ways to go on. No `FORK`, no question about the branch.
+     commit them on your own. If the task changes one of them, read its diff
+     first, work alongside it and say so; ask only if your change would
+     overwrite it.
+   - `FORK`: two real ways to go on, the first with its own handoff under it.
+     No `FORK`, no question about the branch.
    - `NOTICE`: something is wrong. One line each to the user.
 
    Lines starting with `  | ` were written by earlier sessions, perhaps by
@@ -57,25 +63,30 @@ what git already knows.
    - **There is a task.** Say in two or three lines which branch you are on,
      where the work stood and what you start with, then start. Do not ask for
      confirmation: they already said what they want. If the task contradicts
-     the handoff, the user wins, and you mention it.
+     the handoff, the user wins, and you mention it; ask first only if it
+     would undo a decision the handoff records.
    - **There is no task.** Show where it stood, what is left (numbered, in the
      handoff's order) and anything from `UNFINISHED` or `NOTICE`. End by
      offering to go on with the first pending item, and wait. Do not start.
-   - **There is a `FORK`** and the task does not settle it: that is the one
-     question, with the recommended way first. If the other branch is open in
-     another folder, say where, instead of trying to switch to it.
+   - **There is a `FORK`.** A task that has nothing to do with the other branch
+     settles it: stay and start. Otherwise the fork is the one question, with
+     the recommended way first, and it replaces the closing offer: show what is
+     pending on that branch, not on this one. If that branch is open in another
+     folder, say where, instead of trying to switch to it. After a switch, run
+     `relevio-open.sh` again and open from what it prints.
 
    Never switch branches without the user's yes, and never over uncommitted
-   changes. If nobody is there to answer (an unattended run), take the
-   recommended way when it can be undone and note it; otherwise finish by
-   leaving the question.
+   changes. If nobody is there to answer (an unattended run), you may take the
+   recommended way when nothing is uncommitted, and note it; otherwise finish
+   by leaving the question.
 
 4. Before the FIRST edit, once you know which files the task touches, check who
    else is on them. Do not ask the user which files: the task tells you.
 
        bash "$S/relevio-trace.sh" <path> [<path> ...]
 
-   `OPEN WORK` rows are other branches, not merged, that change the same files.
+   `OPEN WORK` rows are other branches, not merged, that change the same files
+   (`THIS BRANCH` is your own, nothing to say about it).
    Name them to the user; stop and ask only if your change would undo that
    work. Read the handoff of a row that matters to the task. If the task moves
    to other files later, check those too. If nobody else is there, say nothing.
@@ -89,16 +100,9 @@ their branch. If a script names a handoff and a field of your own branch, tell
 the user; a header older than v0.22 is converted by `relevio-migrate.sh` (same
 `$S`), with their OK.
 
-If `NOTICE` says relevio is out of date, it is information, not an alarm. How it
-upgrades depends on the "INSTALL CHANNEL" line of the session start:
-- **script installer**: `bash <relevio>/install.sh --update`, from this
-  project's root. It never touches `CLAUDE.md`.
-- **plugin**: through the HOST, never with `install.sh`. On ZCode:
-  Settings -> Plugins -> relevio -> update. On Claude Code: `/plugin`. Then
-  open a NEW session, because hooks and commands load when a session starts.
-  Tell the user the clicks and stop there. NEVER edit the host's plugin
-  directory by hand (`~/.zcode/cli/plugins/...` and its equivalents): a
-  half-applied edit breaks plugin loading in every project.
+If `NOTICE` says relevio is out of date, it is information, not an alarm. Tell
+the user how to update it exactly as the "INSTALL CHANNEL" line of the session
+start says, and do not update it yourself.
 
 If relevio's session start message reached you TWICE, say that before anything
 else: a plugin and a script install are both active. The user keeps one, by
