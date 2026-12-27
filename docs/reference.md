@@ -25,8 +25,8 @@ With relevio, your history becomes a complete, navigable archive:
 - **Handoffs accumulate in `docs/handoff/`**, dated, never overwritten. Each
   new session starts by reading the latest one, so no knowledge dies when a
   conversation ends.
-- **Everything is cataloged.** `docs/handoff/INDEX.md` is the library index:
-  one row per session linking its three records: the handoff file, the
+- **Everything is cataloged.** `relevio-index.sh` builds the library index: one
+  row per session linking its three records: the handoff file, the
   conversation name, and the commit range (`git log first..last` narrates the
   session's work commit by commit, since commit messages are themselves
   summaries of what was done).

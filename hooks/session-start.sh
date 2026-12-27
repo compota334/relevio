@@ -86,7 +86,7 @@ RELEVIO_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../scripts" 2>/dev/null &&
 if [ -n "$RELEVIO_SCRIPTS" ]; then
   SCRIPTS_LINE="WHERE THE SCRIPTS ARE: relevio's handoff scripts live at $RELEVIO_SCRIPTS. Whenever a relevio command tells you to run one, that is the path, used verbatim. Do not derive it from an environment variable: the shell your Bash tool opens does not necessarily carry one, and guessing produces a wrong answer that looks like a broken install."
 else
-  SCRIPTS_LINE="WHERE THE SCRIPTS ARE: relevio's handoff scripts are NOT installed beside its hooks, so the index cannot be regenerated in this project. Say that to the user if it comes up, and never hand-edit docs/handoff/INDEX.md instead."
+  SCRIPTS_LINE="WHERE THE SCRIPTS ARE: relevio's handoff scripts are NOT installed beside its hooks, so there is no index and no trace in this project. Say that to the user if it comes up."
 fi
 
 # Which channel installed relevio here. Derived from the path above rather
@@ -499,7 +499,7 @@ $SCRIPTS_LINE${SESSION_ID:+ The session id of this conversation is $SESSION_ID.}
   compact)
     archive_start no-notice
     record_session_start
-    emit "relevio: auto-compact just happened in this conversation: the fine-grained detail before this point has been summarized away. Tell the user. If no handoff has been written for this session yet, write one now (docs/handoff/YYYY-MM-DD_<short-title>.md, then regenerate docs/handoff/INDEX.md with relevio-index.sh) with whatever detail remains, then recommend closing this session and opening a fresh one with $KICKOFF. $SCRIPTS_LINE${SESSION_ID_LINE:+ $SESSION_ID_LINE} $SUBAGENT_LINE"
+    emit "relevio: auto-compact just happened in this conversation: the fine-grained detail before this point has been summarized away. Tell the user. If no handoff has been written for this session yet, write one now (docs/handoff/YYYY-MM-DD_<short-title>.md, then run relevio-index.sh, which checks its header) with whatever detail remains, then recommend closing this session and opening a fresh one with $KICKOFF. $SCRIPTS_LINE${SESSION_ID_LINE:+ $SESSION_ID_LINE} $SUBAGENT_LINE"
     ;;
   *)
     core "$OPEN_LINE"

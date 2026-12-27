@@ -111,8 +111,8 @@ every handoff on every branch:
 | `.claude/hooks/session-end.sh` | SessionEnd hook: launches the archiving of the session that just ended, detached, and prints nothing. A no-op until the archive is set up. |
 | `.claude/hooks/session-start.sh` | SessionStart hook: tells the agent the session cycle at the start of every session (open with `/kickoff`; a hook will speak when it needs something). It names no close-out threshold and teaches no close-out procedure: those travel inside the warning that triggers them, so the agent cannot anticipate them. What it does say is that ending a session is the user's call. A conversation reopened from the archive gets the revisit rules instead, one resumed after a restart carries on, and one that just auto-compacted is told to salvage what remains into a handoff. |
 | `docs/handoff/` | Where handoffs live. They accumulate; the newest one is the next session's starting point. |
-| `.claude/scripts/relevio-index.sh` | Regenerates `docs/handoff/INDEX.md` from the header of every handoff on every branch. Fails loud naming the file and field if a header is malformed. |
-| `.claude/scripts/relevio-open.sh` | Gathers what `/kickoff` opens with, in one call: the branch, its handoff and what it left pending, uncommitted files, and anything wrong. Changes nothing. |
+| `.claude/scripts/relevio-index.sh` | Builds the library index from the header of every handoff on every branch, inside `.git` (or in `docs/handoff/INDEX.md`, to see it on GitHub, after `git config relevio.publishIndex true`). Fails loud naming the file and field if a header is malformed. |
+| `.claude/scripts/relevio-open.sh` | Gathers what `/kickoff` opens with, in one call: the branch, its handoff and what it left pending, uncommitted files, a session that stopped without handing off (with the command that reopens it), and anything wrong. Changes nothing. |
 | `.claude/scripts/relevio-trace.sh` | Answers "which sessions touched this path, and who has unmerged work on it right now". |
 | `.claude/scripts/relevio-areas.sh` | Derives a handoff's `Areas:` value from a commit range, for fixing a header by hand. At close-out `relevio-header.sh` computes it with the same code, so the inclusive-range subtlety is handled in one place. |
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
@@ -122,7 +122,7 @@ every handoff on every branch:
 | `.claude/scripts/relevio-archive-stamps.sh` | Part of the archive: timestamps (stamp, proof, proof-check). Sourced, never run on its own. |
 | `.claude/scripts/relevio-ots-helper.py` | Reads an OpenTimestamps proof without a Bitcoin node; run only with the archive's own Python. |
 | `.claude/scripts/relevio-handoffs-lib.sh` | Shared library for the scripts above (sourced, not run). |
-| `docs/handoff/INDEX.md` | The library index, **generated** by `relevio-index.sh`: an **Active lanes** board (branches with open work) plus the full **Catalog** (date, conversation name, handoff file, dev, branch, areas, commit range, topics, summary). Never edited by hand, never overwritten by the installer. |
+| `docs/handoff/README.md` | A short note for whoever opens the folder without knowing relevio. Written once, with the first handoff. |
 
 > **About `docs/handoff/` in this repository:** relevio is developed with
 > relevio. Those notes (in Spanish) are this project's own session history,
@@ -386,7 +386,7 @@ new session, first message: /kickoff, with your task if you have one
   -> agent writes docs/handoff/YYYY-MM-DD_<short-title>.md (same title as the
      session name). relevio-header.sh prints its metadata header with Date,
      Dev, Branch, Commits, Areas and Resume already computed; the agent fills
-     in Session, Topics and Summary. It regenerates INDEX.md, commits, pushes
+     in Session, Topics and Summary. It checks the header, commits, pushes
   -> you rename the session (/rename DD-MM-YY short-title, the exact Session
      name from the header) and open a new one with /kickoff
   -> the old conversation stays intact in your list: reopen it any time
@@ -395,10 +395,13 @@ new session, first message: /kickoff, with your task if you have one
 
 Handoff rules (the agent gets them from the 80% warning and `/handoff`):
 
-- **Funnel structure**: general context, then what was done (with commit
-  hashes), files touched, lessons learned (only real ones), pending work in
-  order, and any operational state git does not capture (running services,
-  which environment is the source of truth, resumable long jobs).
+- **A first page that is always the same**: where it stands, what is pending (in
+  order), what the user decided (quoted), what not to try again and why, and
+  what was not verified. The next session is shown it whole. Everything else
+  goes under Detail and is opened when a task needs it: what was done (with
+  commit hashes), files touched, lessons learned (only real ones), and any
+  state git does not capture (running services, which environment is the source
+  of truth, resumable long jobs).
 - **Instructions travel with the event, never before** (the anti-anticipation
   rule): an agent that learns the close-out rules, or the threshold numbers,
   at minute zero anchors on them and starts closing before any warning
@@ -554,7 +557,8 @@ It leaves `Branch` bare and moves the explanation into the body as a
 `Branch note:` line, drops the `Commits` suffix, and derives `Areas` from the
 commit range with git. It never invents a value: if a range no longer resolves
 because the history was rebased or squashed, it reports that file and leaves it
-for you. Then rebuild the index and commit both:
+for you. Then rebuild the index, which checks the result, and commit the
+converted handoffs:
 
 ```
 bash .claude/scripts/relevio-index.sh

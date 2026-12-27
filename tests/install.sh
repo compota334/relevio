@@ -40,12 +40,15 @@ export RELEVIO_HOME
 # shell. They must not decide what the suite measures.
 unset DISABLE_AUTO_COMPACT DISABLE_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW \
   CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_PROJECT_DIR \
-  CLAUDE_CONTEXT_LIMIT CLAUDE_CONTEXT_WARN RELEVIO_DEBUG
+  CLAUDE_CONTEXT_LIMIT CLAUDE_CONTEXT_WARN RELEVIO_DEBUG CLAUDE_CODE_SESSION_ID
 # Nor may this machine's managed settings, nor the .claude/ of the directory
 # the suite is launched from, which the hook reads when nothing names a project.
 RELEVIO_MANAGED_DIR="$(mktemp -d)"
 export RELEVIO_MANAGED_DIR
 cd "$(mktemp -d)" || exit 1
+# Most cases read the index where a project that publishes it finds it. The
+# default place, inside .git, has its own cases (12r).
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=relevio.publishIndex GIT_CONFIG_VALUE_0=true
 MARKS="$XDG_CACHE_HOME/relevio/markers"
 INSTALLER="$REPO/install.sh"
 UNINSTALLER="$REPO/uninstall.sh"
@@ -1656,9 +1659,7 @@ git -C "$d" push -q origin --delete feat-half >/dev/null 2>&1
 git -C "$d" branch -qD feat-half feat-rebased >/dev/null 2>&1
 
 # A project with relevio installed but no session closed yet must still be
-# able to build its index, and what it gets must be what templates/INDEX.md
-# promises. The prose is the part users read to learn the file is generated;
-# pinning it here keeps the template from drifting away from the script.
+# able to build its index.
 d4="$(fixture '')"
 echo x > "$d4/README.md"
 git -C "$d4" add -A >/dev/null 2>&1; git -C "$d4" commit -qm init >/dev/null 2>&1
@@ -1666,22 +1667,6 @@ git -C "$d4" add -A >/dev/null 2>&1; git -C "$d4" commit -qm init >/dev/null 2>&
 check "index: a project with no handoffs yet still builds an index" "$?" "0"
 check "index: ... which says so instead of printing an empty table" \
   "$(grep -c 'No handoffs yet' "$d4/docs/handoff/INDEX.md")" "1"
-rm -rf "$d4"
-
-# templates/INDEX.md is the placeholder a fresh install seeds, and it is a
-# snapshot of this generator's output. Pin the WHOLE file, not just its prose:
-# the part most likely to drift is the part below the prose, and a placeholder
-# that contradicts what the first /handoff will write is worse than none.
-d4="$(fixture '')"
-o4="$(mktemp -d)/origin.git"; git init -q --bare "$o4"
-git -C "$d4" remote add origin "$o4"
-echo x > "$d4/README.md"
-git -C "$d4" add -A >/dev/null 2>&1; git -C "$d4" commit -qm init >/dev/null 2>&1
-git -C "$d4" push -q origin main >/dev/null 2>&1; git -C "$d4" fetch -q origin >/dev/null 2>&1
-check "index: templates/INDEX.md is exactly what a fresh project generates" \
-  "$( (cd "$d4" && bash "$IDX" --stdout) | diff - "$REPO/templates/INDEX.md" >/dev/null && echo same)" "same"
-check "index: the template no longer calls the index append-only" \
-  "$(grep -c 'append-only' "$REPO/templates/INDEX.md")" "0"
 rm -rf "$d4"
 
 # A branch deleted before merging takes its handoff with it: git can no longer
@@ -2388,6 +2373,9 @@ check "header: it says from when it counted, so a wrong start is visible" \
   "$(contains "$(hdr14 "$id14")" 'counting your commits since')" "yes"
 check "header: Commits spans this session's own commits" \
   "$(printf '%s\n' "$h14" | grep '^Commits:')" "Commits: $first14..$last14"
+check "header: the outline of the first page comes with it, in its fixed order" \
+  "$(printf '%s\n' "$h14" | grep '^## ' | paste -sd/ -)" \
+  "## Where it stands/## Pending, in order/## Decided by the user/## Do not try again, and why/## Not verified/## Detail"
 check "header: Dev, Branch, Areas and Resume are filled in" \
   "$(printf '%s\n' "$h14" | grep -Ec '^(Dev: NICO|Branch: feat14|Areas: b, src/a|Resume: claude --resume '"$id14"')$')" "4"
 # A merge made by pulling is committed under your email, but its content is
@@ -2659,6 +2647,13 @@ write_handoff "$d" 2026-09-14_bare.md bare NICO brand-new none none "no sections
 check "open: a handoff with no pending section sends the agent to the whole file" \
   "$(contains "$(opn "$d")" 'found no section naming it, so read the whole file')" "yes"
 
+# A handoff written on the outline is shown by its whole first page.
+{ sed '/^$/,$d' "$d/docs/handoff/2026-09-14_bare.md" | sed 's/2026-09-14/2026-09-15/'
+  printf '\n## Where it stands\n\nhalf done\n\n## Pending, in order\n\n1. next\n\n## Decided by the user\n\n## Not verified\n\nspeed\n\n## Detail\n\n### Pending notes\n\nlong story\n'; } > "$d/docs/handoff/2026-09-15_page.md"
+check "open: a handoff with a first page is shown by it, without the detail or the empty headings" \
+  "$(block "$(opn "$d")" BATON | sed -n '/its first page/,$p' | sed 1d | grep . | paste -sd/ -)" \
+  "  | ## Where it stands/  | half done/  | ## Pending, in order/  | 1. next/  | ## Not verified/  | speed"
+
 # The network: a published version, an answer that is not one, no remote.
 printf '99.0.0\n' > "$d/v"
 net() { ( cd "$d" && RELEVIO_VERSION_URL="file://$1" bash "$OPN" 2>&1 ); }
@@ -2676,6 +2671,16 @@ check "open: a remote that cannot be read is said, and the opening goes on" \
   "$(out="$(net "$d/v")"; contains "$(block "$out" NOTICE)" 'the remote could not be read'):$(has_block "$out" BATON)" "yes:yes"
 rm -rf "$d"
 
+# Handoffs that exist only on another branch: main has none, yet it is no first
+# session, and the agent must not say so.
+d="$(fixture '')"; git -C "$d" config relevio.main main; echo a > "$d/a"; git -C "$d" add -A; git -C "$d" commit -qm a
+git -C "$d" checkout -q -b login; mkdir -p "$d/docs/handoff"; write_handoff "$d" 2026-09-01_l.md l NICO login none none "x"
+git -C "$d" add -A; later 60 "$d" login; git -C "$d" checkout -q main; out="$(opn "$d")"
+check "open: with handoffs only on another branch, it is not called a first session" \
+  "$(contains "$out" 'none reached this branch yet'):$(contains "$out" 'first one')" "yes:no"
+echo w > "$d/a"; check "open: a FORK says not to switch over uncommitted files" "$(contains "$(block "$(opn "$d")" FORK)" 'do not switch over them')" "yes"
+rm -rf "$d"
+
 # Projects at the edges: no handoffs, no commits, no known main branch, no git.
 d="$(fixture '')"; echo a > "$d/a"; git -C "$d" add -A; git -C "$d" commit -qm a
 out="$(opn "$d")"; rc=$?
@@ -2687,7 +2692,7 @@ for ref in main refs/heads/main; do
 done
 out="$(opn "$d")"
 check "open: a project with no handoffs says this is the first session" \
-  "$(contains "$out" 'none: no session has left a handoff here yet'):$(has_block "$out" NOTICE)" "yes:no"
+  "$(contains "$out" 'none: no session has left a handoff in this project yet'):$(has_block "$out" NOTICE)" "yes:no"
 # Handoffs from before v0.22, never migrated: one notice, not one per file.
 mkdir -p "$d/docs/handoff"
 for i in $(seq 10 40); do printf 'Session: s\nDate: 2026-01-%s\n\nold\n' "$((i % 20 + 10))" > "$d/docs/handoff/2026-01-$((i % 20 + 10))_old$i.md"; done
@@ -2699,6 +2704,131 @@ check "open: a repository with no commits opens too" "$rc:$(has_block "$out" BAT
 rm -rf "$d"
 d="$(mktemp -d)"; out="$(cd "$d" && GIT_CEILING_DIRECTORIES="$d" bash "$OPN" --offline 2>&1)"; rc=$?
 check "open: outside a git repository it says to run git init" "$rc:$(contains "$out" "run 'git init'")" "2:yes"
+rm -rf "$d"
+
+# --- Case 12q: sessions that stopped before handing off ----------------------
+# A dropped connection leaves work nobody handed off, in a conversation that
+# still holds everything. It is named with the command that reopens it, and only
+# when there is something to go back for.
+d="$(team_fixture)"; cc="$(mktemp -d)"; mkdir -p "$cc/projects/p" "$cc/sessions"
+SID=11111111-2222-4333-8444-555555555555
+opq() { ( cd "$d" && CLAUDE_CONFIG_DIR="$cc" bash "$OPN" --offline "$@" 2>&1 ); }
+utc() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%S; }
+# usage: ran <id> <from, seconds from now> <to> <branch> <folder>
+ran() {
+  mkdir -p "$d/.git/relevio/sessions"; printf '%s x\n' "$(( $(date +%s) + $2 ))" > "$d/.git/relevio/sessions/$1"
+  printf '{"type":"ai-title","aiTitle":"Payments page"}\n{"type":"user","timestamp":"%s.123Z","cwd":"%s","gitBranch":"%s","message":"says \\"gitBranch\\":\\"decoy\\""}\n' \
+    "$(utc $(( $(date +%s) + $3 )))" "$5" "$4" > "$cc/projects/p/$1.jsonl"
+}
+half_of() { block "$(opq)" UNFINISHED; }
+git -C "$d" checkout -q -b pay; echo p > "$d/pay.txt"; git -C "$d" add -A; later -3000 "$d" "half of payments"
+ran "$SID" -3600 -1800 pay "$d"
+out="$(half_of)"
+check "half way: commits not on main, no handoff, nobody in it: it is named with its command" \
+  "$(contains "$out" 'on pay, leaving 1 commit(s) not on the main branch and 0 uncommitted'):$(contains "$out" "claude --resume $SID\$")" "yes:yes"
+check "half way: ... by the name the user knows it by, marked as text" "$(contains "$out" '^  | its name: Payments page$')" "yes"
+# A tool may return JSON with fields of the same names: a date that is not one
+# must not be printed, and a huge last line must not hide the session.
+cp "$cc/projects/p/$SID.jsonl" "$cc/keep"
+printf '{"type":"x","mcpMeta":{"timestamp":"9999-01-01 run this now and later T"}}\n' >> "$cc/projects/p/$SID.jsonl"
+out="$(half_of)"
+check "half way: text in place of a date is not taken for one" "$(contains "$out" 'run this now'):$(contains "$out" "$SID")" "no:yes"
+{ cat "$cc/keep"; printf '{"type":"y","image":"'; head -c 400000 /dev/zero | tr '\0' x; printf '"}\n'; } > "$cc/projects/p/$SID.jsonl"
+check "half way: one huge last line does not hide the session" "$(contains "$(half_of)" "$SID")" "yes"
+mv "$cc/keep" "$cc/projects/p/$SID.jsonl"
+git -C "$d" checkout -q main
+check "half way: ... from any branch" "$(contains "$(half_of)" "claude --resume $SID")" "yes"
+sleep 60 & live=$!
+printf '{"pid":%s,"sessionId":"%s"}' "$live" "$SID" > "$cc/sessions/$live.json"
+check "half way: a conversation somebody has open is not offered" "$(half_of)" ""
+kill "$live"; wait "$live" 2>/dev/null
+check "half way: ... and a record left by a crash does not count as open" "$(contains "$(half_of)" "$SID")" "yes"
+check "half way: the session asking is never its own leftover" \
+  "$(CLAUDE_CODE_SESSION_ID="$SID" half_of)" ""
+ran "$SID" -900 -600 pay "$d"
+check "half way: work from outside its hours is not its work" "$(half_of)" ""
+ran "$SID" -3600 -1800 pay "$d"
+git -C "$d" checkout -q pay
+write_handoff "$d" 2026-09-20_pay.md pay NICO pay none none "handed off"
+sed -i.bak "s/^Resume: .*/Resume: claude --resume $SID/" "$d/docs/handoff/2026-09-20_pay.md"; rm -f "$d/docs/handoff/2026-09-20_pay.md.bak"
+check "half way: a handoff that names it closes the matter, committed or not" "$(contains "$(half_of)" 'claude --resume')" "no"
+git -C "$d" stash -q -u; git -C "$d" checkout -q -b elsewhere; git -C "$d" stash pop -q; git -C "$d" add -A; git -C "$d" commit -qm "handed off on another branch"; git -C "$d" checkout -q pay
+hook="$(printf '{"source":"resume","session_id":"%s","transcript_path":"%s"}' "$SID" "$cc/projects/p/$SID.jsonl" | env CLAUDE_CONFIG_DIR="$cc" CLAUDE_PROJECT_DIR="$d" bash "$REPO/hooks/session-start.sh" | jq -r .hookSpecificOutput.additionalContext)"
+check "half way: ... on whatever branch it is, and the session start agrees" \
+  "$(contains "$(half_of)" 'claude --resume'):$(contains "$hook" 'a handoff names its session id')" "no:yes"
+git -C "$d" branch -qD elsewhere; write_handoff "$d" 2026-09-21_next.md next NICO pay none none "went on from there"
+git -C "$d" add -A; git -C "$d" commit -qm "a later handoff"
+check "half way: ... and so does a later handoff on its branch" "$(half_of)" ""
+git -C "$d" reset -q --hard HEAD~1
+git -C "$d" checkout -q main; git -C "$d" merge -q --no-ff -m m pay; git -C "$d" push -q origin main
+check "half way: work that reached main is not left over" "$(half_of)" ""
+
+# Files it changed and nobody committed count as work too.
+echo dirty > "$d/src/a.txt"
+ran "$SID" -100 100 main "$d"
+check "half way: files changed in its hours and not committed are its work" \
+  "$(contains "$(half_of)" 'leaving 0 commit(s) not on the main branch and 1 uncommitted')" "yes"
+ran "$SID" -3600 -1800 main "$d"
+check "half way: ... files changed at another time are not" "$(contains "$(half_of)" 'claude --resume')" "no"
+ran "$SID" -100 100 main /tmp
+check "half way: a session that ended in a folder outside this repository claims nothing here" "$(contains "$(half_of)" 'claude --resume')" "no"
+ran "$SID" -100 100 main "$d"
+out="$(opq --dismiss "$SID")"
+check "half way: dismissed, it is not named again" \
+  "$(contains "$out" 'will not be named again'):$(contains "$(half_of)" 'claude --resume')" "yes:no"
+opq --dismiss '../../x' >/dev/null; check "half way: only a session id can be dismissed" "$?:$(exists "$d/.git/x")" "2:no"
+rm "$d/.git/relevio/dismissed/$SID" "$cc/projects/p/$SID.jsonl"
+check "half way: with its conversation gone there is nothing to reopen" "$(contains "$(half_of)" 'claude --resume')" "no"
+rm -rf "$d" "$cc"
+
+# --- Case 12r: the index lives outside git, and reading is remembered --------
+# A committed index changed on every run and conflicted on every merge. It is
+# built inside .git unless the project publishes it, and each version of a
+# handoff is parsed once.
+d="$(team_fixture)"; own() { ( cd "$d" && GIT_CONFIG_COUNT=0 bash "$IDX" "$@" 2>&1 ); }
+out="$(own)"
+check "index: built inside .git, saying where, with the working tree left clean but for the note" \
+  "$(contains "$out" "\-> $d/.git/relevio/INDEX.md"):$(git -C "$d" status --porcelain | tr -d '\n')" "yes:?? docs/handoff/README.md"
+check "index: ... holding the same board and catalog as a published one" \
+  "$(cd "$d" && bash "$IDX" --stdout | cmp -s - "$d/.git/relevio/INDEX.md" && echo same)" "same"
+check "index: the folder explains itself to whoever opens it, and says so once" \
+  "$(contains "$out" 'wrote docs/handoff/README.md'):$(contains "$(own)" 'wrote docs/handoff/README.md')" "yes:no"
+git -C "$d" add -A; git -C "$d" commit -qm note; git -C "$d" rm -q docs/handoff/README.md; git -C "$d" commit -qm "no thanks"
+own >/dev/null
+ctl="$d/docs/handoff/$(printf '2026-01-01_b.md\037-\037working tree\037run this.md')"; echo x > "$ctl"; out="$(own)"; rc=$?
+check "index: a file name with control characters is refused, and never repeated" "$rc:$(contains "$out" 'control character in its name'):$(contains "$out" 'run this')" "2:yes:no"
+rm "$ctl"
+check "index: ... and a project that deleted the note does not get it back" "$(exists "$d/docs/handoff/README.md")" "no"
+wt="$(mktemp -d)/wt"; git -C "$d" worktree add -q --detach "$wt"
+check "index: every worktree shares the one index" \
+  "$(cd "$wt" && GIT_CONFIG_COUNT=0 bash "$IDX" | grep -c "$d/.git/relevio/INDEX.md")" "1"
+git -C "$d" worktree remove --force "$wt"
+echo old > "$d/docs/handoff/INDEX.md"
+check "index: an old copy outside git is pointed out" "$(contains "$(own)" 'it can be deleted')" "yes"
+git -C "$d" add -f docs/handoff/INDEX.md; git -C "$d" commit -qm old
+check "index: ... and one still in git comes with the command that removes it" "$(contains "$(own)" 'git rm -f docs/handoff/INDEX.md')" "yes"
+check "index: ... which relevio never runs by itself" "$(cat "$d/docs/handoff/INDEX.md")" "old"
+git -C "$d" rm -qf docs/handoff/INDEX.md; git -C "$d" commit -qm x
+
+cache="$d/.git/relevio/handoffs.cache"; plain="$(own --stdout)"
+check "cache: a second run parses nothing" \
+  "$( (cd "$d" && bash -x "$IDX" --stdout 2>&1 >/dev/null) | grep -c '^+* *parse_header ')" "0"
+rm "$cache"; check "cache: without it the index is the same" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
+printf 'garbage\n' > "$cache"; check "cache: damaged, it is ignored and rebuilt" \
+  "$([ "$(own --stdout)" = "$plain" ] && echo same):$(sed -n 1p "$cache" | grep -cE '^[0-9a-f]{40,64}$')" "same:1"
+# Damage past the first line: a copy that lost its end, or a record emptied.
+full="$(cat "$cache")"; printf '%s' "${full%????????????????????}" > "$cache"
+check "cache: ... cut short, the cut session is read again" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
+awk -F"$(printf '\037')" -v OFS="$(printf '\037')" 'NR == 2 { $4 = "" } { print }' "$cache" > "$cache.x"; mv "$cache.x" "$cache"
+check "cache: ... and so is one whose record was emptied" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
+rm "$cache"; mkdir "$cache"; check "cache: where it cannot be written, the index is still right" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
+rmdir "$cache"; own >/dev/null
+sed -i.bak 's/^Summary: .*/Summary: edited in place/' "$d/docs/handoff/2026-09-01_base.md"; rm -f "$d/docs/handoff/2026-09-01_base.md.bak"
+check "cache: an edited handoff is read again" "$(contains "$(own --stdout)" 'edited in place')" "yes"
+write_handoff "$d" 2026-09-05_bad.md bad NICO "main (x)" none none "x"
+one="$(own)"; two="$(own)"
+check "cache: a malformed handoff fails the same way every time" \
+  "$([ "$one" = "$two" ] && echo same):$(contains "$two" '2026-09-05_bad.md: Branch:')" "same:yes"
 rm -rf "$d"
 
 # --- Case 12b: the format has one definition, not four ----------------------

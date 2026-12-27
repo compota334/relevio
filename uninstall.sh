@@ -31,10 +31,10 @@ for f in .claude/hooks/context-warn.sh .claude/hooks/session-start.sh .claude/ho
   if [ -f "$f" ]; then rm "$f"; info "removed: $f"; fi
 done
 rmdir .claude/hooks .claude/commands .claude/scripts 2>/dev/null || true
-# The session start records (v0.24.5+) live in git's own directory, never in the
+# The session records, the index and its cache live in git's own directory, never in the
 # repository's files, so nothing else would ever remove them.
 if GITCOMMON="$(git rev-parse --git-common-dir 2>/dev/null)" && [ -d "$GITCOMMON/relevio" ]; then
-  rm -rf "$GITCOMMON/relevio"; info "removed: $GITCOMMON/relevio (session start records)"
+  rm -rf "$GITCOMMON/relevio"; info "removed: $GITCOMMON/relevio (relevio's local state: session records, index, cache)"
 fi
 
 # Legacy: v0.18-0.19 installs shipped a relevio.md at the project root. Remove

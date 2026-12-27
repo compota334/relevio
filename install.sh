@@ -14,9 +14,9 @@ set -euo pipefail
 
 VERSION="0.25.4"
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
-TEMPLATES=(context-warn.sh session-start.sh session-end.sh handoff.md kickoff.md revisit.md INDEX.md)
-# Since v0.22 docs/handoff/INDEX.md is generated rather than hand-edited, so
-# the commands need the generator next to them. These live in scripts/, not
+TEMPLATES=(context-warn.sh session-start.sh session-end.sh handoff.md kickoff.md revisit.md)
+# Since v0.22 the library index is generated rather than hand-edited, so the
+# commands need the generator next to them. These live in scripts/, not
 # templates/: both install channels ship the same copy.
 SCRIPTS=(relevio-handoffs-lib.sh relevio-index.sh relevio-trace.sh relevio-open.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
 STAMPED=(context-warn.sh session-start.sh session-end.sh)
@@ -45,8 +45,7 @@ Options:
   --force    Everything --update does, PLUS it overrides the safety check that
              stops the install when your CLAUDE.md already describes a session
              methodology of its own. Use only when you know that check is a
-             false positive. Neither flag ever touches docs/handoff/ or
-             INDEX.md.
+             false positive. Neither flag ever touches docs/handoff/.
   --private  Also add .claude/ and docs/handoff/ to .gitignore (solo mode:
              the methodology stays local, out of the repo). Without it, the
              files are left for you to commit (team mode).
@@ -376,15 +375,9 @@ if [ -f relevio.md ]; then
   fi
 fi
 
-# --- 4. Handoff folder + library index --------------------------------------
+# --- 4. Handoff folder --------------------------------------------------------
 mkdir -p docs/handoff
 touch docs/handoff/.gitkeep
-if [ -f docs/handoff/INDEX.md ]; then
-  info "unchanged: docs/handoff/INDEX.md (never overwritten: it holds your history)"
-else
-  cp "$TPL/INDEX.md" docs/handoff/INDEX.md
-  info "installed: docs/handoff/INDEX.md"
-fi
 
 # Since v0.22 the index is generated from the handoff headers instead of being
 # appended to by hand. Ask the generator itself whether this project's
@@ -409,7 +402,7 @@ if ls docs/handoff/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_*.md >/dev/null 2>
         If that line names a handoff file and a field, its header was written
         by relevio v0.21 or older. Convert this project once, from its root:
           bash .claude/scripts/relevio-migrate.sh   # updates the handoff headers
-          bash .claude/scripts/relevio-index.sh     # rebuilds INDEX.md
+          bash .claude/scripts/relevio-index.sh     # rebuilds the index
         Review the diff and commit it. Handoffs that live on other branches
         are migrated by running the same pair on each of those branches.
         If it names a ref instead, fetch or set RELEVIO_MAIN as it says."

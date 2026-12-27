@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# relevio: print the metadata header for this session's handoff.
+# relevio: print the metadata header for this session's handoff, and the
+# outline of its first page.
 #
 # Six of the nine header fields are facts git and the host already know, and
 # an agent writing them by hand gets them wrong in ways no parser can catch: it
@@ -21,6 +22,10 @@
 #   Resume   built from the session id: claude --resume <uuid> for Claude
 #            Code, the sess_ id for ZCode
 #
+# The outline is what the next session reads first (relevio-open.sh shows it
+# whole, down to "Detail"), so it is always the same five questions. It is
+# printed here because every way of closing a session passes through this script.
+#
 # Usage: relevio-header.sh <session-id> [--since <date>]
 #        relevio-header.sh --no-session-id [--since <date>]
 #   <session-id>     the id relevio gave at session start, on the line
@@ -31,7 +36,7 @@
 #                    09:30", "3 hours ago"); needed only when relevio holds no
 #                    start record for the session
 #
-# Exit 0 prints the header. Exit 2 names what is missing and how to supply it;
+# Exit 0 prints the header and the outline. Exit 2 names what is missing and how to supply it;
 # nothing is ever filled in with a guess.
 set -euo pipefail
 
@@ -94,7 +99,7 @@ else
   if [ "$NO_ID" = yes ]; then
     die "with --no-session-id there is no start record to read, so give the session's start with --since \"<date>\" (ask the user if you do not know it)."
   fi
-  rec="$(cd "$(git rev-parse --git-common-dir)" && pwd)/relevio/sessions/$ID"
+  rec="$(relevio_state_dir)/sessions/$ID"
   [ -r "$rec" ] || die "relevio holds no record of when session $ID began (it started before relevio v0.24.5 and its transcript gave no start, or it ran in another clone). Ask the user when this session started and rerun with --since \"<date>\"."
   read -r START AT < "$rec" || true
   printf '%s' "${START:-}" | grep -Eq '^[0-9]+$' || die "the start record $rec is not a timestamp. Rerun with --since \"<date>\"."
@@ -140,4 +145,16 @@ Areas: $AREAS
 Resume: $RESUME
 Topics: <fill in: comma-separated lowercase tags>
 Summary: <fill in: one line, and no vertical bar character>
+
+## Where it stands
+
+## Pending, in order
+
+## Decided by the user
+
+## Do not try again, and why
+
+## Not verified
+
+## Detail
 EOF

@@ -38,18 +38,17 @@ resolve_main "$MAIN_ARG"
 load_catalog
 [ "$NEEDS_FIX_COUNT" -eq 0 ] || printf 'relevio-trace: %s malformed handoff(s) on other developers'"'"' branches are left out of this trace (relevio-index.sh lists them under Needs fixing).\n' "$NEEDS_FIX_COUNT" >&2
 HERE="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
+ME="$(git config --get user.email || echo "$RELEVIO_NONE")"
 
 # Everything except the per-path `git log` is path-independent, so it is
 # resolved ONCE here instead of once per path: the state of each branch, and
 # each handoff's commit range. Without this, tracing five paths across forty
 # handoffs re-asks git the same questions two hundred times.
-STATES=""   # branch \t state
-declare -A UNMERGED=()   # branch -> its commits not on main (lane_measure)
+STATES=""   # branch \t state \t its commits not on main, space separated
 for b in $(catalog_branches); do
   lane_measure "$b"
-  STATES="${STATES}${b}	${LANE_STATE}
+  STATES="${STATES}${b}	${LANE_STATE}	$(tr '\n' ' ' <<<"${LANE_UNMERGED:-$RELEVIO_NONE}")
 "
-  UNMERGED[$b]="$LANE_UNMERGED"
 done
 state_of() {
   printf '%s' "$STATES" | awk -F'\t' -v b="$1" '$1 == b { print $2; found = 1 }
@@ -83,7 +82,7 @@ $CATALOG
 EOF
 
 trace_one() {
-  local p="$1" file dev branch range note kind hits b rows="" open_rows=""
+  local p="$1" file dev branch range note kind hits b state unmerged rows="" open_rows=""
   while IFS='	' read -r file dev branch range note; do
     [ -n "$file" ] || continue
     if [ "$range" = "$RELEVIO_NONE" ]; then
@@ -101,19 +100,20 @@ EOF
 
   # Open work: unmerged branches that changed this path. This is the part a
   # naive `git log` on your own branch can never show you.
-  while IFS='	' read -r b state; do
+  while IFS='	' read -r b state unmerged; do
     [ -n "$b" ] || continue
     [ "$state" = open ] || continue
     tip="$(branch_tip "$b")"
     # Only the commits whose change is not on main yet, as the board counts
     # them: one already merged by rebase is no collision risk.
     # shellcheck disable=SC2086  # one hash per word
-    hits="$(git log --no-walk=unsorted --format=%H ${UNMERGED[$b]} -- "$p")" || die "git log could not read the open commits of $(relevio_safe "$b")."
+    hits="$(git log --no-walk=unsorted --format=%H $unmerged -- "$p")" || die "git log could not read the open commits of $(relevio_safe "$b")."
     hits="$(grep -c . <<<"$hits" || true)"
     [ "$hits" -gt 0 ] || continue
     # Your own branch is no collision: it gets another kind, so that OPEN WORK
     # always means somebody to talk to.
     kind="OPEN WORK"; note="collision risk"
+    [ "$(git log -1 --format=%ae "$tip")" != "$ME" ] || note="your own open branch"
     [ "$b" != "$HERE" ] || { kind="THIS BRANCH"; note="your own work"; }
     open_rows="${open_rows}${kind}	${b}	${tip}	$(devs_of "$b")	${hits}	${note}
 "

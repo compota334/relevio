@@ -27,8 +27,9 @@ relevio computes the mechanical fields for you.
 
 `<session-id>` is the id relevio gave you at session start, on the line
 beginning "SESSION ID". Run it once the session's work is committed (the
-handoff and the index go in a commit of their own right after), so that the
-range ends at your last real commit. The script prints all nine lines:
+handoff goes in a commit of its own right after), so that the
+range ends at your last real commit. The script prints the header's
+nine lines, and below them the outline of the body:
 
     Session: <fill in: ...>
     Date: YYYY-MM-DD
@@ -40,7 +41,8 @@ range ends at your last real commit. The script prints all nine lines:
     Topics: <fill in: ...>
     Summary: <fill in: ...>
 
-Paste them unchanged and replace only the three `<fill in: ...>` values:
+Send its output straight into the new file (`... > docs/handoff/<file>`), so
+nothing is retyped, and replace only the three `<fill in: ...>` values:
 `Session` (see below), `Topics` (comma-separated lowercase tags) and
 `Summary` (one line, with no vertical bar character). The index refuses a
 header that still holds a placeholder.
@@ -62,27 +64,45 @@ user, not from a guess:
   `--no-session-id` if there is no id;
 - a detached HEAD: switch to the branch the work lives on first.
 
-`Session` is the exact name this conversation will get with `/rename` (you
-build it: date plus a short title of what was done). It ties the handoff to
+`Session` is the exact name this conversation will get with `/rename`: `DD-MM-YY`
+plus the same title words as the filename. It ties the handoff to
 the conversation in the Claude Code session list, so anyone reading the
 handoff later can find and reopen the original conversation, with its full
 context, for questions.
 
-Then write the body: general context, what we have done (with commit hashes),
-the main files touched, and the lessons learned. Pay attention to any problem
-that was hard to solve (several tries and errors) and could teach something
-for similar future situations, but only if such a problem actually existed; do
-not invent one. For anything you are leaving OPEN that depended on context you
-had derived (approaches already ruled out, why the obvious fix does not work, a
-coupling you only noticed after reading several files), write down that
-reasoning and not just the title: the next agent can re-read the code, but it
-cannot re-derive that for free. Do not repeat what relevio's methodology or
-the project CLAUDE.md already says: the next agent reads it too. Be thorough: we need a long, good handoff. Structure it as a
-funnel, from general to specific, closing with the full picture. If you
-received a previous handoff, fold in whatever is still relevant so the next
-agent gets complete context. Handoffs ACCUMULATE: never delete or overwrite
-older ones (that is why they carry dates); yours becomes the new starting
-point and the old ones remain as history.
+Then write the body. The script printed its outline under the header: a first
+page of five fixed headings, and `## Detail`. The next session is shown the
+first page whole and opens the detail only when it needs it, so the first page
+has to stand on its own. Keep the headings in English, exactly as printed, and
+write the text under them in the language this project's handoffs use. Where
+there is nothing to say, write "None" rather than inventing something: an empty
+heading looks forgotten.
+
+- `## Where it stands`: two or three sentences a person could read cold.
+- `## Pending, in order`: numbered, the next thing first, each with enough to
+  start on it. Include what you postponed.
+- `## Decided by the user`: what they decided, each with their own words quoted
+  and the question it answered. The next session must not reopen these.
+- `## Do not try again, and why`: approaches you ruled out and the reason the
+  obvious fix does not work. It is what costs the next session most to
+  rediscover.
+- `## Not verified`: what you believe but did not check, and what was never run.
+
+Keep apart what you checked from what you think, and say "it is not clear"
+instead of guessing. Do not retell what git already tells: name the commit.
+
+- `## Detail`: as long as it needs to be, and no longer. The general context,
+  what was done (with commit hashes) and how it was checked, the main files, the
+  couplings you only noticed after reading several of them, the lessons that took
+  several attempts (only real ones; never invent one), and the state git does not
+  capture. Use `###` headings inside it.
+
+If you received a previous handoff, carry over what is still open or still
+true, so the next session does not have to read two. Do not repeat what relevio
+or the project's CLAUDE.md already says: the next agent reads those too.
+Handoffs ACCUMULATE: never delete or overwrite older ones (that is why they
+carry dates); yours becomes the new starting point and the old ones remain as
+history.
 
 Keep the whole file plain text. When you paste a log or test output, strip
 its terminal color codes and any other control characters: the index refuses
@@ -93,10 +113,11 @@ Also record any operational state that git does not capture: services or jobs
 left running, which database or environment is the source of truth right now,
 and any long process in progress with the information needed to resume it.
 
-After writing the handoff, REGENERATE the library index. Never edit
-`docs/handoff/INDEX.md` by hand: it is a generated file, built from the
-header of every handoff on every branch, and a hand-added row would be
-discarded by the next regeneration.
+After writing the handoff, run the index script. It checks the header you just
+wrote, and rebuilds the library index from the header of every handoff on every
+branch. The index is generated and lives inside `.git`, so there is nothing to
+commit and nothing to edit, unless this project publishes it (then the script
+says it wrote `docs/handoff/INDEX.md`: commit that file too).
 
     S=<the path from relevio's "WHERE THE SCRIPTS ARE" line>
     bash "$S/relevio-index.sh"
@@ -115,13 +136,15 @@ user's call, not yours.
 
 Finally, close with LITERAL instructions the user can copy (assume an
 inexperienced user):
-1. Commit and push all verified work, the handoff and the regenerated
-   `docs/handoff/INDEX.md` together (if the machine has more than one GitHub
-   account, check first that the active one is correct for this repo). This is
-   what makes the handoff visible to the next session, so it MUST happen before
-   the later steps. Say which branch you pushed to. If the push is rejected and
-   the rebase reports a conflict on INDEX.md, do not resolve it: rerun the
-   index script, `git add docs/handoff/INDEX.md`, and continue the rebase.
+1. Commit and push all verified work and the handoff together (if the machine
+   has more than one GitHub account, check first that the active one is correct
+   for this repo). If the index script said it wrote `docs/handoff/README.md`,
+   or that an old `docs/handoff/INDEX.md` has to leave git, do that in the same
+   commit and tell the user in one line. This push is what makes the handoff
+   visible to the next session, so it MUST happen before the later steps. Say
+   which branch you pushed to. In a project that publishes the index, a rebase
+   may report a conflict on INDEX.md: do not resolve it; run the index script
+   again, `git add docs/handoff/INDEX.md`, and continue the rebase.
 2. If this session runs inside a git worktree (check: the path from
    `git rev-parse --git-dir` contains `/worktrees/`), release the branch NOW,
    AFTER the push succeeded: run `git switch --detach`. Git allows a branch to
