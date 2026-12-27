@@ -98,7 +98,10 @@ resolve_main() {
       # and invite the user to record it.
       RELEVIO_BRANCH_HINT="$(git branch --show-current 2>/dev/null || true)"
       # It ends up in a command to copy, and git allows shell syntax in names.
-      case "$RELEVIO_BRANCH_HINT" in *[!A-Za-z0-9._/-]*) RELEVIO_BRANCH_HINT="" ;; esac
+      RELEVIO_HINT_WHY="this checkout is not on a branch right now"
+      case "$RELEVIO_BRANCH_HINT" in *[!A-Za-z0-9._/-]*)
+        RELEVIO_BRANCH_HINT=""; RELEVIO_HINT_WHY="the branch you are on has special characters in its name" ;;
+      esac
       if [ -n "$RELEVIO_BRANCH_HINT" ]; then
         RELEVIO_HINT_NOTE="
   (that is the branch you are on, and it is usually the right one.)
@@ -106,7 +109,7 @@ resolve_main() {
       else
         RELEVIO_BRANCH_HINT="<the name of your main branch>"
         RELEVIO_HINT_NOTE="
-  (relevio cannot suggest one from this checkout:
+  ($RELEVIO_HINT_WHY, so relevio cannot suggest one:
   put the name of your project's main branch there.)
 "
       fi
