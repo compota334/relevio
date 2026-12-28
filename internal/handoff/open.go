@@ -25,7 +25,9 @@ type opening struct {
 	head    string   // commit checked out, "" when there is none yet
 	changed []change
 	folders []checkout
-	resumes []string // the Resume line of every handoff, nil until asked for
+	dirty   map[string][]change // uncommitted files of each folder, by its path
+	tops    map[string]string   // memo of checkoutOf
+	resumes []string            // the Resume line of every handoff, nil until asked for
 }
 
 func (o *opening) line(format string, a ...any) { fmt.Fprintf(o.out, format+"\n", a...) }
@@ -63,7 +65,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if dismissed != "" {
 		return r.dismiss(out, dismissed)
 	}
-	o := &opening{repo: r, out: out}
+	o := &opening{repo: r, out: out, dirty: map[string][]change{}, tops: map[string]string{}}
 
 	latest := make(chan string, 1)
 	if !offline {
@@ -101,7 +103,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 		}
 	}
 	// Said here, not only in /kickoff: a session may open without it.
-	o.line("\nNEXT\n  before the first edit, see who else is on those files: bash \"%s/relevio-trace.sh\" <file> [<file> ...]", slashes(base.ScriptsDir()))
+	o.line("\nNEXT\n  before the first edit, see who else is on those files: bash \"%s/relevio-trace.sh\" <file> [<file> ...]", base.ScriptsDir())
 	if len(o.changed) > 0 {
 		o.line("  leave the uncommitted files as they are: work alongside them, and never discard, stash or commit them")
 	}
@@ -385,26 +387,27 @@ func (o *opening) unfinished() error {
 		}
 	}
 	// Work left in another folder of this repository is just as easy to lose.
-	counts := make([]int, len(o.folders))
+	lists := make([][]change, len(o.folders))
 	if err := each(len(o.folders), func(i int) error {
 		if path := o.folders[i].path; path != o.top && isDir(path) {
 			// A folder git cannot read is not this session's to report.
-			list, _ := changedIn(path)
-			counts[i] = len(list)
+			lists[i], _ = changedIn(path)
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
+	o.dirty[o.top] = o.changed
 	for i, f := range o.folders {
-		if counts[i] == 0 {
+		if len(lists[i]) == 0 {
 			continue
 		}
+		o.dirty[f.path] = lists[i]
 		on := "no branch"
 		if f.branch != "" {
 			on = "branch " + base.Safe(f.branch)
 		}
-		add("  another folder, %s (%s), has %d file(s) with uncommitted changes", base.Safe(f.path), on, counts[i])
+		add("  another folder, %s (%s), has %d file(s) with uncommitted changes", base.Safe(f.path), on, len(lists[i]))
 	}
 	stopped, err := o.stopped()
 	if err != nil {
@@ -500,14 +503,8 @@ func (o *opening) lastWork(me string) (name, id string, last stamp, err error) {
 	}
 	limit := time.Now().Add(day).Unix()
 	for _, one := range o.refs {
-		branch, local := strings.CutPrefix(one.name, localRefs)
-		if !local {
-			remote := false
-			if branch, remote = strings.CutPrefix(one.name, remoteRefs); !remote {
-				continue
-			}
-		}
-		if branch == o.mainName || branch == "HEAD" {
+		branch := one.branch()
+		if branch == "" || branch == o.mainName {
 			continue
 		}
 		commit, _ := o.objects.get(one.id)

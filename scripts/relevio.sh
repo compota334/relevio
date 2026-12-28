@@ -13,7 +13,7 @@
 # Exit 3 when there is no program to run, with the reason on stderr.
 set -u
 VERSION=0.25.4
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "$0" in */*) here="$(cd "${0%/*}" && pwd)" ;; *) here="$PWD" ;; esac
 export RELEVIO_SCRIPTS_DIR="$here"
 if [ -n "${RELEVIO_BIN:-}" ]; then exec "$RELEVIO_BIN" "$@"; fi
 

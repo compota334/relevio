@@ -22,7 +22,7 @@ func runAreas(out *bufio.Writer, args []string) error {
 	}
 	areas, found := r.areasOfRange(commits)
 	if !found {
-		return base.Failf("the range %s does not resolve in this repository (rebased or squashed history?), so Areas cannot be derived from it. Set the field by hand, or to \"none\".", printable(commits))
+		return base.Failf("the range %s does not resolve in this repository (rebased or squashed history?), so Areas cannot be derived from it. Set the field by hand, or to \"none\".", base.Printable(commits))
 	}
 	out.WriteString(areas + "\n")
 	return nil
@@ -63,8 +63,7 @@ func (r *repo) areasOfCommits(ids []string) (string, error) {
 	if len(ids) == 0 {
 		return "none", nil
 	}
-	paths, err := base.GitBytes(r.top, []byte(strings.Join(ids, "\n")+"\n"),
-		"-c", "log.showSignature=false", "-c", "core.quotePath=false", "log", "--no-walk=unsorted", "--format=", "--name-only", "--stdin")
+	paths, err := logOf(r.top, ids, "--no-walk=unsorted", "--format=", "--name-only")
 	if err != nil {
 		return "", base.Failf("git could not list the files of this session's commits: %v", err)
 	}
@@ -94,5 +93,5 @@ func areasOfPaths(paths string) string {
 	}
 	// A folder name is somebody's text: one that hides something would make a
 	// header that relevio itself then refuses.
-	return printable(joined(areas))
+	return base.Printable(joined(areas))
 }

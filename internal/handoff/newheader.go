@@ -17,7 +17,6 @@ var (
 	claudeID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	zcodeID  = regexp.MustCompile(`^sess_[A-Za-z0-9_-]+$`)
 	devName  = regexp.MustCompile(`^[A-Z][A-Z0-9_-]*$`)
-	digits   = regexp.MustCompile(`^[0-9]+$`)
 )
 
 // runHeader prints the header of this session's handoff with everything git and
@@ -135,10 +134,9 @@ func (r *repo) sessionStart(id string, noID bool, since string) (int64, string, 
 	if err != nil {
 		return fail(`relevio holds no record of when session %s began (it started before relevio v0.24.5 and its transcript gave no start, or it ran in another clone). Ask the user when this session started and rerun with --since "<date>".`, id)
 	}
-	at, startedOn := startRecord(string(content))
-	start, err := strconv.ParseInt(at, 10, 64)
-	if err != nil || !digits.MatchString(at) {
-		return fail(`the start record %s is not a timestamp. Rerun with --since "<date>".`, slashes(file))
+	start, startedOn, ok := startRecord(string(content))
+	if !ok {
+		return fail(`the start record %s is not a timestamp. Rerun with --since "<date>".`, base.Slash(file))
 	}
 	if startedOn == "" {
 		return start, "", nil
@@ -155,10 +153,11 @@ func (r *repo) sessionStart(id string, noID bool, since string) (int64, string, 
 }
 
 // startRecord is what the session-start hook writes: when, and on which commit.
-func startRecord(content string) (at, commit string) {
+func startRecord(content string) (start int64, commit string, ok bool) {
 	line, _, _ := strings.Cut(content, "\n")
-	at, commit, _ = strings.Cut(strings.TrimSpace(line), " ")
-	return at, strings.TrimSpace(commit)
+	at, commit, _ := strings.Cut(strings.TrimSpace(line), " ")
+	n, err := strconv.ParseUint(at, 10, 63) // unsigned: digits and nothing else
+	return int64(n), strings.TrimSpace(commit), err == nil
 }
 
 // ownCommits are the ones this user committed since then on the branch's own line

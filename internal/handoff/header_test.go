@@ -1,6 +1,7 @@
 package handoff
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -115,5 +116,21 @@ func TestLooseIdentity(t *testing.T) {
 	got := looseIdentity("Session: s \r\nDate: 2026-01-01\r\nDev: Enzo B\r\n\r\nDev: other\r\n")
 	if got != (identity{"2026-01-01", "s", "Enzo B"}) {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// The header is described in prose too, once per way of installing relevio, and
+// nobody notices them drift apart until a handoff is refused after it was written.
+func TestTheHandoffCommandDocumentsEveryField(t *testing.T) {
+	for _, file := range []string{"commands/handoff.md", "templates/handoff.md"} {
+		content, err := os.ReadFile("../../" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, field := range fields {
+			if !strings.Contains(string(content), "\n    "+field+": ") {
+				t.Errorf("%s does not document %s", file, field)
+			}
+		}
 	}
 }

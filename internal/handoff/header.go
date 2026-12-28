@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
@@ -84,7 +85,7 @@ func parseHeader(file, content string) (record, error) {
 		switch {
 		// First, so that every message below names a field relevio knows: an
 		// unknown one is text from the handoff.
-		case !isField(key):
+		case !slices.Contains(fields, key):
 			return refuse("line %d has an unknown header field (allowed: %s)", n, strings.Join(fields, " "))
 		case value[0] == ' ' || value[0] == '\t':
 			return refuse("%s: value starts with whitespace (one space after the colon, and no wrapped lines)", key)
@@ -165,15 +166,6 @@ func wrongValue(values map[string]string) string {
 		}
 	}
 	return ""
-}
-
-func isField(name string) bool {
-	for _, field := range fields {
-		if field == name {
-			return true
-		}
-	}
-	return false
 }
 
 // splitLines without the empty piece a final line break leaves.

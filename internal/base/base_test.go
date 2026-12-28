@@ -58,3 +58,27 @@ func TestSafeKeepsOnlyTheColonOfADrive(t *testing.T) {
 		}
 	}
 }
+
+// relevio's own prompts are what every install feeds an agent, so they get the
+// check that handoffs get.
+func TestNoTrackedTextHidesAnything(t *testing.T) {
+	out, err := Git("../..", "ls-files", "-z", "--", "*.md", "*.sh", "*.json")
+	names := strings.Split(strings.TrimRight(out, "\x00"), "\x00")
+	if err != nil || len(names) < 10 {
+		t.Fatalf("git listed %d files: %v", len(names), err)
+	}
+	for _, name := range names {
+		content, err := os.ReadFile("../../" + name)
+		if os.IsNotExist(err) {
+			continue // deleted and not committed yet
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(content), "\n") {
+			if line = strings.ReplaceAll(line, "\t", ""); Printable(line) != line {
+				t.Errorf("%s:%d has a hidden or control character", name, i+1)
+			}
+		}
+	}
+}

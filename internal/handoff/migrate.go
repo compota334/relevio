@@ -39,7 +39,7 @@ func runMigrate(out *bufio.Writer, args []string) error {
 	}
 	converted, current, problems := 0, 0, 0
 	for _, name := range names {
-		path, shown := folder+"/"+name, printable(name)
+		path, shown := folder+"/"+name, base.Printable(name)
 		problem := func(format string, a ...any) {
 			out.Flush() // in the order things happened
 			fmt.Fprintf(os.Stderr, "  PROBLEM   %s%s\n", shown, fmt.Sprintf(format, a...))
@@ -60,9 +60,9 @@ func runMigrate(out *bufio.Writer, args []string) error {
 			continue
 		}
 		if dry {
-			fmt.Fprintf(out, "  would fix %s: Branch: %s | Commits: %s | Areas: %s\n", shown, old.branch, old.commits, printable(old.areas))
+			fmt.Fprintf(out, "  would fix %s: Branch: %s | Commits: %s | Areas: %s\n", shown, old.branch, old.commits, base.Printable(old.areas))
 			if old.note != "" {
-				fmt.Fprintf(out, "              (moves to the body: \"%s\")\n", printable(old.note))
+				fmt.Fprintf(out, "              (moves to the body: \"%s\")\n", base.Printable(old.note))
 			}
 			converted++
 			continue
@@ -122,12 +122,12 @@ func (r *repo) readLegacy(content string) (legacy, string) {
 		l.note = l.note[1 : len(l.note)-1]
 	}
 	if !validBranch(l.branch) {
-		return l, fmt.Sprintf(`: Branch starts with "%s", which is not a valid branch name; fix it by hand`, printable(l.branch))
+		return l, fmt.Sprintf(`: Branch starts with "%s", which is not a valid branch name; fix it by hand`, base.Printable(l.branch))
 	}
 	l.commits = "none"
 	if raw := values["Commits"]; raw != "none" {
 		if l.commits = anyRange.FindString(raw); l.commits == "" {
-			return l, fmt.Sprintf(`: Commits is "%s", which holds no <first>..<last> range; set it by hand (or to "none")`, printable(raw))
+			return l, fmt.Sprintf(`: Commits is "%s", which holds no <first>..<last> range; set it by hand (or to "none")`, base.Printable(raw))
 		}
 	}
 	// Areas comes from git or not at all: an invented one would be a wrong answer

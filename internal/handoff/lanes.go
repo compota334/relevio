@@ -19,14 +19,7 @@ type tip struct {
 func (r *repo) branchNames() []string {
 	var names []string
 	for _, one := range r.refs {
-		name, local := strings.CutPrefix(one.name, localRefs)
-		if !local {
-			remote := false
-			if name, remote = strings.CutPrefix(one.name, remoteRefs); !remote {
-				continue
-			}
-		}
-		if name != "HEAD" {
+		if name := one.branch(); name != "" {
 			names = append(names, name)
 		}
 	}
@@ -234,8 +227,7 @@ func (r *repo) filesChanged(tips []tip) (map[string]string, error) {
 	if since != "" {
 		ids = append(ids, "^"+since)
 	}
-	out, err := base.GitBytes(r.top, []byte(strings.Join(ids, "\n")+"\n"),
-		"-c", "log.showSignature=false", "log", "--stdin", "--no-merges", "--format=%x00%H", "--name-only", "--no-renames", "--no-color", "--ignore-submodules=none")
+	out, err := logOf(r.top, ids, "--no-merges", "--format=%x00%H", "--name-only", "--no-renames", "--no-color", "--ignore-submodules=none")
 	if err != nil {
 		return nil, base.Failf("git could not read the commits that are not on %s: %v", r.main, err)
 	}

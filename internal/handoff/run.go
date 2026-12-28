@@ -52,7 +52,7 @@ func (r refusals) Error() string { return strings.Join(r, "\n") }
 func Run(name string, args []string) int {
 	run, known := commands[name]
 	if !known {
-		fmt.Fprintf(os.Stderr, "ERROR: unknown command: %s\n", printable(name))
+		fmt.Fprintf(os.Stderr, "ERROR: unknown command: %s\n", base.Printable(name))
 		return 2
 	}
 	out := bufio.NewWriter(os.Stdout)
@@ -99,15 +99,4 @@ func each(n int, do func(i int) error) error {
 		}
 	}
 	return nil
-}
-
-// printable keeps the user's own words readable in a message, without anything
-// in them that could hide text or break the line.
-func printable(s string) string {
-	return strings.Map(func(r rune) rune {
-		if base.Hidden(r) || r < 0x20 || r == 0x7F {
-			return '?'
-		}
-		return r
-	}, s)
 }

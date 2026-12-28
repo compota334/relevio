@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/compota334/relevio/internal/base"
 )
 
 // marks are the files that say something was already said in this session. They
@@ -15,7 +17,7 @@ type marks struct {
 }
 
 func marksDir() string {
-	return envPath("XDG_CACHE_HOME", homeDir()+"/.cache") + "/relevio/markers"
+	return base.EnvPath("XDG_CACHE_HOME", base.HomeDir()+"/.cache") + "/relevio/markers"
 }
 
 // openMarks prepares the folder. ok is false when someone else may control it.
@@ -39,7 +41,7 @@ func openMarks(session string) (m marks, ok bool) {
 }
 
 // plain is a letter, a digit or a dash.
-func plain(c byte) bool { return isLetter(c) || c >= '0' && c <= '9' || c == '-' }
+func plain(c byte) bool { return base.IsLetter(c) || c >= '0' && c <= '9' || c == '-' }
 
 func (m marks) file(name string) string {
 	return m.dir + "/claude-ctx-warn-" + m.session + "-" + name

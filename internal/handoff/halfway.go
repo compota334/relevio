@@ -42,7 +42,7 @@ func (o *opening) stopped() ([]string, error) {
 	if err != nil {
 		return nil, nil // no session was ever recorded here
 	}
-	claude := claudeDir()
+	claude := base.ConfigDir()
 	live := openSessions(claude)
 	talks := transcripts(claude)
 	times := map[string][]int64{} // of the uncommitted files, per folder
@@ -78,7 +78,7 @@ func (o *opening) stopped() ([]string, error) {
 			from = ", from " + base.Safe(h.folder)
 		}
 		add("    to go on where it stopped%s: claude --resume %s", from, h.id)
-		add("    if the user does not want it back: bash \"%s/relevio-open.sh\" --dismiss %s", slashes(base.ScriptsDir()), h.id)
+		add("    if the user does not want it back: bash \"%s/relevio-open.sh\" --dismiss %s", base.ScriptsDir(), h.id)
 	}
 	if more := len(found) - halfMax; more > 0 {
 		add("  ... and %d more sessions like these, older", more)
@@ -92,9 +92,8 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 	if err != nil {
 		return nil, nil
 	}
-	at, _ := startRecord(string(content))
-	start, err := strconv.ParseInt(at, 10, 64)
-	if err != nil || start < 0 {
+	start, _, ok := startRecord(string(content))
+	if !ok {
 		return nil, nil
 	}
 	h := &halfway{id: id, transcript: transcript}
@@ -140,7 +139,7 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 	h.folder = o.checkoutOf(h.folder)
 	if h.folder != "" {
 		if _, known := times[h.folder]; !known {
-			times[h.folder] = changeTimes(h.folder)
+			times[h.folder] = changeTimes(h.folder, o.dirty[h.folder])
 		}
 		for _, at := range times[h.folder] {
 			if during(at) {
@@ -178,21 +177,26 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 	return h, nil
 }
 
-// checkoutOf is the folder of this repository that holds dir, or "".
+// checkoutOf is the folder of this repository that holds dir, or "". Most
+// sessions ran in the same few folders, so git is asked once for each.
 func (o *opening) checkoutOf(dir string) string {
 	if dir == "" || !isDir(dir) {
 		return ""
 	}
-	top, err := base.Git(dir, "rev-parse", "--show-toplevel")
-	if err != nil || !slices.ContainsFunc(o.folders, func(f checkout) bool { return f.path == top }) {
-		return ""
+	top, known := o.tops[dir]
+	if !known {
+		var err error
+		top, err = base.Git(dir, "rev-parse", "--show-toplevel")
+		if err != nil || !slices.ContainsFunc(o.folders, func(f checkout) bool { return f.path == top }) {
+			top = ""
+		}
+		o.tops[dir] = top
 	}
 	return top
 }
 
 // changeTimes is when each uncommitted file of a folder last changed.
-func changeTimes(dir string) []int64 {
-	list, _ := changedIn(dir)
+func changeTimes(dir string, list []change) []int64 {
 	var times []int64
 	for _, c := range list[:min(len(list), changesTimed)] {
 		if info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(c.path))); err == nil {
@@ -260,14 +264,6 @@ func (o *opening) namesSession(id string) (bool, error) {
 		o.resumes = lines
 	}
 	return slices.ContainsFunc(o.resumes, func(line string) bool { return strings.Contains(line, id) }), nil
-}
-
-func claudeDir() string {
-	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
-		return dir
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".claude")
 }
 
 // openSessions: Claude Code keeps one file per open conversation, named by its

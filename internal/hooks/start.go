@@ -242,7 +242,7 @@ func (o *opening) recordStart() string {
 	if err != nil {
 		return line // not a git repository: there is nowhere to keep it
 	}
-	dir := slash(state) + "/sessions"
+	dir := state + "/sessions"
 	// A month covers a session resumed weeks later.
 	prune(dir, 30)
 	if isFile(dir + "/" + o.session) {

@@ -120,7 +120,7 @@ func touching(tips []string, path string) (map[string]bool, error) {
 	// nothing, and a session may have worked exactly there.
 	out, err := base.GitBytes("", []byte(strings.Join(tips, "\n")+"\n"), "rev-list", "--full-history", "--stdin", "--", path)
 	if err != nil {
-		return nil, base.Failf("git could not look for the commits that touched %s: %v", printable(path), err)
+		return nil, base.Failf("git could not look for the commits that touched %s: %v", base.Printable(path), err)
 	}
 	for _, id := range base.Words(string(out)) {
 		touched[id] = true
@@ -146,7 +146,7 @@ func (h *history) countIn(s session, touched map[string]bool, path string) (int,
 	}
 	out, err := base.Git("", append(args, "--", path)...)
 	if err != nil {
-		return 0, base.Failf("git could not count the commits that touched %s: %v", printable(path), err)
+		return 0, base.Failf("git could not count the commits that touched %s: %v", base.Printable(path), err)
 	}
 	return strconv.Atoi(out)
 }

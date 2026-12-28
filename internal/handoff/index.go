@@ -63,7 +63,7 @@ func runIndex(out *bufio.Writer, args []string) error {
 	path, shown := r.file(publishedIndex), publishedIndex
 	if !published {
 		path = filepath.Join(r.state, "INDEX.md")
-		shown = slashes(path)
+		shown = base.Slash(path)
 	}
 	if err := replaceFile(path, page, 0o644); err != nil {
 		return base.Failf("the index could not be written: %v", err)

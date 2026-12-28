@@ -16,9 +16,6 @@ import (
 	"github.com/compota334/relevio/internal/base"
 )
 
-// onWindows is a variable so the tests can check the Windows paths anywhere.
-var onWindows = runtime.GOOS == "windows"
-
 // Run runs one hook by name, reading the host's payload from standard input.
 func Run(args []string) int {
 	name := ""
@@ -106,7 +103,7 @@ const (
 // CLAUDE_PLUGIN_ROOT too, which is why its checks come first.
 func hostOf(p payload) string {
 	switch {
-	case strings.Contains(slash(p.text("transcript_path")), "/zcode-claude-hook-"),
+	case strings.Contains(base.Slash(p.text("transcript_path")), "/zcode-claude-hook-"),
 		strings.HasPrefix(p.text("model"), "builtin:"):
 		return zcode
 	case os.Getenv("CLAUDE_PLUGIN_ROOT") != "":
@@ -128,64 +125,29 @@ func kickoffOf(host string) string {
 // hooks. Being readable is the test, not being executable: ZCode installs plugin
 // files without the executable bit, and everything runs through bash.
 func scriptsDir() string {
-	dir := slash(base.ScriptsDir())
+	dir := base.ScriptsDir()
 	if dir == "" || !readable(dir+"/relevio-index.sh") {
 		return ""
 	}
 	return dir
 }
 
-// slash writes a path with forward slashes on Windows, where Go, bash and the
-// agent's shell all take them. /c/dir, Git Bash's spelling, becomes C:/dir, the
-// one that every program takes.
-func slash(p string) string {
-	if !onWindows {
-		return p
-	}
-	p = strings.ReplaceAll(p, `\`, "/")
-	if len(p) >= 2 && p[0] == '/' && isLetter(p[1]) && (len(p) == 2 || p[2] == '/') {
-		p = strings.ToUpper(p[1:2]) + ":" + p[2:]
-		if len(p) == 2 {
-			p += "/"
-		}
-	}
-	return p
-}
-
-func isLetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
-
-// envPath is a path from the environment, or other when it is not set.
-func envPath(name, other string) string {
-	if v := os.Getenv(name); v != "" {
-		return slash(v)
-	}
-	return other
-}
-
-func homeDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return slash(home)
-}
-
-func configDir() string { return envPath("CLAUDE_CONFIG_DIR", homeDir()+"/.claude") }
-
 // projectDir is the project the session works in: what the host says, else the
 // folder the payload names, else the current one.
 func projectDir(cwd string) string {
-	if dir := envPath("CLAUDE_PROJECT_DIR", slash(cwd)); dir != "" {
+	if dir := base.EnvPath("CLAUDE_PROJECT_DIR", base.Slash(cwd)); dir != "" {
 		return dir
 	}
 	dir, err := os.Getwd()
 	if err != nil {
 		return "."
 	}
-	return slash(dir)
+	return base.Slash(dir)
 }
 
-func zcodeDB() string { return envPath("RELEVIO_ZCODE_DB", homeDir()+"/.zcode/cli/db/db.sqlite") }
+func zcodeDB() string {
+	return base.EnvPath("RELEVIO_ZCODE_DB", base.HomeDir()+"/.zcode/cli/db/db.sqlite")
+}
 
 // managedFiles are the places an organization's Claude Code settings come from
 // (code.claude.com/docs/en/managed-settings, 2026-11-04), the one that wins
@@ -194,12 +156,12 @@ func zcodeDB() string { return envPath("RELEVIO_ZCODE_DB", homeDir()+"/.zcode/cl
 func managedFiles() []string {
 	dir := "/etc/claude-code"
 	switch {
-	case onWindows:
+	case base.OnWindows:
 		dir = "C:/Program Files/ClaudeCode"
 	case runtime.GOOS == "darwin":
 		dir = "/Library/Application Support/ClaudeCode"
 	}
-	dir = envPath("RELEVIO_MANAGED_DIR", dir)
+	dir = base.EnvPath("RELEVIO_MANAGED_DIR", dir)
 	files := []string{dir + "/managed-settings.json"}
 	entries, _ := os.ReadDir(dir + "/managed-settings.d") // sorted by name
 	for _, e := range entries {
@@ -207,7 +169,7 @@ func managedFiles() []string {
 			files = append(files, dir+"/managed-settings.d/"+n)
 		}
 	}
-	return append(files, configDir()+"/remote-settings.json")
+	return append(files, base.ConfigDir()+"/remote-settings.json")
 }
 
 func readable(file string) bool {
@@ -246,7 +208,7 @@ con = sqlite3.connect('file:%s?mode=ro' % quote(sys.argv[1]), uri=True)
 // transcripts: not ZCode's, nor a host that names none.
 func archiveScript(host, transcript, scripts string) string {
 	file := scripts + "/relevio-archive.sh"
-	if onWindows || host == zcode || transcript == "" || scripts == "" || !readable(file) {
+	if base.OnWindows || host == zcode || transcript == "" || scripts == "" || !readable(file) {
 		return ""
 	}
 	if _, err := exec.LookPath("bash"); err != nil {

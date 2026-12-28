@@ -6,15 +6,6 @@ import (
 )
 
 func TestWindowsPaths(t *testing.T) {
-	for _, c := range [][3]string{
-		{"windows", `C:\Users\me\.git\relevio`, "C:/Users/me/.git/relevio"},
-		{"windows", "C:/Users/me", "C:/Users/me"},
-		{"linux", `/home/a\b`, `/home/a\b`},
-	} {
-		if got := slashesFor(c[0], c[1]); got != c[2] {
-			t.Errorf("slashes on %s: %q", c[0], got)
-		}
-	}
 	for _, c := range [][3]string{{"windows", "/C:/a/v", "C:/a/v"}, {"linux", "/C:/a/v", "/C:/a/v"}, {"windows", "/tmp/v", "/tmp/v"}} {
 		if got := fileOfURL(c[0], c[1]); got != c[2] {
 			t.Errorf("file URL on %s: %q", c[0], got)

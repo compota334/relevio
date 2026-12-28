@@ -6,8 +6,11 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/compota334/relevio/internal/base"
 )
 
 // Does Claude Code summarize this session on its own? relevio turns that off
@@ -40,11 +43,15 @@ type compaction struct {
 
 // settingsLayers reads every layer, the lowest first. A file that is not a JSON
 // object is skipped, as Claude Code skips it.
+//
+// This runs on every tool call, and the legacy file holds everything Claude Code
+// remembers: hundreds of KB, or megabytes. It has only the switch, so it is not
+// even opened once a higher layer decided that.
 func settingsLayers(project string) []layer {
 	type place struct{ name, file string }
 	places := []place{
-		{"legacy", envPath("CLAUDE_CONFIG_DIR", homeDir()) + "/.claude.json"},
-		{"user", configDir() + "/settings.json"},
+		{"legacy", base.EnvPath("CLAUDE_CONFIG_DIR", base.HomeDir()) + "/.claude.json"},
+		{"user", base.ConfigDir() + "/settings.json"},
 		{"project", project + "/.claude/settings.json"},
 		{"local", project + "/.claude/settings.local.json"},
 	}
@@ -52,13 +59,17 @@ func settingsLayers(project string) []layer {
 		places = append(places, place{"managed", f})
 	}
 	var layers []layer
-	for _, at := range places {
-		if !isFile(at.file) {
+	decided := false
+	for _, at := range slices.Backward(places) {
+		if at.name == "legacy" && decided || !isFile(at.file) {
 			continue
 		}
 		data, err := os.ReadFile(at.file)
-		// Most files say nothing about it, and this runs on every tool call.
-		if err != nil || !bytes.Contains(data, []byte("autoCompact")) {
+		mention := "autoCompact"
+		if at.name == "legacy" {
+			mention = `"autoCompactEnabled"` // it has other keys that start the same
+		}
+		if err != nil || !bytes.Contains(data, []byte(mention)) {
 			continue
 		}
 		o, ok := parseObject(data)
@@ -68,7 +79,7 @@ func settingsLayers(project string) []layer {
 		l := layer{name: at.name, file: at.file}
 		if v, _ := o.get("autoCompactEnabled"); string(v) == "true" || string(v) == "false" {
 			on := string(v) == "true"
-			l.on = &on
+			l.on, decided = &on, true
 		}
 		// The legacy file holds only the switch.
 		if at.name != "legacy" {
@@ -86,6 +97,7 @@ func settingsLayers(project string) []layer {
 		}
 		layers = append(layers, l)
 	}
+	slices.Reverse(layers)
 	return layers
 }
 

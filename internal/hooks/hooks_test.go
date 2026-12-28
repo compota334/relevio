@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/compota334/relevio/internal/base"
 )
 
 // sandbox points every place the hooks read or write at a throwaway folder.
@@ -40,9 +42,9 @@ func write(t *testing.T, file, text string) {
 }
 
 func asWindows(t *testing.T) {
-	was := onWindows
-	onWindows = true
-	t.Cleanup(func() { onWindows = was })
+	was := base.OnWindows
+	base.OnWindows = true
+	t.Cleanup(func() { base.OnWindows = was })
 }
 
 func TestWindowOf(t *testing.T) {
@@ -187,8 +189,8 @@ func TestWindowsPaths(t *testing.T) {
 		`C:\Users\Ana B\.claude`: "C:/Users/Ana B/.claude", "/c/Users/ana": "C:/Users/ana", "/d": "D:/",
 		"/usr/bin": "/usr/bin", "C:/x": "C:/x", "": "",
 	} {
-		if got := slash(in); got != want {
-			t.Errorf("slash(%q) = %q, want %q", in, got, want)
+		if got := base.Slash(in); got != want {
+			t.Errorf("base.Slash(%q) = %q, want %q", in, got, want)
 		}
 	}
 	sandbox(t)
@@ -197,7 +199,7 @@ func TestWindowsPaths(t *testing.T) {
 		t.Error(got)
 	}
 	t.Setenv("CLAUDE_CONFIG_DIR", `C:\cfg`)
-	if got := configDir(); got != "C:/cfg" {
+	if got := base.ConfigDir(); got != "C:/cfg" {
 		t.Error(got)
 	}
 	p := payload{"transcript_path": json.RawMessage(`"C:\\Temp\\zcode-claude-hook-1\\t.jsonl"`)}

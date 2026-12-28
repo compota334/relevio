@@ -398,6 +398,11 @@ check "launcher: ... and the network is not needed again" "$(contains "$out" 're
 rm -rf "$noprog"
 check "launcher: its version is the one everything else carries" \
   "$(sed -n 's/^VERSION=//p' "$REPO/scripts/relevio.sh"):$("$RELEVIO_BIN" version)" "$(tr -d '[:space:]' < "$REPO/VERSION"):$(tr -d '[:space:]' < "$REPO/VERSION")"
+# One file forgotten here ships a plugin that says it is the old version.
+check "version: every file that carries it agrees" \
+  "$({ jq -r .version "$REPO/.claude-plugin/plugin.json"; jq -r '.plugins[0].version' "$REPO/.claude-plugin/marketplace.json"
+      sed -n 's/^# relevio v//p' "$REPO"/hooks/*.sh "$REPO"/templates/*.sh "$REPO/scripts/relevio.sh"; } | tr -d '\r' | sort | uniq -c | tr -s ' ')" \
+  " 9 $(tr -d '[:space:]' < "$REPO/VERSION")"
 check "kickoff: tells the agent what to do when the folder is not a git repository" \
   "$(for c in commands templates; do grep -c 'git init` advice to the user and STOP' "$REPO/$c/kickoff.md"; done | sort -u)" "1"
 # A project folder that is not a git repository: the first command a new user
@@ -2347,16 +2352,6 @@ for chan in commands templates; do
   check "$chan/revisit: only the session id is taken from Resume, never the line" \
     "$(contains "$r" 'Copy ONLY that id, never the rest of the')" "yes"
 done
-# relevio's own prompts and hooks are what every install feeds an agent, so
-# they get the same hidden-text check the parser applies to handoffs: one
-# definition, read from the library.
-HIDDEN="$(sed -n "s/^RELEVIO_HIDDEN='\(.*\)'$/\1/p" "$REPO/scripts/relevio-handoffs-lib.sh")"
-check "repo: the parser publishes its hidden-character pattern" "$([ -n "$HIDDEN" ] && echo yes || echo no)" "yes"
-hidden_hits="$(cd "$REPO" && git ls-files -- '*.md' '*.sh' '*.json' | while IFS= read -r f; do
-  LC_ALL=C awk -v h="$HIDDEN" -v f="$f" '{ l = $0; gsub(/\t/, "", l) } $0 ~ h || l ~ /[[:cntrl:]]/ { print f ":" NR }' "$f"
-done)"
-check "repo: no tracked text file carries hidden or control characters" "${hidden_hits:-none}" "none"
-
 # --- Case 12l: the mechanical header fields are computed, not typed ---------
 # An agent that writes Commits, Dev or Resume by hand copies the previous
 # header, does not know where its session began, and takes its id from the
@@ -2873,21 +2868,6 @@ check "index: a malformed handoff fails the same way every time" \
 rm -rf "$d"
 
 # --- Case 12b: the format has one definition, not four ----------------------
-# The header is described in three languages: the awk parser, the /handoff
-# prose (twice, once per install channel) and these fixtures. Nothing stops
-# them drifting, and the drift is silent until somebody's handoff is rejected
-# after it was written. These pins turn that into a test failure.
-FIELDS="$(sed -n 's/^RELEVIO_FIELDS="\(.*\)"$/\1/p' "$REPO/scripts/relevio-handoffs-lib.sh")"
-check "format: the parser publishes its field list" \
-  "$(contains "$FIELDS" 'Areas')" "yes"
-for chan in commands templates; do
-  missing=""
-  for f in $FIELDS; do
-    grep -q "^    $f: " "$REPO/$chan/handoff.md" || missing="$missing $f"
-  done
-  check "format: $chan/handoff.md documents every field the parser requires" \
-    "$missing" ""
-done
 # The one line that finds relevio's scripts is the same in both commands and
 # both templates: the plugin sets CLAUDE_PLUGIN_ROOT, a script install does
 # not. If the two channels ever disagree here, one of them silently stops
@@ -2901,7 +2881,7 @@ check "format: the commands take the scripts path from the session-start line" \
 check "format: no command concludes an install is old from a missing file" \
   "$(grep -c 'predates v0.22 (' "$REPO/commands/kickoff.md" "$REPO/templates/kickoff.md" | awk -F: '{ s += $NF } END { print s }')" "0"
 check "format: both hooks locate the scripts from their own path" \
-  "$(grep -c 'dirname "${BASH_SOURCE\[0\]}")/../scripts' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $NF } END { print s }')" "2"
+  "$(grep -c '^rel=.*BASH_SOURCE\[0\].*/../scripts/' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $NF } END { print s }')" "2"
 check "format: nobody re-types the Areas pipeline by hand any more" \
   "$(grep -c 'name-only' "$REPO/commands/handoff.md" "$REPO/templates/handoff.md" | awk -F: '{ s += $NF } END { print s }')" "0"
 

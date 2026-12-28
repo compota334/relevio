@@ -124,7 +124,7 @@ every handoff on every branch:
 | `.claude/scripts/relevio-archive-remote.sh` | Part of the archive: the encrypted copy off this machine (remote, push, verify, pull). Sourced, never run on its own. |
 | `.claude/scripts/relevio-archive-stamps.sh` | Part of the archive: timestamps (stamp, proof, proof-check). Sourced, never run on its own. |
 | `.claude/scripts/relevio-ots-helper.py` | Reads an OpenTimestamps proof without a Bitcoin node; run only with the archive's own Python. |
-| `.claude/scripts/relevio-handoffs-lib.sh` | Shared library for the scripts above (sourced, not run). |
+| `.claude/scripts/relevio-handoffs-lib.sh` | Helpers shared by the archive scripts (sourced, not run). |
 | `docs/handoff/README.md` | A short note for whoever opens the folder without knowing relevio. Written once, with the first handoff. |
 
 > **About `docs/handoff/` in this repository:** relevio is developed with

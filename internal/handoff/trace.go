@@ -27,7 +27,7 @@ func runTrace(out *bufio.Writer, args []string) error {
 		default:
 			given = true
 			if a != "" {
-				paths = append(paths, slashes(a))
+				paths = append(paths, base.Slash(a))
 			}
 		}
 	}

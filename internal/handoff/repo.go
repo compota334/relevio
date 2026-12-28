@@ -2,7 +2,6 @@ package handoff
 
 import (
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
@@ -17,6 +16,18 @@ const (
 type ref struct {
 	name, id string
 	points   string // the ref it is an alias of, as refs/remotes/origin/HEAD is
+}
+
+// branch is the bare name of a branch here or on origin, "" for any other ref.
+func (one ref) branch() string {
+	name, is := strings.CutPrefix(one.name, localRefs)
+	if !is {
+		name, is = strings.CutPrefix(one.name, remoteRefs)
+	}
+	if !is || name == "HEAD" {
+		return ""
+	}
+	return name
 }
 
 // repo is what one run knows about the project: read once, asked many times.
@@ -51,7 +62,6 @@ func openRepo() (*repo, error) {
 			r.top, r.gitDir, _ = strings.Cut(out, "\n")
 		case 1:
 			r.state, err = base.StateDir("")
-			r.state = slashes(r.state)
 		case 2:
 			out, err = base.Git("", "config", "--list", "--null")
 			r.config = parseConfig(out)
@@ -123,22 +133,22 @@ func (r *repo) loadRefs() error {
 	return nil
 }
 
-// slashes writes a path the way git and every shell read it. Windows paths reach
-// the user in commands to copy, where a backslash is an escape.
-func slashes(path string) string { return slashesFor(runtime.GOOS, path) }
-
-func slashesFor(system, path string) string {
-	if system != "windows" {
-		return path // there a backslash is an ordinary character
-	}
-	return strings.ReplaceAll(path, `\`, "/")
-}
-
 // file is the path on disk of a path inside the repository.
 func (r *repo) file(path string) string { return filepath.Join(r.top, filepath.FromSlash(path)) }
 
 // log runs git log, whatever the user's own settings add to its output, and with
 // real folder names ("diseño") instead of git's escapes.
 func log(dir string, args ...string) (string, error) {
-	return base.Git(dir, append([]string{"-c", "log.showSignature=false", "-c", "core.quotePath=false", "log"}, args...)...)
+	out, err := logOf(dir, nil, args...)
+	return strings.TrimRight(string(out), "\r\n"), err
+}
+
+// logOf is log with raw output and a list of commits on its standard input.
+func logOf(dir string, commits []string, args ...string) ([]byte, error) {
+	var stdin []byte
+	if commits != nil {
+		stdin = []byte(strings.Join(commits, "\n") + "\n")
+		args = append([]string{"--stdin"}, args...)
+	}
+	return base.GitBytes(dir, stdin, append([]string{"-c", "log.showSignature=false", "-c", "core.quotePath=false", "log"}, args...)...)
 }

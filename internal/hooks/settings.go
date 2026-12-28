@@ -6,6 +6,8 @@ import (
 	"math"
 	"os"
 	"path"
+
+	"github.com/compota334/relevio/internal/base"
 )
 
 // Two Claude Code defaults destroy what relevio exists to keep, and each is
@@ -78,7 +80,7 @@ func safeValue(raw json.RawMessage) string {
 // ensureSettings sets the keys that are missing and returns the notice for the
 // agent, or nothing when they were all right already.
 func ensureSettings(compactionToo bool) string {
-	file := configDir() + "/settings.json"
+	file := base.ConfigDir() + "/settings.json"
 	info, err := os.Lstat(file)
 	missing := err != nil
 	link := !missing && info.Mode()&os.ModeSymlink != 0
