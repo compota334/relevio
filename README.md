@@ -468,8 +468,7 @@ session id the payload carries). This requires `python3` on the PATH. If the
 database or python3 is missing, relevio says so loudly once per session
 instead of failing silently; a nonstandard database location can be pointed
 at with the `RELEVIO_ZCODE_DB` environment variable. GLM models get their
-real windows from the same table as everything else (GLM-5.2/5.3 at 1M,
-GLM-5.1/4.6 at 200k); an unrecognized model gets the raw running count, as
+real windows from the same table as everything else; an unrecognized model gets the raw running count, as
 always. Note that ZCode ignores project-level hooks by design, so the script
 installer does NOT work there: the plugin is the only path.
 

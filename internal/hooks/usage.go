@@ -89,7 +89,7 @@ func zcodeUsage(db, session string) (int64, error) {
     'SELECT computed_total_tokens FROM model_usage'
     ' WHERE session_id=? AND computed_total_tokens > 0 ORDER BY rowid DESC LIMIT 1',
     (sys.argv[2],)).fetchone()
-print(row[0] if row and row[0] is not None else '')
+print(row[0] if row else '')
 `, db, session)
 	if err != nil {
 		return 0, err
