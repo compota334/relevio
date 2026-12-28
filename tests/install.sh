@@ -910,6 +910,9 @@ con.execute('INSERT INTO model_usage VALUES (?, "t1", "GLM-5.3", 900000)',
             (sys.argv[2],))
 con.execute('INSERT INTO model_usage VALUES (?, "t2", "GLM-5.3", 150000)',
             (sys.argv[2],))
+# A cancelled call leaves a row with no tokens: it must not hide the last count.
+con.execute('INSERT INTO model_usage VALUES (?, "t3", "GLM-5.3", 0)',
+            (sys.argv[2],))
 con.commit()
 PY
   printf '{"message":{"content":[{"text":"decoy, no usage here","type":"text"}],"role":"user"}}\n' > "$d/decoy-transcript.jsonl"

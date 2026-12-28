@@ -463,8 +463,8 @@ Done. Next steps:
      --private to gitignore all of it instead.
   4. The hooks, slash commands and scripts are relevio's files and --update
      replaces them whole: put your own project instructions in CLAUDE.md, which relevio
-     never touches. The exact messages relevio sends the agent are readable in
-     .claude/hooks/*.sh (and documented in the README).
+     never touches. The exact messages relevio sends the agent are in its source,
+     internal/hooks (docs/reference.md says when each one is sent).
   5. To keep an encrypted copy of every conversation (outside the repository,
      so Claude Code's own cleanup cannot lose them), run once, in your own
      terminal, never through the agent:

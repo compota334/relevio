@@ -80,12 +80,13 @@ func answer(line []byte) (used int64, model string, ok bool) {
 
 // zcodeUsage reads the last count ZCode recorded for a session: the input and
 // output of its last model call, which is what the context holds now. 0 means no
-// call is recorded yet. The transcript ZCode names is a throwaway file with no
+// call is recorded yet. A call that failed or was cancelled leaves a row with 0
+// tokens, which says nothing about the context: the last real count still holds. The transcript ZCode names is a throwaway file with no
 // usage in it (docs/2026-08-26_zcode-investigation.md).
 func zcodeUsage(db, session string) (int64, error) {
 	out, err := python(openZCodeDB+`row = con.execute(
     'SELECT computed_total_tokens FROM model_usage'
-    ' WHERE session_id=? ORDER BY rowid DESC LIMIT 1',
+    ' WHERE session_id=? AND computed_total_tokens > 0 ORDER BY rowid DESC LIMIT 1',
     (sys.argv[2],)).fetchone()
 print(row[0] if row and row[0] is not None else '')
 `, db, session)
@@ -121,7 +122,7 @@ func lower(s string) string {
 }
 
 // windowOf is the context window of a model, or 0 when relevio does not know it
-// (Anthropic's catalog as of 2026-12, Z.ai's as of 2026-08). 0 is never replaced
+// (Anthropic's catalog as of 2026-12, Z.ai's as of 2026-12-28). 0 is never replaced
 // by a likely size: a wrong one either cries STOP at a real 20% or stays silent
 // past a real 100%.
 func windowOf(model string) int64 {
@@ -143,9 +144,9 @@ func windowOf(model string) int64 {
 	}
 	// GLM ids are matched whole: its variants differ in window (4.5-air has 128k).
 	switch model {
-	case "glm-5.2", "glm-5.3":
+	case "glm-5.2", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx", "glm-5.4":
 		return 1_000_000
-	case "glm-5.1", "glm-4.6":
+	case "glm-5.1", "glm-5", "glm-4.7", "glm-4.6":
 		return 200_000
 	}
 	return 0

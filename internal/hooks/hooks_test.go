@@ -52,7 +52,7 @@ func TestWindowOf(t *testing.T) {
 		"claude-opus-5-6": 1_000_000, "claude-sonnet-5-6": 1_000_000, "claude-haiku-5-5": 1_000_000,
 		"claude-fable-5-2": 1_000_000, "claude-opus-4-8": 1_000_000, "us.anthropic.claude-sonnet-4-6-v1:0": 1_000_000,
 		"claude-haiku-4-5-20251001": 200_000, "claude-haiku-4-5[1m]": 1_000_000, "claude-opus-4-5": 0,
-		"glm-5.3": 1_000_000, "glm-4.6": 200_000, "glm-4.5-air": 0, "glm-5.2-air": 0, "claude-haiku-9": 0, "": 0,
+		"glm-5.3": 1_000_000, "glm-5.4": 1_000_000, "glm-5.4-air": 0, "glm-4.7": 200_000, "glm-4.6": 200_000, "glm-4.5-air": 0, "glm-5.2-air": 0, "claude-haiku-9": 0, "": 0,
 	} {
 		if got := windowOf(model); got != want {
 			t.Errorf("windowOf(%q) = %d, want %d", model, got, want)
@@ -62,7 +62,7 @@ func TestWindowOf(t *testing.T) {
 
 func TestZcodeModel(t *testing.T) {
 	for id, want := range map[string]string{
-		"builtin:zai/GLM-5.3-max": "glm-5.3", "builtin:GLM-4.6": "glm-4.6", "zai/glm-5.2-high": "glm-5.2",
+		"builtin:zai/GLM-5.3-max": "glm-5.3", "zai-api/GLM-5.4-high": "glm-5.4", "builtin:GLM-4.6": "glm-4.6", "zai/glm-5.2-high": "glm-5.2",
 		"builtin:zai/GLM-4.5-air": "glm-4.5-air", "": "",
 	} {
 		if got := zcodeModel(id); got != want {
