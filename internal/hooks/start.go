@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/compota334/relevio/internal/archive"
 	"github.com/compota334/relevio/internal/base"
 )
 
@@ -155,20 +155,11 @@ func (o *opening) canMeasure() bool {
 
 // archive sweeps this repository's sessions into the encrypted archive, in the
 // background, and returns its notice: a background run cannot speak for itself.
-// relevio-archive.sh does all of it. Its exit code is not read, as its status
-// file already tells of a failure.
 func (o *opening) archive(notice bool) string {
-	file := archiveScript(o.host, o.transcript, o.scripts)
-	if file == "" {
+	if !archives(o.host, o.transcript) || o.scripts == "" {
 		return ""
 	}
-	args := []string{file, "session-start", "--project", o.project, "--transcript", o.transcript}
-	if !notice {
-		args = append(args, "--no-notice")
-	}
-	out, _ := exec.Command("bash", args...).Output()
-	line, _, _ := strings.Cut(string(out), "\n")
-	return line
+	return archive.SessionStart(o.project, o.transcript, notice)
 }
 
 // closedBy is the newest handoff whose Resume field names this session, made

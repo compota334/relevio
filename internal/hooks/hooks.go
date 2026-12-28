@@ -203,19 +203,10 @@ from urllib.parse import quote
 con = sqlite3.connect('file:%s?mode=ro' % quote(sys.argv[1]), uri=True)
 `
 
-// archiveScript is relevio-archive.sh, or "" where it cannot run. It is still a
-// bash program, and Windows is not offered it yet. It reads only Claude Code's
-// transcripts: not ZCode's, nor a host that names none.
-func archiveScript(host, transcript, scripts string) string {
-	file := scripts + "/relevio-archive.sh"
-	if base.OnWindows || host == zcode || transcript == "" || scripts == "" || !readable(file) {
-		return ""
-	}
-	if _, err := exec.LookPath("bash"); err != nil {
-		return ""
-	}
-	return file
-}
+// archives says whether the encrypted archive has anything to do with this
+// session: it keeps only Claude Code's transcripts, not ZCode's, nor those of a
+// host that names none.
+func archives(host, transcript string) bool { return host != zcode && transcript != "" }
 
 // commandsDir is beside the scripts in both ways of installing relevio.
 func commandsDir(scripts string) string { return path.Dir(scripts) + "/commands" }

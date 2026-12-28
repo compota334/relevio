@@ -208,12 +208,12 @@ func TestWindowsPaths(t *testing.T) {
 	}
 }
 
-func TestNoArchiveOnWindows(t *testing.T) {
-	dir := sandbox(t)
-	write(t, dir+"/scripts/relevio-archive.sh", "exit 0\n")
-	asWindows(t)
-	if got := archiveScript(script, "/t.jsonl", dir+"/scripts"); got != "" {
-		t.Errorf("the archive is offered on Windows: %s", got)
+func TestWhatIsArchived(t *testing.T) {
+	if !archives(script, "/t.jsonl") || !archives(plugin, "/t.jsonl") {
+		t.Error("a Claude Code session is left out")
+	}
+	if archives(zcode, "/t.jsonl") || archives(script, "") {
+		t.Error("a session that is not Claude Code's is archived")
 	}
 }
 

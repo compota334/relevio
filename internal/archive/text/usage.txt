@@ -1,0 +1,56 @@
+relevio: an encrypted archive of every Claude Code conversation on this
+machine, so a session Claude Code deleted can be put back and resumed.
+
+Each session is compressed and encrypted with age to two keys: a main key,
+itself protected by a passphrase, and a recovery key that only you keep.
+Archiving needs neither: it encrypts to their public halves, so the hooks
+that archive in the background never hold a secret. Anything that needs a
+secret (setup, restore, keys) runs only in your own terminal.
+
+The archive lives in ~/.relevio (or $RELEVIO_HOME), outside every git
+repository. Lose both the passphrase and the recovery key and the archive is
+gone: nobody, relevio included, can open it.
+
+Usage: relevio-archive.sh <command>
+  setup     create the keys (your terminal only: asks for a passphrase)
+  status    is archiving set up, on and healthy; exit 1 when it is not
+  backfill  archive every conversation already on this machine, now
+  list [q]  what is archived (filter by id prefix, folder or cwd); decrypts nothing
+  restore <id> [--recovery] [--generation <file>] [--folder <f>] [--replace]
+            put an archived session back so claude --resume finds it
+            (your terminal only)
+  keys check [--recovery] | passphrase | reset | rotate-recovery
+            test a key, change the passphrase, start over with the
+            recovery key when the passphrase is lost, or replace a leaked
+            recovery key (your terminal only)
+  forget <id>  remove a session from the archive for good (your terminal only)
+  remote connect b2 <bucket> | s3 <bucket> <endpoint> [provider] | gdrive [folder]
+            connect a cloud account in one step (your terminal: asks only
+            the cloud key), then send everything
+  remote set folder <path> | set rclone <remote:path> | status | off
+            an encrypted copy off this machine: a folder a sync client
+            mirrors (Drive, Dropbox, OneDrive...), or any rclone remote
+  push [--limit n]   send what is new to the copy (runs by itself after
+            every archiving run once a copy is set)
+  verify [--sample n]  check the copy: every bundle by the provider's checksum,
+            a random sample downloaded, and the catalog
+  pull folder <path> | rclone <remote:path> [--machine id] [--recovery]
+            a new computer: bring the whole archive back from the copy
+            into an empty home (your terminal only: asks for a key)
+  stamp setup | status | now | backfill | off
+            OpenTimestamps: prove each archived conversation existed no
+            later than a Bitcoin block (stamped in daily batches)
+  proof <id> [--out <folder>] [--folder <f>] [--recovery]  a folder anyone can check: the
+            conversation, its salt, the stamped leaf and its proof
+  proof-check <folder>  check a proof folder here, with two Bitcoin explorers
+  off       stop archiving new sessions (what is archived stays)
+  on        start again after off
+  sync      what the hooks run: --session <id> --transcript <path> [--wait-stable],
+            --repo <dir>, --folder <project folder name>, --all, or
+            --from-start --project <dir> --transcript <path>; --detach runs it
+            in the background
+  guide     how an AI assistant runs the archive for the user: what it may run
+            itself, what only the user may type, and how to walk them through it
+  notice    the one-line session-start notice, or nothing
+  session-start --project <dir> --transcript <path> [--no-notice]
+            what the session-start hook runs: the notice, then the sweep

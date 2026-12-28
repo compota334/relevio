@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/compota334/relevio/internal/archive"
 	"github.com/compota334/relevio/internal/base"
 	"github.com/compota334/relevio/internal/handoff"
 	"github.com/compota334/relevio/internal/hooks"
@@ -14,7 +15,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: relevio <hook|open|index|trace|areas|header|migrate|version> [arguments]")
+		fmt.Fprintln(os.Stderr, "usage: relevio <hook|open|index|trace|areas|header|migrate|archive|version> [arguments]")
 		os.Exit(2)
 	}
 	name, args := os.Args[1], os.Args[2:]
@@ -23,6 +24,8 @@ func main() {
 		fmt.Println(base.Version)
 	case "hook":
 		os.Exit(hooks.Run(args))
+	case "archive":
+		os.Exit(archive.Run(args))
 	default:
 		os.Exit(handoff.Run(name, args))
 	}
