@@ -646,14 +646,13 @@ check "close-out: agents are closed before the handoff is written" \
   "$(contains "$hard" '^1\. Close your agents first'):$(contains "$hard" '^3\. Then write the handoff'):$(contains "$hard" '^5\. Give the user the close-out')" "yes:yes:yes"
 check "close-out: the 85% notice closes them before anything else" \
   "$(contains "$late" 'still free. If any agent is still running, close it before anything else')" "yes"
-for m in "$hard" "$late" "$(cat "$REPO/commands/handoff.md")" "$(cat "$REPO/templates/handoff.md")"; do
-  check "close-out: ... and no close-out command is given while one runs" \
-    "$(contains "$m" 'Never give the close-out commands while an agent is running')" "yes"
+check "close-out: neither message lets the close-out commands go out while one runs" \
+  "$(contains "$hard" 'Never give the close-out commands while an agent is running'):$(contains "$late" 'Never give the close-out commands while an agent is running')" "yes:yes"
+for m in "$hard" "$late"; do
+  n=$(printf '%s' "$m" | wc -c | tr -d ' ')
+  check "close-out: the message stays within what a host delivers ($n <= $INJECT_BUDGET)" \
+    "$([ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"
 done
-check "close-out: the command closes agents before it writes" \
-  "$(for c in commands templates; do awk '/close this session.s agents/ { a = NR } /^Write a handoff for the next agent/ { print (a && a < NR) }' "$REPO/$c/handoff.md"; done | sort -u)" "1"
-check "close-out: the messages stay within what a host delivers ($(printf %s "$hard" | wc -c | tr -d ' '))" \
-  "$([ "$(printf %s "$hard" | wc -c)" -le "$INJECT_BUDGET" ] && [ "$(printf %s "$late" | wc -c)" -le "$INJECT_BUDGET" ] && echo yes)" "yes"
 
 # --- Case 9a: automatic compaction turned back on ----------------------------
 # relevio turns Claude Code's automatic compaction off, but a layer it does not
@@ -1322,6 +1321,11 @@ for f in commands/handoff.md templates/handoff.md; do
     "$(contains "$(cat "$REPO/$f")" 'runs when the USER asks for it')" "yes"
   check "handoff: $f rejects finishing a task as a reason" \
     "$(contains "$(cat "$REPO/$f")" 'Finishing a task is not one of those')" "yes"
+  check "handoff: $f closes the agents before it writes" \
+    "$(grep -oE "close this session's agents|^Write a handoff for the next agent" "$REPO/$f" | paste -sd: -)" \
+    "close this session's agents:Write a handoff for the next agent"
+  check "handoff: $f gives no close-out command while an agent runs" \
+    "$(contains "$(cat "$REPO/$f")" 'Never give the close-out commands while an agent is running')" "yes"
 done
 
 # The reference and the team guide live in docs/, linked from the README.

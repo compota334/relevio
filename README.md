@@ -149,11 +149,11 @@ every handoff on every branch:
   new user requests stay welcome at any size. Writing the handoff is
   explicitly NOT asked for yet.
 - **Close before the wall.** At 80% the full close-out checklist arrives (its
-  first appearance: nothing before it teaches the close-out): bring the work
-  to a coherent stopping point, then a dated handoff with commit hashes,
-  lessons and pending work in order, the regenerated index, the commit and
-  push (after the handoff, never cutting work mid-change), and literal
-  copy-paste instructions for the human.
+  first appearance: nothing before it teaches the close-out): close the agents
+  still running, bring the work to a coherent stopping point, then a dated
+  handoff with commit hashes, lessons and pending work in order, the
+  regenerated index, the commit and push (after the handoff, never cutting work
+  mid-change), and literal copy-paste instructions for the human.
 - **Never work in an archived session.** A conversation closed with a handoff
   is an archive to ask questions of. One that was merely interrupted (the app
   or the computer restarted mid-work) is not: the agent carries on where it
@@ -387,7 +387,8 @@ new session, first message: /kickoff, with your task if you have one
   -> hook at 70%: the sweet spot. Max understanding loaded + plenty of free
      window: finish and polish what is open, new requests welcome at any
      size; the handoff is explicitly NOT asked for yet
-  -> hook at 80%: the full close-out checklist arrives, its first appearance;
+  -> hook at 80%: the full close-out checklist arrives, its first appearance,
+     starting with closing the agents still running;
      there are still ~200k free tokens, so it says no rushing, and the
      commit comes AFTER the handoff, never cutting work mid-change
   -> agent writes docs/handoff/YYYY-MM-DD_<short-title>.md (same title as the
