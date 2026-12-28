@@ -541,10 +541,11 @@ check "context-warn: hard carries the full handoff instructions" \
   "$(printf '%s' "$cw_out" | grep -c 'docs/handoff/YYYY-MM-DD')" "1"
 check "context-warn: hard tells the agent not to rush" \
   "$(printf '%s' "$cw_out" | grep -c 'no rushing, no skipped steps')" "1"
-# The commit comes AFTER the handoff (step 3), never in step 1: an early
-# commit order made agents cut work mid-change to obey it.
+# The commit comes AFTER the handoff (step 4), never where the session's own work
+# is brought to a stop (step 2): an early commit order made agents cut work
+# mid-change to obey it. Step 1 is about the session's agents.
 check "context-warn: hard does not ask to commit before the handoff" \
-  "$(printf '%s' "$cw_out" | grep '^1\.' | grep -c 'commit')" "0"
+  "$(printf '%s' "$cw_out" | grep '^2\. Bring the work' | grep -c .):$(printf '%s' "$cw_out" | grep '^2\.' | grep -c 'commit')" "1:0"
 # The last guards (85, 90, 95, 99%) describe what a full window really does.
 # relevio turns automatic compaction off, so "auto-compact is imminent" was a
 # promise that never came true: the next message fails as too long instead.
@@ -637,6 +638,22 @@ check "context-warn: ... it tells the agent to leave that decision to the user" 
 check "context-warn: raw-count speaks once below the first 100k mark" \
   "$(cw 60000 raw0 some-unknown-model)" ""
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
+
+# An orchestrator once closed its session and left its agents working with nobody
+# in charge. They go first, in both messages and in the command.
+hard="$(cw 810000 agents)"; late="$(cw 860000 agents85)"
+check "close-out: agents are closed before the handoff is written" \
+  "$(contains "$hard" '^1\. Close your agents first'):$(contains "$hard" '^3\. Then write the handoff'):$(contains "$hard" '^5\. Give the user the close-out')" "yes:yes:yes"
+check "close-out: the 85% notice closes them before anything else" \
+  "$(contains "$late" 'still free. If any agent is still running, close it before anything else')" "yes"
+for m in "$hard" "$late" "$(cat "$REPO/commands/handoff.md")" "$(cat "$REPO/templates/handoff.md")"; do
+  check "close-out: ... and no close-out command is given while one runs" \
+    "$(contains "$m" 'Never give the close-out commands while an agent is running')" "yes"
+done
+check "close-out: the command closes agents before it writes" \
+  "$(for c in commands templates; do awk '/close this session.s agents/ { a = NR } /^Write a handoff for the next agent/ { print (a && a < NR) }' "$REPO/$c/handoff.md"; done | sort -u)" "1"
+check "close-out: the messages stay within what a host delivers ($(printf %s "$hard" | wc -c | tr -d ' '))" \
+  "$([ "$(printf %s "$hard" | wc -c)" -le "$INJECT_BUDGET" ] && [ "$(printf %s "$late" | wc -c)" -le "$INJECT_BUDGET" ] && echo yes)" "yes"
 
 # --- Case 9a: automatic compaction turned back on ----------------------------
 # relevio turns Claude Code's automatic compaction off, but a layer it does not

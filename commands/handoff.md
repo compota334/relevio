@@ -8,6 +8,20 @@ reasons. If you reached this on your own initiative, stop and ask the user
 first: a session with window left is worth keeping, and a handoff nobody
 wanted costs them the rest of it.
 
+Before writing anything, close this session's agents. One that already finished
+needs nothing. For each one still running:
+
+1. Tell it to save its work (commit, and push if the project has a remote) and to
+   stop its own background tasks.
+2. Check its folder yourself, do not take its word: `git status --short` prints
+   nothing, and no commit is left unpushed.
+3. Stop it.
+
+Then stop this session's own timers (wake-ups, loops, scheduled prompts) and
+background tasks. What an agent left half done goes in the handoff, with its
+branch. If one will not save or stop, tell the user which one and what is at
+risk, and wait. Never give the close-out commands while an agent is running.
+
 Write a handoff for the next agent: you are passing the baton. Sessions close
 BEFORE auto-compact so the conversation keeps its full context and stays
 reopenable; the handoff is the written memory the next session starts from.
