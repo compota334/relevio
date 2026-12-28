@@ -291,3 +291,22 @@ func TestAReplacedKeyCannotComeBack(t *testing.T) {
 	}
 	alone.refuses("both your keys", leaked, "pull", "folder", cloud, "--recovery")
 }
+
+// Up to v0.27 a catalog that did not arrive was taken for sent. The first push of
+// this version puts such a copy right.
+func TestAnOlderCopyLeftBehindIsPutRight(t *testing.T) {
+	m, cloud := withCopy(t)
+	catalog := m.only(cloud + "/machines/*/catalog.age")
+	behind, _ := os.ReadFile(catalog)
+	a, _ := m.open("")
+	hash := a.config("catalog_hash")
+	m.transcript("-p", two, "{}\n")
+	m.must("", "sync", "--all")
+	os.WriteFile(catalog, behind, 0o600)
+	a.configSet("catalog_hash", hash)
+	a.configUnset("catalog_sent")
+	m.must("", "push")
+	if fileHash(catalog) == sha256Hex(behind) {
+		t.Error("the copy still does not know of the last conversation")
+	}
+}

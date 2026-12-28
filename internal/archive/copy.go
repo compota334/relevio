@@ -33,7 +33,7 @@ var (
 	catalogFiles = []string{"index.tsv", "folders.tsv", "forgotten.tsv", "remote.tsv", "stamps.tsv"}
 	keyFiles     = []string{"main.age", "recipients.txt", "recipients.mac"}
 	// copyKeys describe what the copy holds; setting another one forgets them.
-	copyKeys = []string{"catalog_seq", "catalog_hash", "catalog_stamps", "sent_main.age", "sent_recipients.txt", "sent_recipients.mac", "readme_sent", "remote_audit_at", "catalog_owed"}
+	copyKeys = []string{"catalog_seq", "catalog_hash", "catalog_stamps", "sent_main.age", "sent_recipients.txt", "sent_recipients.mac", "readme_sent", "remote_audit_at", "catalog_sent"}
 )
 
 // upload is one line of remote.tsv: a bundle in the copy, and what it was when it
@@ -235,14 +235,16 @@ func (a *archive) push(limit int, audit bool) error {
 	return nil
 }
 
-// oweCatalog notes that the copy is about to change, until a catalog that says so
-// arrives there. It is written down BEFORE the change is, because a send can be cut
-// at any point, and the next one finds nothing new to send.
+// oweCatalog takes back that the copy's catalog is up to date, until one that tells
+// of what is about to change arrives there. It is written down BEFORE the change is,
+// because a send can be cut at any point, and the next one finds nothing new to send.
+// An archive from before this mark has none, so its next push sends a catalog: the
+// one in its copy may have been left behind.
 func (a *archive) oweCatalog() error {
-	if a.config("catalog_owed") == "1" {
+	if a.config("catalog_sent") == "" {
 		return nil
 	}
-	return a.configSet("catalog_owed", "1")
+	return a.configUnset("catalog_sent")
 }
 
 // atOnce is how many bundles are sent before they are written down as sent: what a
@@ -364,7 +366,7 @@ func (a *archive) pushCatalog(there map[string]string) error {
 	if exists(a.home + "/stamps.tsv") {
 		stamps = fileHash(a.home + "/stamps.tsv")
 	}
-	if a.config("catalog_owed") != "1" && a.config("catalog_seq") != "" && stamps == a.config("catalog_stamps") &&
+	if a.config("catalog_sent") == "1" && stamps == a.config("catalog_stamps") &&
 		(there == nil || there["catalog.age"] == a.config("catalog_hash")) {
 		return nil
 	}
@@ -386,7 +388,7 @@ func (a *archive) pushCatalog(there map[string]string) error {
 	if err := a.configSet("catalog_stamps", stamps); err != nil {
 		return err
 	}
-	return a.configUnset("catalog_owed")
+	return a.configSet("catalog_sent", "1")
 }
 
 // writeCatalog packs all that a new machine needs to know of the copy, encrypted

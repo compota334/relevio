@@ -306,7 +306,7 @@ func (a *archive) installCatalog(t *transport, machine, catalog string, files ma
 	}
 	set := [][2]string{
 		{"machine", machine}, {"copy_salt", valueIn(files["META"], "copy_salt ")}, {"remote_kind", t.kind},
-		{"remote_target", t.target}, {"remote_hash", t.hash}, {"catalog_seq", valueIn(files["META"], "seq ")}, {"catalog_hash", sum},
+		{"remote_target", t.target}, {"remote_hash", t.hash}, {"catalog_seq", valueIn(files["META"], "seq ")}, {"catalog_hash", sum}, {"catalog_sent", "1"},
 	}
 	if t.kind == "rclone" {
 		set = append(set, [2]string{"rclone", t.rclone})
