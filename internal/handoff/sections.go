@@ -119,3 +119,26 @@ func saysPending(heading string, strict bool) bool {
 	words := notLetters.ReplaceAllString(" "+strings.ToLower(name)+" ", " ")
 	return pendingName.MatchString(words) || (!strict && pendingWord.MatchString(words))
 }
+
+// sectionNamed is what stands under a "## " heading of the first page, without
+// blank lines, and nothing when all it says is that there is nothing.
+func sectionNamed(content, heading string) []string {
+	var section []string
+	inside, fence := false, false
+	for _, line := range splitLines(content) {
+		if fenceLine.MatchString(line) {
+			fence = !fence
+		}
+		if !fence && strings.HasPrefix(line, "## ") {
+			inside = strings.TrimSpace(line[3:]) == heading
+			continue
+		}
+		if inside && !blank(line) {
+			section = append(section, line)
+		}
+	}
+	if len(section) == 1 && strings.EqualFold(strings.Trim(section[0], " .\t\r"), "none") {
+		return nil
+	}
+	return section
+}

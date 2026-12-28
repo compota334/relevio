@@ -18,7 +18,7 @@ TEMPLATES=(context-warn.sh session-start.sh session-end.sh handoff.md kickoff.md
 # Since v0.22 the library index is generated rather than hand-edited, so the
 # commands need the generator next to them. These live in scripts/, not
 # templates/: both install channels ship the same copy.
-SCRIPTS=(relevio.sh relevio-checksums.txt relevio-handoffs-lib.sh relevio-index.sh relevio-trace.sh relevio-open.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
+SCRIPTS=(relevio.sh relevio-checksums.txt relevio-handoffs-lib.sh relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
 STAMPED=(context-warn.sh session-start.sh session-end.sh)
 # Legacy markers: only ever used to REMOVE the pre-v0.18 block from CLAUDE.md.
 MARK_START="<!-- relevio:start -->"

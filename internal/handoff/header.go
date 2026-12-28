@@ -17,6 +17,7 @@ var fields = strings.Fields("Session Date Dev Branch Commits Areas Resume Topics
 // record is a header that was read. path is printable, and safe to put in a
 // command: a file whose name is not is refused.
 type record struct {
+	copy                                                                      place // where the copy that was read is; the catalog fills it in
 	path, session, date, dev, branch, commits, areas, resume, topics, summary string
 }
 
