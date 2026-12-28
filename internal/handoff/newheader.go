@@ -49,7 +49,7 @@ func runHeader(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	resume, err := resumeLine(id, noID)
+	resume, err := r.resumeLine(id, noID)
 	if err != nil {
 		return err
 	}
@@ -109,10 +109,11 @@ Summary: <fill in: one line, and no vertical bar character>
 // likelyDev is the short name to use when nobody recorded one, and where it came
 // from. A close-out often has no one watching, and one that stops here leaves no
 // handoff at all. The name this person signed before goes first: a name spelled
-// two ways splits one person's sessions in two.
+// two ways splits one person's sessions in two. Only this machine's branches are
+// read: anybody who pushes can write somebody else's email in a commit.
 func (r *repo) likelyDev() (name, source string) {
 	if me := r.config["user.email"]; me != "" {
-		added, _ := log(r.top, "--all", "--diff-filter=A", "--no-renames", "--fixed-strings", "--author=<"+me+">", "--format=%H", "--name-only", "-20", "--", folder)
+		added, _ := log(r.top, "--branches", "--diff-filter=A", "--no-renames", "--fixed-strings", "--author=<"+me+">", "--format=%H", "--name-only", "-20", "--", folder)
 		commit := ""
 		for _, line := range splitLines(added) {
 			if isHash(line) {
@@ -122,8 +123,8 @@ func (r *repo) likelyDev() (name, source string) {
 				if err != nil {
 					break
 				}
-				if dev := looseIdentity(string(got.data)).dev; devName.MatchString(dev) {
-					return dev, "their last handoff"
+				if dev := looseIdentity(string(got.data)).dev; len(dev) <= 32 && devName.MatchString(dev) {
+					return dev, "the last handoff committed with their email"
 				}
 			}
 		}
@@ -135,7 +136,7 @@ func (r *repo) likelyDev() (name, source string) {
 	return name, "git's user.name"
 }
 
-func resumeLine(id string, noID bool) (string, error) {
+func (r *repo) resumeLine(id string, noID bool) (string, error) {
 	switch {
 	case noID && id != "":
 		return "", base.Failf("give a session id or --no-session-id, not both")
@@ -143,7 +144,11 @@ func resumeLine(id string, noID bool) (string, error) {
 		return "unknown (this session had no id to record)", nil
 	case id == "":
 		return "", base.Failf(`no session id given. relevio states it at session start, on the line beginning "SESSION ID". If that line is not in your context, the session began before relevio v0.24.5: rerun with --no-session-id, and say so to the user.`)
-	case claudeID.MatchString(id):
+	case claudeID.MatchString(id): // Codex ids have the same form
+		content, _ := os.ReadFile(filepath.Join(r.state, "sessions", id))
+		if _, _, host, _ := startRecord(string(content)); host == "codex" {
+			return "codex resume " + id, nil
+		}
 		return "claude --resume " + id, nil
 	case zcodeID.MatchString(id):
 		return id + " (reopen it from ZCode's session list)", nil
@@ -156,12 +161,8 @@ func resumeLine(id string, noID bool) (string, error) {
 func (r *repo) sessionStart(id string, noID bool, since string) (int64, string, error) {
 	fail := func(format string, a ...any) (int64, string, error) { return 0, "", base.Failf(format, a...) }
 	if since != "" {
-		out, _ := base.Git(r.top, "rev-parse", "--since="+since)
-		at, is := strings.CutPrefix(out, "--max-age=")
-		if n, err := strconv.ParseInt(at, 10, 64); is && err == nil {
-			return n, "", nil
-		}
-		return fail(`git does not read "%s" as a date. Use a form such as "2026-10-15 09:30".`, base.Safe(since))
+		at, err := r.dateOf(since)
+		return at.Unix(), "", err
 	}
 	if noID {
 		return fail(`with --no-session-id there is no start record to read, so give the session's start with --since "<date>" (ask the user if you do not know it).`)
@@ -171,7 +172,7 @@ func (r *repo) sessionStart(id string, noID bool, since string) (int64, string, 
 	if err != nil {
 		return fail(`relevio holds no record of when session %s began (it started before relevio v0.24.5 and its transcript gave no start, or it ran in another clone). Ask the user when this session started and rerun with --since "<date>".`, id)
 	}
-	start, startedOn, ok := startRecord(string(content))
+	start, startedOn, _, ok := startRecord(string(content))
 	if !ok {
 		return fail(`the start record %s is not a timestamp. Rerun with --since "<date>".`, base.Slash(file))
 	}
@@ -189,12 +190,34 @@ func (r *repo) sessionStart(id string, noID bool, since string) (int64, string, 
 	return start, commit, nil
 }
 
-// startRecord is what the session-start hook writes: when, and on which commit.
-func startRecord(content string) (start int64, commit string, ok bool) {
+// dateOf reads a date in any form git accepts.
+func (r *repo) dateOf(text string) (time.Time, error) {
+	out, _ := base.Git(r.top, "rev-parse", "--since="+text)
+	at, is := strings.CutPrefix(out, "--max-age=")
+	n, err := strconv.ParseInt(at, 10, 64)
+	if !is || err != nil {
+		return time.Time{}, base.Failf(`git does not read "%s" as a date. Use a form such as "2026-10-15 09:30".`, base.Safe(text))
+	}
+	return time.Unix(n, 0), nil
+}
+
+// startRecord is what the session-start hook writes: when, on which commit, and the
+// host when it is not Claude Code or ZCode.
+func startRecord(content string) (start int64, commit, host string, ok bool) {
 	line, _, _ := strings.Cut(content, "\n")
-	at, commit, _ := strings.Cut(strings.TrimSpace(line), " ")
-	n, err := strconv.ParseUint(at, 10, 63) // unsigned: digits and nothing else
-	return int64(n), strings.TrimSpace(commit), err == nil
+	words := base.Words(line)
+	if len(words) == 0 {
+		return 0, "", "", false
+	}
+	n, err := strconv.ParseUint(words[0], 10, 63) // unsigned: digits and nothing else
+	for _, word := range words[1:] {
+		if word == "codex" {
+			host = word
+		} else {
+			commit = word
+		}
+	}
+	return int64(n), commit, host, err == nil
 }
 
 // ownCommits are the ones this user committed since then on the branch's own line

@@ -87,7 +87,7 @@ func (m *meter) say(message string) error {
 	return say(m.out, "PostToolUse", message)
 }
 
-// unreadable reads the usage and the model, and returns the notice to give when
+// unreadable reads the usage, the model and its window, and returns the notice to give when
 // this host can never be read. A count that is only not there yet leaves used
 // at 0 and says nothing: the next tool call tries again.
 func (m *meter) unreadable(p payload, session string) string {
@@ -106,11 +106,17 @@ func (m *meter) unreadable(p payload, session string) string {
 			return m.off("this is a ZCode session, but reading ZCode's usage database failed (" + db + "), so context-window usage cannot be measured.")
 		}
 		m.used, m.model = used, zcodeModel(p.text("model"))
+		m.limit = zcodeWindowOf(m.model)
 	case transcript != "":
 		// A path that leads to no file, or to one that cannot be read now, is
 		// a passing state, not a foreign host.
 		if isFile(transcript) {
-			m.used, m.model, _ = lastAnswer(transcript)
+			if m.host == codex {
+				m.used, m.limit, _ = codexUsage(transcript)
+			} else {
+				m.used, m.model, _ = lastAnswer(transcript)
+				m.limit = windowOf(m.model)
+			}
 		}
 	default:
 		// Devin, for one, loads .claude/ hooks but sends no transcript.
@@ -139,14 +145,13 @@ func (m *meter) onceSaid(mark, message string) string {
 // report is what to say about a usage that was read, or nothing.
 func (m *meter) report(p payload) string {
 	explicit := os.Getenv("CLAUDE_CONTEXT_LIMIT")
-	m.limit = windowOf(m.model)
 	if explicit != "" {
 		var ok bool
 		if m.limit, ok = wholeNumber(explicit); !ok || explicit[0] == '0' {
 			return m.onceSaid("config", "relevio: CLAUDE_CONTEXT_LIMIT is invalid: it must be a whole number of tokens, such as 1000000. Context warnings are DISABLED until it is fixed; tell the user.")
 		}
 	}
-	if m.host != zcode {
+	if isClaude(m.host) {
 		m.compactionNote(projectDir(p.text("cwd")))
 	}
 	m.debug(p.text("model"))
@@ -172,8 +177,9 @@ func (m *meter) report(p payload) string {
 	}
 
 	// More used than the window holds proves the window wrong, even one that was
-	// set by hand: correct it and say so instead of crying STOP.
-	if m.used > m.limit {
+	// set by hand: correct it and say so instead of crying STOP. Not on Codex, which
+	// writes its own size down and keeps a margin above it.
+	if m.used > m.limit && m.host != codex {
 		if m.used > 1_000_000 {
 			return m.onceSaid("config", "relevio: measured usage ("+used+" tokens) exceeds even a 1M window. The context math is broken in this environment; warnings are DISABLED for this session. Tell the user.")
 		}
@@ -217,7 +223,7 @@ func (m *meter) report(p payload) string {
 }
 
 func (m *meter) band(name string, pct int64, soft, hard string) string {
-	free := num(m.limit - m.used)
+	free := num(max(m.limit-m.used, 0))
 	count := num(pct) + "% of your context window used: " + num(m.used) + " of " + num(m.limit) + " tokens, "
 	still := "CONTEXT: " + count + free + " still free"
 	switch name {
@@ -254,6 +260,9 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 func (m *meter) goodbye() string {
 	if m.host == zcode {
 		return "4. Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename."
+	}
+	if m.host == codex {
+		return "4. Give the user the close-out: tell them to open a NEW Codex session and start it with " + m.kickoff + " (or simply by asking to go on from the last handoff). State the branch you worked on and the handoff filename."
 	}
 	return "4. Give the user the close-out, two commands, EACH in its own fenced code block so they copy it in one click: '/rename DD-MM-YY <short-title>' to rename this session, and '" + m.kickoff + "' as the first message of a NEW session. State the branch you worked on and the handoff filename."
 }

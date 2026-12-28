@@ -30,7 +30,9 @@ session title; if empty, ask what the user is looking for).
    just click the conversation with that name in the session list). On ZCode
    there is no `claude --resume`: point the user at the conversation in
    ZCode's own session list (a `sess_...` id in the `Resume:` line identifies
-   it).
+   it). When the `Resume:` line begins with `codex resume`, the session ran in
+   Codex: give `codex resume <session-id>` instead, built from the id alone. The
+   encrypted archive below never holds it.
    If `claude --resume` answers that the session is not found (Claude Code
    deletes old conversations), look it up in relevio's encrypted archive.
    `$S` is the path on relevio's "WHERE THE SCRIPTS ARE" line, used verbatim:

@@ -116,6 +116,7 @@ every handoff on every branch:
 | `.claude/scripts/relevio.sh` | Finds relevio's program for this system and runs it. Every other `.sh` file here is a door that goes through it. Downloads it once per version, and only runs it if its SHA-256 is the one in `relevio-checksums.txt`. |
 | `.claude/scripts/relevio-index.sh` | Builds the library index from the header of every handoff on every branch, inside `.git` (or in `docs/handoff/INDEX.md`, to see it on GitHub, after `git config relevio.publishIndex true`). Fails loud naming the file and field if a header is malformed. |
 | `.claude/scripts/relevio-open.sh` | Gathers what `/kickoff` opens with, in one call: the branch, its handoff and what it left pending, uncommitted files, a session that stopped without handing off (with the command that reopens it), and anything wrong. Changes nothing. |
+| `.claude/scripts/relevio-recap.sh` | What the agent reads when you ask "how are we doing?": what reached the main branch, what each open branch left pending and what was committed after, what was decided and what nobody verified. The answer comes in the chat; nothing is written. |
 | `.claude/scripts/relevio-trace.sh` | Answers "which sessions touched this path, and who has unmerged work on it right now". |
 | `.claude/scripts/relevio-areas.sh` | Derives a handoff's `Areas:` value from a commit range, for fixing a header by hand. At close-out `relevio-header.sh` computes it with the same code, so the inclusive-range subtlety is handled in one place. |
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
@@ -468,8 +469,7 @@ session id the payload carries). This requires `python3` on the PATH. If the
 database or python3 is missing, relevio says so loudly once per session
 instead of failing silently; a nonstandard database location can be pointed
 at with the `RELEVIO_ZCODE_DB` environment variable. GLM models get their
-real windows from the same table as everything else (GLM-5.2/5.3 at 1M,
-GLM-5.1/4.6 at 200k); an unrecognized model gets the raw running count, as
+real windows, which ZCode makes smaller for some (GLM-5.4 gets 500k there); an unrecognized model gets the raw running count, as
 always. Note that ZCode ignores project-level hooks by design, so the script
 installer does NOT work there: the plugin is the only path.
 
@@ -479,6 +479,24 @@ recognized by the same window table, with no extra setup.
 
 The measurements behind the port are in
 [docs/2026-08-26_zcode-investigation.md](docs/2026-08-26_zcode-investigation.md).
+
+### Codex (experimental)
+
+OpenAI's Codex CLI installs Claude Code plugins as they are: `/plugins`, add the
+`compota334/relevio` marketplace, install relevio, and approve its hooks when Codex
+asks (it runs none before that). Codex writes down the exact size of its window, so
+the percentages need no table of models. What differs there:
+
+- The close-out names no `/rename`, and the handoff's `Resume` line is
+  `codex resume <id>`.
+- Codex summarizes a conversation at 90% of its window and has no switch to turn
+  that off. The handoff is asked for at 80%, before that.
+- relevio changes no setting of Codex, and the encrypted archive does not keep its
+  conversations.
+
+It was written from Codex's source and documentation (0.180.0) and checked against
+real session files, not yet inside a running Codex. On Windows, Codex runs hooks
+through `cmd.exe`, where relevio's are not expected to start.
 
 ## Archiving every conversation
 
