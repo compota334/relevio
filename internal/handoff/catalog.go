@@ -227,6 +227,7 @@ func (r *repo) loadCatalog() (*catalog, error) {
 		// The same session at five branch tips is one session.
 		if !indexed[rec.identity()] {
 			indexed[rec.identity()] = true
+			rec.copy = c.place
 			cat.records = append(cat.records, rec)
 		}
 	}

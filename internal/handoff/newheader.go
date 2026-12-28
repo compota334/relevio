@@ -119,12 +119,8 @@ func resumeLine(id string, noID bool) (string, error) {
 func (r *repo) sessionStart(id string, noID bool, since string) (int64, string, error) {
 	fail := func(format string, a ...any) (int64, string, error) { return 0, "", base.Failf(format, a...) }
 	if since != "" {
-		out, _ := base.Git(r.top, "rev-parse", "--since="+since)
-		at, is := strings.CutPrefix(out, "--max-age=")
-		if n, err := strconv.ParseInt(at, 10, 64); is && err == nil {
-			return n, "", nil
-		}
-		return fail(`git does not read "%s" as a date. Use a form such as "2026-10-15 09:30".`, base.Safe(since))
+		at, err := r.dateOf(since)
+		return at.Unix(), "", err
 	}
 	if noID {
 		return fail(`with --no-session-id there is no start record to read, so give the session's start with --since "<date>" (ask the user if you do not know it).`)
@@ -150,6 +146,17 @@ func (r *repo) sessionStart(id string, noID bool, since string) (int64, string, 
 		return fail(`the commit this session started on (%s) no longer exists in this clone, so relevio cannot tell where the session's commits begin. Ask the user when the session started and rerun with --since "<date>".`, base.Safe(startedOn[:min(12, len(startedOn))]))
 	}
 	return start, commit, nil
+}
+
+// dateOf reads a date in any form git accepts.
+func (r *repo) dateOf(text string) (time.Time, error) {
+	out, _ := base.Git(r.top, "rev-parse", "--since="+text)
+	at, is := strings.CutPrefix(out, "--max-age=")
+	n, err := strconv.ParseInt(at, 10, 64)
+	if !is || err != nil {
+		return time.Time{}, base.Failf(`git does not read "%s" as a date. Use a form such as "2026-10-15 09:30".`, base.Safe(text))
+	}
+	return time.Unix(n, 0), nil
 }
 
 // startRecord is what the session-start hook writes: when, and on which commit.
