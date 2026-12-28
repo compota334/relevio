@@ -179,7 +179,7 @@ clock. It does **not** prove who wrote it, nor that what it says is true.
   waited a day, when 10 000 wait, or on `stamp now`. Bitcoin confirms a batch
   a few hours later. With no calendar answering, the leaves stay queued and
   `status` says so; at least two calendars must answer.
-- An archive that had stamps before relevio 0.27 keeps an unused Python client in
+- An archive that had stamps with relevio 0.26 or older keeps an unused Python client in
   `~/.relevio/ots-venv/`: you can delete that folder.
 - Conversations archived before stamping was on are stamped when it is turned
   on: their proof says "no later than that day", not their original date.
