@@ -176,6 +176,7 @@ func Run(args []string) int {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
 		<-stop
+		removeUnfinished()
 		a.finish(exit(130))
 		os.Exit(130)
 	}()

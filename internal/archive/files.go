@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/compota334/relevio/internal/base"
@@ -49,6 +50,14 @@ func privateDir(dir string) error {
 // stays in one disk.
 func beside(file string) string { return file + ".tmp." + strconv.Itoa(os.Getpid()) }
 
+// unfinished are the temporary files being written, for a run that is interrupted
+// to take them away.
+var unfinished sync.Map
+
+func removeUnfinished() {
+	unfinished.Range(func(file, _ any) bool { _ = os.Remove(file.(string)); return true })
+}
+
 // writeFile replaces a file whole or not at all.
 func writeFile(file string, content []byte) error {
 	return writeWith(file, func(w io.Writer) error { _, err := w.Write(content); return err })
@@ -59,6 +68,8 @@ func writeFile(file string, content []byte) error {
 // in the place of a good one.
 func writeWith(file string, write func(io.Writer) error) error {
 	tmp := beside(file)
+	unfinished.Store(tmp, true)
+	defer unfinished.Delete(tmp)
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
