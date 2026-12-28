@@ -31,7 +31,7 @@ func openMarks(session string) (m marks, ok bool) {
 	}, session)}
 	_ = os.MkdirAll(m.dir, 0o777) // judged by what is there, just below
 	info, err := os.Lstat(m.dir)
-	if err != nil || !info.IsDir() || !ownedByUser(info) {
+	if err != nil || !info.IsDir() || !base.OwnedByUser(info) {
 		return m, false
 	}
 	if info.Mode().Perm() != 0o700 {

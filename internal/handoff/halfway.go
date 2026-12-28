@@ -274,7 +274,7 @@ func openSessions(claude string) map[string]bool {
 	for _, f := range files {
 		name, is := strings.CutSuffix(f.Name(), ".json")
 		pid, err := strconv.Atoi(name)
-		if !is || err != nil || pid <= 0 || !alive(pid) {
+		if !is || err != nil || !base.Alive(pid) {
 			continue
 		}
 		if content, err := os.ReadFile(filepath.Join(claude, "sessions", f.Name())); err == nil {
