@@ -114,7 +114,7 @@ func (o *opening) core(first, where, subagent string) error {
 
 	// One notice slot: the settings notice first, else the archive's.
 	settings := ""
-	if o.host != zcode && o.transcript != "" {
+	if isClaude(o.host) && o.transcript != "" {
 		settings = ensureSettings(isPlugin)
 	}
 	archive := o.archive(settings == "")
@@ -265,12 +265,21 @@ func (o *opening) recordStart() string {
 	}
 	err = os.MkdirAll(dir, 0o777)
 	if err == nil {
-		err = os.WriteFile(dir+"/"+o.session, []byte(num(start)+" "+at+"\n"), 0o666)
+		err = os.WriteFile(dir+"/"+o.session, []byte(strings.TrimRight(num(start)+" "+at, " ")+hostMark(o.host)+"\n"), 0o666)
 	}
 	if err != nil {
 		line += " relevio could not record when this session started (in " + dir + "), so a handoff will have to be given the start by hand; mention it to the user if a handoff comes up."
 	}
 	return line
+}
+
+// hostMark is what the start record adds when the session does not reopen with
+// claude --resume. The script that writes the handoff cannot see the host.
+func hostMark(host string) string {
+	if host == codex {
+		return " " + codex
+	}
+	return ""
 }
 
 // transcriptStart is the earliest time in a transcript, in seconds, or 0. Its

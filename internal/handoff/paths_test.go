@@ -66,3 +66,11 @@ func TestSessionWalk(t *testing.T) {
 		}
 	}
 }
+
+func TestStartRecordNamesItsHost(t *testing.T) {
+	for in, want := range map[string]string{"12 abc\n": "abc", "12 abc codex\n": "abc", "12 codex\n": "", "12\n": ""} {
+		if start, commit, ok := startRecord(in); !ok || start != 12 || commit != want {
+			t.Errorf("%q: %d %q %v", in, start, commit, ok)
+		}
+	}
+}

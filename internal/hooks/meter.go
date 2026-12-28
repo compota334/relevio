@@ -35,6 +35,8 @@ type meter struct {
 	used  int64
 	model string
 	limit int64 // the window percentages are measured against, 0 when unknown
+	// window is the size the host itself wrote down, 0 when it does not.
+	window int64
 	// markedAgainst is the window the marks belong to when it is not limit.
 	markedAgainst int64
 	// note rides on the first message of this call, whatever it is, and goes
@@ -110,7 +112,11 @@ func (m *meter) unreadable(p payload, session string) string {
 		// A path that leads to no file, or to one that cannot be read now, is
 		// a passing state, not a foreign host.
 		if isFile(transcript) {
-			m.used, m.model, _ = lastAnswer(transcript)
+			if m.host == codex {
+				m.used, m.window, _ = codexUsage(transcript)
+			} else {
+				m.used, m.model, _ = lastAnswer(transcript)
+			}
 		}
 	default:
 		// Devin, for one, loads .claude/ hooks but sends no transcript.
@@ -140,8 +146,11 @@ func (m *meter) onceSaid(mark, message string) string {
 func (m *meter) report(p payload) string {
 	explicit := os.Getenv("CLAUDE_CONTEXT_LIMIT")
 	m.limit = windowOf(m.model)
-	if m.host == zcode {
+	switch m.host {
+	case zcode:
 		m.limit = zcodeWindowOf(m.model)
+	case codex:
+		m.limit = m.window
 	}
 	if explicit != "" {
 		var ok bool
@@ -149,7 +158,7 @@ func (m *meter) report(p payload) string {
 			return m.onceSaid("config", "relevio: CLAUDE_CONTEXT_LIMIT is invalid: it must be a whole number of tokens, such as 1000000. Context warnings are DISABLED until it is fixed; tell the user.")
 		}
 	}
-	if m.host != zcode {
+	if isClaude(m.host) {
 		m.compactionNote(projectDir(p.text("cwd")))
 	}
 	m.debug(p.text("model"))
@@ -257,6 +266,9 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 func (m *meter) goodbye() string {
 	if m.host == zcode {
 		return "4. Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename."
+	}
+	if m.host == codex {
+		return "4. Give the user the close-out: tell them to open a NEW Codex session and start it with " + m.kickoff + " (or simply by asking to go on from the last handoff). State the branch you worked on and the handoff filename."
 	}
 	return "4. Give the user the close-out, two commands, EACH in its own fenced code block so they copy it in one click: '/rename DD-MM-YY <short-title>' to rename this session, and '" + m.kickoff + "' as the first message of a NEW session. State the branch you worked on and the handoff filename."
 }

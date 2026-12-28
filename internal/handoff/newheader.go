@@ -47,7 +47,7 @@ func runHeader(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	resume, err := resumeLine(id, noID)
+	resume, err := r.resumeLine(id, noID)
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,7 @@ Summary: <fill in: one line, and no vertical bar character>
 	return nil
 }
 
-func resumeLine(id string, noID bool) (string, error) {
+func (r *repo) resumeLine(id string, noID bool) (string, error) {
 	switch {
 	case noID && id != "":
 		return "", base.Failf("give a session id or --no-session-id, not both")
@@ -106,7 +106,11 @@ func resumeLine(id string, noID bool) (string, error) {
 		return "unknown (this session had no id to record)", nil
 	case id == "":
 		return "", base.Failf(`no session id given. relevio states it at session start, on the line beginning "SESSION ID". If that line is not in your context, the session began before relevio v0.24.5: rerun with --no-session-id, and say so to the user.`)
-	case claudeID.MatchString(id):
+	case claudeID.MatchString(id): // Codex ids have the same form
+		content, _ := os.ReadFile(filepath.Join(r.state, "sessions", id))
+		if strings.HasSuffix(strings.TrimSpace(string(content)), " codex") {
+			return "codex resume " + id, nil
+		}
 		return "claude --resume " + id, nil
 	case zcodeID.MatchString(id):
 		return id + " (reopen it from ZCode's session list)", nil
@@ -163,8 +167,9 @@ func (r *repo) dateOf(text string) (time.Time, error) {
 func startRecord(content string) (start int64, commit string, ok bool) {
 	line, _, _ := strings.Cut(content, "\n")
 	at, commit, _ := strings.Cut(strings.TrimSpace(line), " ")
-	n, err := strconv.ParseUint(at, 10, 63) // unsigned: digits and nothing else
-	return int64(n), strings.TrimSpace(commit), err == nil
+	commit = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(commit), "codex")) // the host, when it is not Claude Code
+	n, err := strconv.ParseUint(at, 10, 63)                                            // unsigned: digits and nothing else
+	return int64(n), commit, err == nil
 }
 
 // ownCommits are the ones this user committed since then on the branch's own line

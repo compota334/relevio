@@ -480,6 +480,24 @@ recognized by the same window table, with no extra setup.
 The measurements behind the port are in
 [docs/2026-08-26_zcode-investigation.md](docs/2026-08-26_zcode-investigation.md).
 
+### Codex (experimental)
+
+OpenAI's Codex CLI installs Claude Code plugins as they are: `/plugins`, add the
+`compota334/relevio` marketplace, install relevio, and approve its hooks when Codex
+asks (it runs none before that). Codex writes down the exact size of its window, so
+the percentages need no table of models. What differs there:
+
+- The close-out names no `/rename`, and the handoff's `Resume` line is
+  `codex resume <id>`.
+- Codex summarizes a conversation at 90% of its window and has no switch to turn
+  that off. The handoff is asked for at 80%, before that.
+- relevio changes no setting of Codex, and the encrypted archive does not keep its
+  conversations.
+
+It was written from Codex's source and documentation (0.180.0) and checked against
+real session files, not yet inside a running Codex. On Windows, Codex runs hooks
+through `cmd.exe`, where relevio's are not expected to start.
+
 ## Archiving every conversation
 
 relevio keeps an **encrypted copy of every conversation** in `~/.relevio/`,
