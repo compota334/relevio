@@ -2406,8 +2406,22 @@ check "session-start: the auto-compact message repeats the id" \
   "$(contains "$(ss14 compact "$id14")" "SESSION ID: this conversation's id is $id14")" "yes"
 HDR="$REPO/scripts/relevio-header.sh"
 hdr14() { (cd "$d14" && bash "$HDR" "$@") 2>&1; }
-check "header: no dev name is refused, with the one-line fix" \
+# Nobody may be watching a close-out, and a stop here would leave no handoff.
+name14="$(git -C "$d14" config user.name)"
+git -C "$d14" config user.name '李'
+check "header: with no dev name anywhere it is refused, with the one-line fix" \
   "$(contains "$(hdr14 "$id14")" 'git config relevio.dev NICO')" "yes"
+git -C "$d14" config user.name 'Ana B. Paz'
+out="$(hdr14 "$id14")"
+check "header: with none recorded it takes git's name, says so, and records nothing" \
+  "$(contains "$out" '^Dev: ANA_B_PAZ$'):$(contains "$out" "taken from git's user.name"):$(git -C "$d14" config relevio.dev)" "yes:yes:"
+git -C "$d14" switch -q -c with-handoff
+mkdir -p "$d14/docs/handoff"; write_handoff "$d14" 2026-01-01_old.md "01-01-26 old" NICO with-handoff none none "old"
+git -C "$d14" add -A; git -C "$d14" commit -qm "old handoff"; git -C "$d14" switch -q -
+out="$(hdr14 "$id14")"
+check "header: ... but the name on their last handoff, on any branch, goes first" \
+  "$(contains "$out" '^Dev: NICO$'):$(contains "$out" 'taken from their last handoff')" "yes:yes"
+git -C "$d14" branch -qD with-handoff; git -C "$d14" config user.name "$name14"
 git -C "$d14" config relevio.dev NICO
 printf '%s %s\n' "$(date +%s)" "$(git -C "$d14" rev-parse HEAD)" > "$rec14"
 mkdir -p "$d14/src"; echo a > "$d14/src/a"; git -C "$d14" add -A >/dev/null 2>&1; git -C "$d14" commit -qm mine1 >/dev/null 2>&1

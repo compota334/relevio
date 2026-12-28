@@ -61,13 +61,20 @@ conversation later, from this project's root, with its full context intact.
 
 When the script stops, it says what is missing, and the answer comes from the
 user, not from a guess:
-- no dev name: ask the user for their short name and record it once for this
-  clone with the `git config relevio.dev <NAME>` line the script prints;
+- no dev name anywhere: ask the user for their short name and record it once for
+  this clone with the `git config relevio.dev <NAME>` line the script prints;
 - no "SESSION ID" line in your context, or no record of when the session
   began (both mean it started before relevio v0.24.5): ask the user when the
   session started and rerun with `--since "<date>"`, adding
   `--no-session-id` if there is no id;
 - a detached HEAD: switch to the branch the work lives on first.
+
+When the script says it took `Dev` from somewhere, tell the user in one line.
+
+If nobody is there to answer (an unattended run), a handoff with a stated doubt
+is worth more than none: for a missing start, give `--since` the time your
+conversation began, as well as you can tell, and write under `## Not verified`
+that it is an estimate. Never invent the `Dev` name.
 
 `Session` is the exact name this conversation will get with `/rename`: `DD-MM-YY`
 plus the same title words as the filename. It ties the handoff to

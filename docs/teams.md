@@ -69,7 +69,7 @@ first record. At close-out `relevio-header.sh <session-id>` turns that into:
 | Field | Where it comes from |
 |-------|---------------------|
 | `Date` | today |
-| `Dev` | `git config relevio.dev`, set once per clone (the script asks for it, it never guesses) |
+| `Dev` | `git config relevio.dev`, set once per clone. Without it, the name on your last handoff, else git's `user.name`, and the script says which it used |
 | `Branch` | the branch checked out (a detached HEAD is refused) |
 | `Commits` | the commits on that branch that you committed since the session began; teammates' commits pulled in meanwhile are left out |
 | `Areas` | the paths those commits touched |

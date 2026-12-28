@@ -11,7 +11,8 @@ Dev, Branch, Commits, Areas and Resume, and leaves the agent only what needs
 judgement: Session, Topics and Summary, marked "<fill in: ...>".
 
   Date     today
-  Dev      git config relevio.dev, set once per clone (never guessed)
+  Dev      git config relevio.dev, set once per clone; without it, the name on
+           your last handoff, else git's user.name, and it says which
   Branch   the branch checked out here (a detached HEAD is refused)
   Commits  the commits on HEAD that you committed since this session began;
            the start is what the session-start hook recorded for this session

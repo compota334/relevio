@@ -17,6 +17,8 @@ var (
 	claudeID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	zcodeID  = regexp.MustCompile(`^sess_[A-Za-z0-9_-]+$`)
 	devName  = regexp.MustCompile(`^[A-Z][A-Z0-9_-]*$`)
+
+	notInName = regexp.MustCompile(`[^A-Z0-9-]+`)
 )
 
 // runHeader prints the header of this session's handoff with everything git and
@@ -51,13 +53,15 @@ func runHeader(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	dev := r.config["relevio.dev"]
+	dev, source := r.config["relevio.dev"], ""
 	if dev == "" {
-		return base.Failf(`relevio does not know this developer's short name, which the Dev field needs, and it will not guess one (a name spelled two ways splits one person's sessions in two). Ask the user for it, then record it once for this clone:
+		if dev, source = r.likelyDev(); dev == "" {
+			return base.Failf(`relevio does not know this developer's short name, which the Dev field needs: this clone records none, no earlier handoff of theirs was found, and git's user.name gives none. Ask the user for it, then record it once for this clone:
 
     git config relevio.dev NICO
 
 (their own short name, in capitals).`)
+		}
 	}
 	if !devName.MatchString(dev) {
 		return base.Failf(`git config relevio.dev holds "%s", which is not a short name in capitals (letters, digits, '_' or '-', such as NICO or ANA_B). Ask the user for the right one and record it with: git config relevio.dev <NAME>`, base.Safe(dev))
@@ -68,6 +72,10 @@ func runHeader(out *bufio.Writer, args []string) error {
 	start, startedOn, err := r.sessionStart(id, noID, since)
 	if err != nil {
 		return err
+	}
+	// Not recorded: a wrong name would then be repeated for ever, in silence.
+	if source != "" {
+		fmt.Fprintf(os.Stderr, "relevio-header: Dev is %s, taken from %s because this clone records no name. Tell the user in one line; this keeps it, or another: git config relevio.dev %s\n", dev, source, dev)
 	}
 	// Said out loud, because a mistyped --since is still a date git accepts.
 	fmt.Fprintf(os.Stderr, "relevio-header: counting your commits since %s\n", time.Unix(start, 0).Format("2006-01-02 15:04"))
@@ -96,6 +104,35 @@ Summary: <fill in: one line, and no vertical bar character>
 
 %s`, time.Now().Format(time.DateOnly), dev, r.here, commits, areas, resume, text("outline.md"))
 	return nil
+}
+
+// likelyDev is the short name to use when nobody recorded one, and where it came
+// from. A close-out often has no one watching, and one that stops here leaves no
+// handoff at all. The name this person signed before goes first: a name spelled
+// two ways splits one person's sessions in two.
+func (r *repo) likelyDev() (name, source string) {
+	if me := r.config["user.email"]; me != "" {
+		added, _ := log(r.top, "--all", "--diff-filter=A", "--no-renames", "--fixed-strings", "--author=<"+me+">", "--format=%H", "--name-only", "-20", "--", folder)
+		commit := ""
+		for _, line := range splitLines(added) {
+			if isHash(line) {
+				commit = line
+			} else if commit != "" && handoffName.MatchString(strings.TrimPrefix(line, folder+"/")) {
+				got, err := r.objects.get(commit + ":" + line)
+				if err != nil {
+					break
+				}
+				if dev := looseIdentity(string(got.data)).dev; devName.MatchString(dev) {
+					return dev, "their last handoff"
+				}
+			}
+		}
+	}
+	name = strings.Trim(notInName.ReplaceAllString(strings.ToUpper(r.config["user.name"]), "_"), "_")
+	if !devName.MatchString(name) {
+		return "", ""
+	}
+	return name, "git's user.name"
 }
 
 func resumeLine(id string, noID bool) (string, error) {
