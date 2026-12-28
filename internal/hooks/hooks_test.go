@@ -60,6 +60,14 @@ func TestWindowOf(t *testing.T) {
 	}
 }
 
+func TestZcodeWindowOf(t *testing.T) {
+	for model, want := range map[string]int64{"glm-5.4": 500_000, "glm-5.3": 500_000, "glm-5.3-flash": 1_000_000, "glm-4.6": 200_000, "x": 0} {
+		if got := zcodeWindowOf(model); got != want {
+			t.Errorf("zcodeWindowOf(%q) = %d, want %d", model, got, want)
+		}
+	}
+}
+
 func TestZcodeModel(t *testing.T) {
 	for id, want := range map[string]string{
 		"builtin:zai/GLM-5.3-max": "glm-5.3", "zai-api/GLM-5.4-high": "glm-5.4", "builtin:GLM-4.6": "glm-4.6", "zai/glm-5.2-high": "glm-5.2",

@@ -225,8 +225,11 @@ sessions, 1,805 model calls). Two causes, both fixed:
 
 1. **A model relevio did not know.** 1,798 of the calls were GLM-5.4, which was
    not in the window table, so the session got a token count every 100k and never
-   a percentage. Z.ai's page for it states a 1M context
-   (docs.z.ai/guides/llm/glm-5.4, read 2026-12-28).
+   a percentage. Its own window is 1M (docs.z.ai/guides/llm/glm-5.4), but
+   **ZCode gives it 500k** and summarizes at 460k: `contextWindow` 500000 and
+   `effectiveContextWindow` 460000 in its log, 500000 in `zcode-builtin.json`, and
+   no call above 456,046 tokens. GLM-5.3 has the same 500k there. relevio measures
+   against that on ZCode, and against 1M when Claude Code runs the model.
 2. **Calls with no tokens.** A cancelled or failed call leaves a row with
    `computed_total_tokens` = 0 (28 rows; the last row in 7 of the 25 sessions).
    relevio read the last row, took 0 for "nothing recorded yet" and stayed quiet.

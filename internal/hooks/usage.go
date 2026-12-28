@@ -81,7 +81,8 @@ func answer(line []byte) (used int64, model string, ok bool) {
 // zcodeUsage reads the last count ZCode recorded for a session: the input and
 // output of its last model call, which is what the context holds now. 0 means no
 // call is recorded yet. A call that failed or was cancelled leaves a row with 0
-// tokens, which says nothing about the context: the last real count still holds.
+// tokens, which says nothing about the context: the last real count still holds. Right
+// after ZCode summarizes, it is the count from before, until the next call.
 // The transcript ZCode names is a throwaway file with no usage in it
 // (docs/2026-08-26_zcode-investigation.md).
 func zcodeUsage(db, session string) (int64, error) {
@@ -120,6 +121,18 @@ func lower(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// zcodeWindowOf is the window ZCode gives a model, which can be smaller than the
+// model's own: it summarizes GLM-5.4 at 460k of its 500k, so the marks measured
+// against 1M came too late (ZCode 4.2.1's log and its zcode-builtin.json, read
+// 2026-12-28).
+func zcodeWindowOf(model string) int64 {
+	switch model {
+	case "glm-5.3", "glm-5.4":
+		return 500_000
+	}
+	return windowOf(model)
 }
 
 // windowOf is the context window of a model, or 0 when relevio does not know it

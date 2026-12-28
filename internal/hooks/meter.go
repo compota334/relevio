@@ -140,6 +140,9 @@ func (m *meter) onceSaid(mark, message string) string {
 func (m *meter) report(p payload) string {
 	explicit := os.Getenv("CLAUDE_CONTEXT_LIMIT")
 	m.limit = windowOf(m.model)
+	if m.host == zcode {
+		m.limit = zcodeWindowOf(m.model)
+	}
 	if explicit != "" {
 		var ok bool
 		if m.limit, ok = wholeNumber(explicit); !ok || explicit[0] == '0' {

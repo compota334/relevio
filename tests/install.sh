@@ -922,10 +922,10 @@ PY
       | jq -r '.hookSpecificOutput.additionalContext // ""'
   }
   # Latest row wins (150k, not the older 900k), GLM-5.3 normalizes into the
-  # window table (1M), so 150k is a 15% checkpoint and not a guard band.
+  # window table (500k on ZCode), so 150k is a 30% checkpoint and not a guard band.
   out="$(zcw zc "$zdb")"
   check "zcode: reads latest usage from sqlite and applies the GLM window" \
-    "$(printf '%s' "$out" | grep -c '15% of your context window')" "1"
+    "$(printf '%s' "$out" | grep -c '30% of your context window')" "1"
   check "zcode: the decoy transcript was ignored (percentage, not silence)" \
     "$(printf '%s' "$out" | grep -c 'no action needed')" "1"
   # A session with no rows yet is a normal early state: quiet, no OFF notice.
@@ -954,7 +954,7 @@ PY
   python3 - "$zdb" "relevio-test-$$-zchard" <<'PY'
 import sqlite3, sys
 con = sqlite3.connect(sys.argv[1])
-con.execute('INSERT INTO model_usage VALUES (?, "t1", "GLM-5.3", 810000)',
+con.execute('INSERT INTO model_usage VALUES (?, "t1", "GLM-5.3", 405000)',
             (sys.argv[2],))
 con.commit()
 PY
@@ -1107,11 +1107,11 @@ for sid in sys.argv[2:]:
 con.commit()
 PY
   check "zcode model: a reasoning-effort suffix still resolves the window" \
-    "$(zmodel 'builtin:zai/GLM-5.3-max')" "15% of your context window"
+    "$(zmodel 'builtin:zai/GLM-5.3-max')" "30% of your context window"
   check "zcode model: the plain id keeps working" \
-    "$(zmodel 'builtin:zai/GLM-5.3')" "15% of your context window"
+    "$(zmodel 'builtin:zai/GLM-5.3')" "30% of your context window"
   check "zcode model: a provider prefix without builtin: also resolves" \
-    "$(zmodel 'zai/GLM-5.3-high')" "15% of your context window"
+    "$(zmodel 'zai/GLM-5.3-high')" "30% of your context window"
   check "zcode model: the suffix does not drag a 200k model to 1M" \
     "$(zmodel 'builtin:zai/GLM-4.6-max')" "75% of your context window"
   # Stripping the effort level must not invent a window for an unknown model,
@@ -1128,9 +1128,9 @@ PY
   check "debug: RELEVIO_DEBUG records the payload model verbatim" \
     "$(contains "$dbg" 'payload_model=builtin:zai/GLM-5.3-max')" "yes"
   check "debug: ... and what it resolved to" \
-    "$(contains "$dbg" 'resolved_model=glm-5.3 limit=1000000')" "yes"
+    "$(contains "$dbg" 'resolved_model=glm-5.3 limit=500000')" "yes"
   check "debug: ... and the window it picked" \
-    "$(contains "$dbg" 'limit=1000000')" "yes"
+    "$(contains "$dbg" 'limit=500000')" "yes"
   rm -rf "$zbase" "$MARKS"/claude-ctx-warn-relevio-test-$$-zm-* "$MARKS"/claude-ctx-warn-relevio-test-$$-dbg-*
 fi
 check "haiku[1m]: the 1M tag outranks the haiku 200k row" \
@@ -1150,7 +1150,7 @@ PY
     | env -u CLAUDE_PLUGIN_ROOT RELEVIO_ZCODE_DB="$pdir/db.sqlite" bash "$d/.claude/hooks/context-warn.sh" \
     | jq -r '.hookSpecificOutput.additionalContext // ""')"
   check "percent in db path: healthy db still yields a percentage" \
-    "$(contains "$out" '15% of your context window')" "yes"
+    "$(contains "$out" '30% of your context window')" "yes"
   # ZCode's second fingerprint: the decoy transcript path routes to the
   # sqlite reader even if a future ZCode stops sending the model field.
   dec="$d/zcode-claude-hook-fake"; mkdir -p "$dec"; cp "$d/decoy-transcript.jsonl" "$dec/transcript.jsonl"
