@@ -273,8 +273,9 @@ func (o *opening) recordStart() string {
 	return line
 }
 
-// hostMark is what the start record adds when the session does not reopen with
-// claude --resume. The script that writes the handoff cannot see the host.
+// hostMark goes at the end of a Codex session's start record. The script that writes
+// the handoff cannot see the host, and a Codex id has the form of a Claude Code one
+// (ZCode's sess_ ids tell themselves apart).
 func hostMark(host string) string {
 	if host == codex {
 		return " " + codex

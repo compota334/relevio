@@ -327,4 +327,20 @@ func TestCodexIsReadFromItsOwnRecords(t *testing.T) {
 	if _, err := os.Stat(dir + "/settings.json"); err == nil {
 		t.Error("Claude Code's settings were written from Codex")
 	}
+	// Past the size Codex gives, which keeps a margin: no 1M window is made up.
+	write(t, file, count(`{"last_token_usage":{"total_tokens":262000},"model_context_window":258400}`))
+	p["session_id"] = json.RawMessage(`"cx2"`)
+	out.Reset()
+	if err := contextWarn(p, &out); err != nil || !strings.Contains(out.String(), "STOP: 101%") {
+		t.Errorf("%v: %s", err, out.String())
+	}
+	other := payload{"transcript_path": json.RawMessage(`"/x/abc.jsonl"`)}
+	t.Setenv("PLUGIN_ROOT", "/somebody/elses/variable")
+	if got := hostOf(other); got != plugin {
+		t.Errorf("a PLUGIN_ROOT of the user's makes the host %q", got)
+	}
+	t.Setenv("PLUGIN_ROOT", dir)
+	if got := hostOf(other); got != codex {
+		t.Errorf("Codex's own variables give host %q", got)
+	}
 }

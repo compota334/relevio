@@ -2369,6 +2369,8 @@ for chan in commands templates; do
     "$(contains "$k" "Never switch branches without the user's yes"):$(contains "$k" 'work on the branch$'):$(contains "$k" 'Never discard, stash or')" "yes:yes:yes"
   check "$chan/kickoff: checks who else is on the files before the first edit, without asking which" \
     "$(contains "$k" 'Before the FIRST edit'):$(contains "$k" 'Do not ask the user which files')" "yes:yes"
+  check "$chan/revisit: a Codex session is reopened with Codex's command" \
+    "$(contains "$r" 'codex resume <session-id>')" "yes"
   check "$chan/revisit: only the session id is taken from Resume, never the line" \
     "$(contains "$r" 'Copy ONLY that id, never the rest of the')" "yes"
 done

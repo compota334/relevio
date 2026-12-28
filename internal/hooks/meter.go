@@ -35,8 +35,6 @@ type meter struct {
 	used  int64
 	model string
 	limit int64 // the window percentages are measured against, 0 when unknown
-	// window is the size the host itself wrote down, 0 when it does not.
-	window int64
 	// markedAgainst is the window the marks belong to when it is not limit.
 	markedAgainst int64
 	// note rides on the first message of this call, whatever it is, and goes
@@ -89,7 +87,7 @@ func (m *meter) say(message string) error {
 	return say(m.out, "PostToolUse", message)
 }
 
-// unreadable reads the usage and the model, and returns the notice to give when
+// unreadable reads the usage, the model and its window, and returns the notice to give when
 // this host can never be read. A count that is only not there yet leaves used
 // at 0 and says nothing: the next tool call tries again.
 func (m *meter) unreadable(p payload, session string) string {
@@ -108,14 +106,16 @@ func (m *meter) unreadable(p payload, session string) string {
 			return m.off("this is a ZCode session, but reading ZCode's usage database failed (" + db + "), so context-window usage cannot be measured.")
 		}
 		m.used, m.model = used, zcodeModel(p.text("model"))
+		m.limit = zcodeWindowOf(m.model)
 	case transcript != "":
 		// A path that leads to no file, or to one that cannot be read now, is
 		// a passing state, not a foreign host.
 		if isFile(transcript) {
 			if m.host == codex {
-				m.used, m.window, _ = codexUsage(transcript)
+				m.used, m.limit, _ = codexUsage(transcript)
 			} else {
 				m.used, m.model, _ = lastAnswer(transcript)
+				m.limit = windowOf(m.model)
 			}
 		}
 	default:
@@ -145,13 +145,6 @@ func (m *meter) onceSaid(mark, message string) string {
 // report is what to say about a usage that was read, or nothing.
 func (m *meter) report(p payload) string {
 	explicit := os.Getenv("CLAUDE_CONTEXT_LIMIT")
-	m.limit = windowOf(m.model)
-	switch m.host {
-	case zcode:
-		m.limit = zcodeWindowOf(m.model)
-	case codex:
-		m.limit = m.window
-	}
 	if explicit != "" {
 		var ok bool
 		if m.limit, ok = wholeNumber(explicit); !ok || explicit[0] == '0' {
@@ -184,8 +177,9 @@ func (m *meter) report(p payload) string {
 	}
 
 	// More used than the window holds proves the window wrong, even one that was
-	// set by hand: correct it and say so instead of crying STOP.
-	if m.used > m.limit {
+	// set by hand: correct it and say so instead of crying STOP. Not on Codex, which
+	// writes its own size down and keeps a margin above it.
+	if m.used > m.limit && m.host != codex {
 		if m.used > 1_000_000 {
 			return m.onceSaid("config", "relevio: measured usage ("+used+" tokens) exceeds even a 1M window. The context math is broken in this environment; warnings are DISABLED for this session. Tell the user.")
 		}
@@ -229,7 +223,7 @@ func (m *meter) report(p payload) string {
 }
 
 func (m *meter) band(name string, pct int64, soft, hard string) string {
-	free := num(m.limit - m.used)
+	free := num(max(m.limit-m.used, 0))
 	count := num(pct) + "% of your context window used: " + num(m.used) + " of " + num(m.limit) + " tokens, "
 	still := "CONTEXT: " + count + free + " still free"
 	switch name {

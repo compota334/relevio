@@ -108,7 +108,7 @@ func (r *repo) resumeLine(id string, noID bool) (string, error) {
 		return "", base.Failf(`no session id given. relevio states it at session start, on the line beginning "SESSION ID". If that line is not in your context, the session began before relevio v0.24.5: rerun with --no-session-id, and say so to the user.`)
 	case claudeID.MatchString(id): // Codex ids have the same form
 		content, _ := os.ReadFile(filepath.Join(r.state, "sessions", id))
-		if strings.HasSuffix(strings.TrimSpace(string(content)), " codex") {
+		if _, _, host, _ := startRecord(string(content)); host == "codex" {
 			return "codex resume " + id, nil
 		}
 		return "claude --resume " + id, nil
@@ -134,7 +134,7 @@ func (r *repo) sessionStart(id string, noID bool, since string) (int64, string, 
 	if err != nil {
 		return fail(`relevio holds no record of when session %s began (it started before relevio v0.24.5 and its transcript gave no start, or it ran in another clone). Ask the user when this session started and rerun with --since "<date>".`, id)
 	}
-	start, startedOn, ok := startRecord(string(content))
+	start, startedOn, _, ok := startRecord(string(content))
 	if !ok {
 		return fail(`the start record %s is not a timestamp. Rerun with --since "<date>".`, base.Slash(file))
 	}
@@ -163,13 +163,23 @@ func (r *repo) dateOf(text string) (time.Time, error) {
 	return time.Unix(n, 0), nil
 }
 
-// startRecord is what the session-start hook writes: when, and on which commit.
-func startRecord(content string) (start int64, commit string, ok bool) {
+// startRecord is what the session-start hook writes: when, on which commit, and the
+// host when it is not Claude Code or ZCode.
+func startRecord(content string) (start int64, commit, host string, ok bool) {
 	line, _, _ := strings.Cut(content, "\n")
-	at, commit, _ := strings.Cut(strings.TrimSpace(line), " ")
-	commit = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(commit), "codex")) // the host, when it is not Claude Code
-	n, err := strconv.ParseUint(at, 10, 63)                                            // unsigned: digits and nothing else
-	return int64(n), commit, err == nil
+	words := base.Words(line)
+	if len(words) == 0 {
+		return 0, "", "", false
+	}
+	n, err := strconv.ParseUint(words[0], 10, 63) // unsigned: digits and nothing else
+	for _, word := range words[1:] {
+		if word == "codex" {
+			host = word
+		} else {
+			commit = word
+		}
+	}
+	return int64(n), commit, host, err == nil
 }
 
 // ownCommits are the ones this user committed since then on the branch's own line

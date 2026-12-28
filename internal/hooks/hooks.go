@@ -109,12 +109,19 @@ func hostOf(p payload) string {
 	case strings.Contains(base.Slash(p.text("transcript_path")), "/zcode-claude-hook-"),
 		strings.HasPrefix(p.text("model"), "builtin:"):
 		return zcode
-	case os.Getenv("PLUGIN_ROOT") != "", strings.HasPrefix(path.Base(base.Slash(p.text("transcript_path"))), "rollout-"):
+	case fromCodex(), strings.HasPrefix(path.Base(base.Slash(p.text("transcript_path"))), "rollout-"):
 		return codex
 	case os.Getenv("CLAUDE_PLUGIN_ROOT") != "":
 		return plugin
 	}
 	return script
+}
+
+// fromCodex: PLUGIN_ROOT alone proves nothing, any shell may export one. Codex sets
+// it and CLAUDE_PLUGIN_ROOT to the same folder.
+func fromCodex() bool {
+	root := os.Getenv("PLUGIN_ROOT")
+	return root != "" && root == os.Getenv("CLAUDE_PLUGIN_ROOT")
 }
 
 // isClaude: only Claude Code has the settings relevio changes and the transcripts

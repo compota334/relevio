@@ -92,7 +92,7 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 	if err != nil {
 		return nil, nil
 	}
-	start, _, ok := startRecord(string(content))
+	start, _, _, ok := startRecord(string(content))
 	if !ok {
 		return nil, nil
 	}
