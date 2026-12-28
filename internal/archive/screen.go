@@ -162,6 +162,14 @@ func selfCommand() string {
 
 func quotePowerShell(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
+// quoteForUser quotes a word for the shell the user types in.
+func quoteForUser(s string) string {
+	if base.OnWindows {
+		return quotePowerShell(s)
+	}
+	return quoteShell(s)
+}
+
 // quoteShell leaves a plain word alone and escapes the rest, as bash's %q.
 func quoteShell(s string) string {
 	if s == "" || strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r > '~' }) {

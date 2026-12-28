@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +42,20 @@ func (a *archive) recipients(file string) ([]age.Recipient, error) {
 	return to, nil
 }
 
+// sealFile writes a file encrypted to those keys, whole or not at all.
+func sealFile(file string, to []age.Recipient, write func(io.Writer) error) error {
+	return writeWith(file, func(w io.Writer) error {
+		sealed, err := age.Encrypt(w, to...)
+		if err != nil {
+			return err
+		}
+		if err := write(sealed); err != nil {
+			return err
+		}
+		return sealed.Close()
+	})
+}
+
 // publicKeys are the lines of a key list that hold a key.
 func publicKeys(file string) []string {
 	content, _ := os.ReadFile(file)
@@ -70,15 +85,9 @@ func (a *archive) writeCanary() error {
 	if err != nil {
 		return err
 	}
-	return writeWith(a.keyFile("canary.age"), func(w io.Writer) error {
-		sealed, err := age.Encrypt(w, to...)
-		if err != nil {
-			return err
-		}
-		if _, err = io.WriteString(sealed, canary+"\n"); err != nil {
-			return err
-		}
-		return sealed.Close()
+	return sealFile(a.keyFile("canary.age"), to, func(w io.Writer) error {
+		_, err := io.WriteString(w, canary+"\n")
+		return err
 	})
 }
 
@@ -188,19 +197,10 @@ func (a *archive) recoveryIdentity() (*age.X25519Identity, error) {
 	if key == nil {
 		return nil, base.Failf("that is not a recovery key: a recovery key is one long code that starts with AGE-SECRET-KEY-1. If what you have is words joined by dashes, that is your passphrase: rerun the same command WITHOUT --recovery.")
 	}
-	if !contains(publicKeys(a.keyFile("recipients.txt")), key.Recipient().String()) {
+	if !slices.Contains(publicKeys(a.keyFile("recipients.txt")), key.Recipient().String()) {
 		return nil, base.Failf("that key is not one of this archive's keys (it is an age key, but from another archive or an old setup).")
 	}
 	return key, nil
-}
-
-func contains(all []string, one string) bool {
-	for _, s := range all {
-		if s == one {
-			return true
-		}
-	}
-	return false
 }
 
 // --- making them ---
@@ -236,15 +236,9 @@ func (a *archive) protectMainKey(key *age.X25519Identity, stem string) error {
 	if err != nil {
 		return err
 	}
-	return writeWith(stem+".age", func(w io.Writer) error {
-		sealed, err := age.Encrypt(w, by)
-		if err != nil {
-			return err
-		}
-		if _, err := sealed.Write(keyText(key)); err != nil {
-			return err
-		}
-		return sealed.Close()
+	return sealFile(stem+".age", []age.Recipient{by}, func(w io.Writer) error {
+		_, err := w.Write(keyText(key))
+		return err
 	})
 }
 

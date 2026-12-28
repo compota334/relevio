@@ -3,6 +3,7 @@ package archive
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
@@ -78,23 +79,15 @@ func isHash(s string) bool { return isHex(s, 64) }
 // can make a catalog that the owner's key opens. So every record is checked field
 // by field before it is used in a path, a number or the config.
 func valid(kind string, f []string) bool {
-	oneOf := func(s string, all ...string) bool {
-		for _, v := range all {
-			if s == v {
-				return true
-			}
-		}
-		return false
-	}
 	switch kind {
 	case "index":
-		return len(f) == 12 && oneOf(f[0], "active", "deleted-in-claude", "superseded") && sessionID.MatchString(f[1]) &&
+		return len(f) == 12 && slices.Contains([]string{"active", "deleted-in-claude", "superseded"}, f[0]) && sessionID.MatchString(f[1]) &&
 			namesFit(f[1], f[2], f[9]) && isNumber(f[5]) && isHash(f[6]) && isNumber(f[7]) && isNumber(f[8]) && isNumber(f[10])
 	case "remote":
 		return len(f) == 8 && isHex(f[0], 32) && isFolder(f[1]) && bundle.MatchString(f[2]) && isNumber(f[3]) && isNumber(f[4]) &&
 			isHash(f[5]) && (isHex(f[6], 32) || isHex(f[6], 40))
 	case "stamps":
-		return len(f) == 10 && oneOf(f[0], "pending", "stamped", "complete", "needs-key") && sessionID.MatchString(f[1]) &&
+		return len(f) == 10 && slices.Contains([]string{"pending", "stamped", "complete", "needs-key"}, f[0]) && sessionID.MatchString(f[1]) &&
 			namesFit(f[1], f[2], f[3]) && orNone(f[4], isHash) && orNone(f[5], isHash) && isNumber(f[6]) &&
 			orNone(f[7], isNumber) && orNone(f[8], isNumber) && isHash(f[9])
 	case "forgotten":

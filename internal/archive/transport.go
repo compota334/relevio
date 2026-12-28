@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
@@ -57,12 +58,7 @@ type sent struct{ from, to string }
 // network (measured: both are 1), so it comes from its message.
 func (t *transport) why(stderr string) error {
 	has := func(marks ...string) bool {
-		for _, m := range marks {
-			if strings.Contains(stderr, m) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(marks, func(m string) bool { return strings.Contains(stderr, m) })
 	}
 	name, _, _ := strings.Cut(t.target, ":")
 	switch {
@@ -365,8 +361,8 @@ func (t *transport) chooseHash() error {
 	switch {
 	case err != nil:
 		return base.Failf("could not ask the provider which checksums it keeps: %v", err)
-	case contains(features.Hashes, "md5"):
-	case contains(features.Hashes, "sha1"):
+	case slices.Contains(features.Hashes, "md5"):
+	case slices.Contains(features.Hashes, "sha1"):
 		t.hash = "sha1"
 	default:
 		return base.Failf("the provider behind %s keeps neither an md5 nor a sha1 of its files, so relevio could not prove the copy is intact without downloading all of it. Use another provider (B2, S3, R2, Google Drive) or a synced folder.", safeMessage(t.target))

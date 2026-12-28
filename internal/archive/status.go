@@ -135,8 +135,7 @@ func cleanupPeriod(file string) string {
 	if os.IsNotExist(err) {
 		return unset
 	}
-	var any json.RawMessage
-	if err != nil || json.Unmarshal(content, &any) != nil {
+	if err != nil || !json.Valid(content) {
 		return "unreadable"
 	}
 	var settings map[string]json.RawMessage
@@ -291,26 +290,4 @@ func SessionEnd(session, transcript string) error {
 		return err
 	}
 	return background([]string{"--session", session, "--transcript", transcript, "--wait-stable"})
-}
-
-func (a *archive) cmdSessionStart(args []string) error {
-	project, transcript, notice := "", "", true
-	for i := 0; i < len(args); i++ {
-		switch {
-		case args[i] == "--no-notice":
-			notice = false
-		case args[i] == "--project" && i+1 < len(args):
-			i++
-			project = args[i]
-		case args[i] == "--transcript" && i+1 < len(args):
-			i++
-			transcript = args[i]
-		default:
-			return base.Failf("unknown session-start argument '%s'", base.Safe(args[i]))
-		}
-	}
-	if line := SessionStart(project, transcript, notice); line != "" {
-		a.say("%s", line)
-	}
-	return nil
 }

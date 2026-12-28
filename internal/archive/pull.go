@@ -143,7 +143,7 @@ func chooseMachine(t *transport, wanted string) (string, error) {
 		return all[0], nil
 	case wanted == "":
 		return "", base.Failf("the copy holds %d machines; pick one with --machine: %s", len(all), strings.Join(all, " "))
-	case !contains(all, wanted):
+	case !slices.Contains(all, wanted):
 		return "", base.Failf("machine '%s' is not in the copy.", base.Safe(wanted))
 	}
 	return wanted, nil
@@ -157,7 +157,7 @@ func (a *archive) provenKey(t *transport, use string, unsealed bool) (*age.X2551
 		return nil, err
 	}
 	list := publicKeys(a.keyFile("recipients.txt"))
-	if !contains(list, key.Recipient().String()) {
+	if !slices.Contains(list, key.Recipient().String()) {
 		return nil, base.Failf("the copy's key list does not contain the key you typed: it is not this archive's." + nothingBack)
 	}
 	err = t.get("keys/recipients.mac", a.keyFile("recipients.mac"))
@@ -212,7 +212,7 @@ func readCatalog(file, machine string, key age.Identity) (map[string][]byte, err
 		case strings.HasSuffix(name, ".leaf.ots.bak") && stampFile.MatchString(strings.TrimSuffix(name, ".bak")):
 			// The OpenTimestamps client leaves these, and the bash versions sent them.
 			return nil
-		case !strings.HasPrefix(h.Name, "./") || name != "META" && !contains(catalogFiles, name) && !stampFile.MatchString(name):
+		case !strings.HasPrefix(h.Name, "./") || name != "META" && !slices.Contains(catalogFiles, name) && !stampFile.MatchString(name):
 			return base.Failf("the catalog holds an unexpected entry (%s).", base.Safe(h.Name))
 		}
 		// A link would make what follows read a file of this machine (an SSH key,
@@ -304,10 +304,8 @@ func (a *archive) installCatalog(t *transport, machine, catalog string, files ma
 			set = append(set, [2]string{"sent_" + name, sum})
 		}
 	}
-	for _, s := range set {
-		if err := a.configSet(s[0], s[1]); err != nil {
-			return err
-		}
+	if err := a.configSetAll(set); err != nil {
+		return err
 	}
 	return a.writeCanary()
 }

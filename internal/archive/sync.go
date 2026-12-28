@@ -17,25 +17,17 @@ type syncJob struct {
 	stable     bool
 }
 
-// cmdSync is what the hooks run. --detach runs it in the background, so that who
-// asked never waits; --background is how the detached run knows it is one.
+// cmdSync is what the hooks run in the background, where --background is how it
+// knows that it is.
 func (a *archive) cmdSync(args []string) error {
 	var job syncJob
-	var pass []string
-	detached := false
 	for i := 0; i < len(args); i++ {
 		value := func() string {
 			if i++; i < len(args) {
-				pass = append(pass, args[i])
 				return args[i]
 			}
 			return ""
 		}
-		if args[i] == "--detach" {
-			detached = true
-			continue
-		}
-		pass = append(pass, args[i])
 		switch args[i] {
 		case "--session":
 			job.scope, job.session = "session", value()
@@ -58,9 +50,6 @@ func (a *archive) cmdSync(args []string) error {
 		default:
 			return base.Failf("unknown sync argument '%s'", base.Safe(args[i]))
 		}
-	}
-	if detached {
-		return background(pass)
 	}
 	return a.sync(job)
 }

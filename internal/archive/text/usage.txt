@@ -47,10 +47,7 @@ Usage: relevio-archive.sh <command>
   on        start again after off
   sync      what the hooks run: --session <id> --transcript <path> [--wait-stable],
             --repo <dir>, --folder <project folder name>, --all, or
-            --from-start --project <dir> --transcript <path>; --detach runs it
-            in the background
+            --from-start --project <dir> --transcript <path>
   guide     how an AI assistant runs the archive for the user: what it may run
             itself, what only the user may type, and how to walk them through it
   notice    the one-line session-start notice, or nothing
-  session-start --project <dir> --transcript <path> [--no-notice]
-            what the session-start hook runs: the notice, then the sweep

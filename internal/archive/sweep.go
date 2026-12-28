@@ -122,16 +122,16 @@ func (a *archive) repoFolders(dir string) ([]string, error) {
 	if len(roots) == 0 {
 		return nil, base.Failf("%s is not inside a git repository.", base.Safe(dir))
 	}
-	a.cwds = map[string]string{}
+	cwds := map[string]string{}
 	cache, _ := os.ReadFile(a.home + "/folders.tsv")
 	for line := range strings.Lines(string(cache)) {
 		if f := strings.Split(strings.TrimSuffix(line, "\n"), "\t"); len(f) >= 2 {
-			a.cwds[f[0]] = f[1]
+			cwds[f[0]] = f[1]
 		}
 	}
 	var names []string
 	for _, name := range a.folders() {
-		cwd, err := a.folderCwd(name)
+		cwd, err := a.folderCwd(name, cwds)
 		if err != nil {
 			return nil, err
 		}
@@ -145,8 +145,8 @@ func (a *archive) repoFolders(dir string) ([]string, error) {
 // folderCwd is the folder a project folder stands for. Claude Code names it by an
 // encoding that loses characters, and hashes long paths, so it is read from a
 // transcript inside, once ever, and kept in folders.tsv.
-func (a *archive) folderCwd(name string) (string, error) {
-	if cwd, known := a.cwds[name]; known {
+func (a *archive) folderCwd(name string, known map[string]string) (string, error) {
+	if cwd, ok := known[name]; ok {
 		return cwd, nil
 	}
 	cwd := ""
@@ -263,7 +263,7 @@ func (a *archive) archiveSession(folder string, s session) error {
 		return nil
 	}
 	if known {
-		bytes, _ := strconv.ParseInt(have[colBytes], 10, 64)
+		bytes := number(have[colBytes])
 		if s.bytes == bytes && strconv.FormatInt(s.mtime, 10) == have[colMtime] {
 			a.run.skipped++
 			return nil

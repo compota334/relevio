@@ -99,7 +99,7 @@ func (a *archive) keysPassphrase() error {
 // keysReset is for a lost passphrase: with the recovery key, everything is
 // encrypted again to a new main key.
 func (a *archive) keysReset() error {
-	if err := a.lockOr("another archiving run holds the lock; try again in a minute."); err != nil {
+	if err := a.lockOr(busyOther); err != nil {
 		return err
 	}
 	recovery, err := a.recoveryIdentity()
@@ -148,7 +148,7 @@ func (a *archive) keysReset() error {
 // keysRotateRecovery is for a leaked recovery key: a new one takes its place, and
 // everything is encrypted again.
 func (a *archive) keysRotateRecovery() error {
-	if err := a.lockOr("another archiving run holds the lock; try again in a minute."); err != nil {
+	if err := a.lockOr(busyOther); err != nil {
 		return err
 	}
 	main, err := a.mainIdentity("Replacing your recovery key. First, your passphrase opens the archive.")
@@ -260,16 +260,7 @@ func recrypt(from, to string, key age.Identity, recipients []age.Recipient) erro
 	if err != nil {
 		return err
 	}
-	return writeWith(to, func(w io.Writer) error {
-		sealed, err := age.Encrypt(w, recipients...)
-		if err != nil {
-			return err
-		}
-		if _, err := io.Copy(sealed, plain); err != nil {
-			return err
-		}
-		return sealed.Close()
-	})
+	return sealFile(to, recipients, func(w io.Writer) error { _, err := io.Copy(w, plain); return err })
 }
 
 func opensWith(file string, key age.Identity) error {
@@ -336,7 +327,7 @@ func (a *archive) cmdForget(args []string) error {
 	if a.line() != id[:8] {
 		return base.Failf("that does not match; nothing was removed.")
 	}
-	if err := a.lockOr("another archiving run holds the lock; try again in a minute."); err != nil {
+	if err := a.lockOr(busyOther); err != nil {
 		return err
 	}
 	// Asked again under the lock: a run that just ended may have added one.

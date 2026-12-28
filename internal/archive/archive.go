@@ -65,12 +65,9 @@ type archive struct {
 	stdin *bufio.Reader
 	style style
 
-	locked  bool
 	run     runState
 	rows    map[string]row // the current sessions in the index, by folder/id
 	forgot  map[string]bool
-	cwds    map[string]string // the project folders' own cwd
-	reason  string            // why the copy or the stamps failed, one line
 	copy    copyState
 	stamps  map[string]stampRow
 	dirty   bool // the stamps have something to save
@@ -200,7 +197,7 @@ func (a *archive) command(args []string) error {
 	}
 	run, known := map[string]func([]string) error{
 		"setup": a.cmdSetup, "status": a.cmdStatus, "guide": a.cmdGuide, "notice": a.cmdNotice,
-		"session-start": a.cmdSessionStart, "sync": a.cmdSync, "backfill": a.cmdBackfill, "list": a.cmdList,
+		"sync": a.cmdSync, "backfill": a.cmdBackfill, "list": a.cmdList,
 		"restore": a.cmdRestore, "keys": a.cmdKeys, "forget": a.cmdForget,
 		"remote": a.cmdRemote, "push": a.cmdPush, "verify": a.cmdVerify, "pull": a.cmdPull,
 		"stamp": a.cmdStamp, "proof": a.cmdProof, "proof-check": a.cmdProofCheck,
@@ -317,7 +314,23 @@ func (a *archive) configSet(key, value string) error {
 	return a.configEdit(key, key+"="+value+"\n")
 }
 
-func (a *archive) configUnset(key string) error { return a.configEdit(key, "") }
+func (a *archive) configSetAll(pairs [][2]string) error {
+	for _, p := range pairs {
+		if err := a.configSet(p[0], p[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *archive) configUnset(keys ...string) error {
+	for _, key := range keys {
+		if err := a.configEdit(key, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func (a *archive) configEdit(key, line string) error {
 	old, err := os.ReadFile(a.home + "/config")
@@ -403,7 +416,7 @@ func (a *archive) capLog() {
 	}
 }
 
-func utcISO() string   { return time.Now().UTC().Format("2006-01-02T15:04:05Z") }
+func utcISO() string   { return time.Now().UTC().Format(time.RFC3339) }
 func utcStamp() string { return time.Now().UTC().Format("20060102T150405Z") }
 
 func localTime(unix int64) string { return time.Unix(unix, 0).Format("2006-01-02 15:04") }

@@ -612,11 +612,7 @@ func (a *archive) cmdProof(args []string) error {
 	a.say("  conversation.jsonl  the conversation, in clear: it holds EVERYTHING that passed through the tools.")
 	a.say("                      Read it for secrets (keys, passwords) before you share this folder.")
 	a.say("  salt.txt, leaf.txt, leaf.txt.ots, VERIFY.txt  what the other person needs to check it.")
-	quoted := quoteShell(out)
-	if base.OnWindows {
-		quoted = quotePowerShell(out)
-	}
-	a.say("Check it yourself first: %s proof-check %s", a.self, quoted)
+	a.say("Check it yourself first: %s proof-check %s", a.self, quoteForUser(out))
 	return nil
 }
 

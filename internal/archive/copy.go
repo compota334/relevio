@@ -16,8 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"filippo.io/age"
-
 	"github.com/compota334/relevio/internal/base"
 )
 
@@ -155,7 +153,7 @@ func (a *archive) push(limit int, audit bool) error {
 			return err
 		}
 	}
-	changed, wanted, err := a.pushBundles(limit, audit, there)
+	changed, wanted, err := a.pushBundles(limit, there)
 	if err != nil {
 		return err
 	}
@@ -182,11 +180,11 @@ func (a *archive) push(limit int, audit bool) error {
 			return err
 		}
 	}
-	keys, err := a.pushKeys(audit, there)
+	keys, err := a.pushKeys(there)
 	if err != nil {
 		return err
 	}
-	if err := a.pushCatalog(changed || keys, audit, there); err != nil {
+	if err := a.pushCatalog(changed || keys, there); err != nil {
 		return err
 	}
 	if a.config("readme_sent") != "1" {
@@ -210,7 +208,8 @@ func (a *archive) push(limit int, audit bool) error {
 	return nil
 }
 
-func (a *archive) pushBundles(limit int, audit bool, there map[string]string) (changed bool, wanted map[string]bool, err error) {
+// there is what an audit found in the copy, nil when nobody asked.
+func (a *archive) pushBundles(limit int, there map[string]string) (changed bool, wanted map[string]bool, err error) {
 	c, t := &a.copy, a.copy.t
 	rows, err := a.readIndex()
 	if err != nil {
@@ -232,7 +231,7 @@ func (a *archive) pushBundles(limit int, audit bool, there map[string]string) (c
 		name := a.opaque(r.path())
 		wanted[name] = true
 		if u, known := c.uploads[name]; known && u.bytes == info.Size() && u.mtime == info.ModTime().Unix() {
-			if now := there["b/"+name+".age"]; !audit || now == u.sum || now == fmt.Sprintf("size:%d", u.bytes) {
+			if now := there["b/"+name+".age"]; there == nil || now == u.sum || now == fmt.Sprintf("size:%d", u.bytes) {
 				continue
 			}
 		}
@@ -271,7 +270,7 @@ func (a *archive) pushBundles(limit int, audit bool, there map[string]string) (c
 
 // pushKeys sends the ones that changed (a new passphrase rewrites main.age), or
 // that an audit finds missing or altered.
-func (a *archive) pushKeys(audit bool, there map[string]string) (changed bool, err error) {
+func (a *archive) pushKeys(there map[string]string) (changed bool, err error) {
 	var files []sent
 	sums := map[string]string{}
 	for _, name := range keyFiles {
@@ -282,7 +281,7 @@ func (a *archive) pushKeys(audit bool, there map[string]string) (changed bool, e
 		if err != nil {
 			return false, err
 		}
-		if a.config("sent_"+name) == sum && (!audit || there["keys/"+name] == sum) {
+		if a.config("sent_"+name) == sum && (there == nil || there["keys/"+name] == sum) {
 			continue
 		}
 		files, sums[name] = append(files, sent{a.keyFile(name), "keys/" + name}), sum
@@ -300,13 +299,13 @@ func (a *archive) pushKeys(audit bool, there map[string]string) (changed bool, e
 
 // pushCatalog writes it again when anything changed, the stamps included, and when
 // an audit finds that the one in the copy is not the last this machine wrote.
-func (a *archive) pushCatalog(changed, audit bool, there map[string]string) error {
+func (a *archive) pushCatalog(changed bool, there map[string]string) error {
 	stamps := ""
 	if exists(a.home + "/stamps.tsv") {
 		stamps = fileHash(a.home + "/stamps.tsv")
 	}
 	if !changed && a.config("catalog_seq") != "" && stamps == a.config("catalog_stamps") &&
-		(!audit || there["catalog.age"] == a.config("catalog_hash")) {
+		(there == nil || there["catalog.age"] == a.config("catalog_hash")) {
 		return nil
 	}
 	file := a.home + "/.catalog.age"
@@ -335,12 +334,8 @@ func (a *archive) writeCatalog(file string) error {
 	if err != nil {
 		return err
 	}
-	err = writeWith(file, func(w io.Writer) error {
-		sealed, err := age.Encrypt(w, to...)
-		if err != nil {
-			return err
-		}
-		zipped := gzip.NewWriter(sealed)
+	err = sealFile(file, to, func(w io.Writer) error {
+		zipped := gzip.NewWriter(w)
 		t := tar.NewWriter(zipped)
 		add := func(name string, content []byte) error {
 			if err := t.WriteHeader(&tar.Header{Name: "./" + name, Mode: 0o600, Size: int64(len(content)), ModTime: time.Now()}); err != nil {
@@ -367,7 +362,7 @@ func (a *archive) writeCatalog(file string) error {
 			}
 		}
 		if isDir(a.stampDir()) {
-			err = filesUnder(a.stampDir(), func(p string, _ fs.FileInfo) error {
+			err := filesUnder(a.stampDir(), func(p string, _ fs.FileInfo) error {
 				name := "stamps/" + filepath.Base(p)
 				if !stampFile.MatchString(name) {
 					return nil // the client of the bash versions left backups there
@@ -382,7 +377,7 @@ func (a *archive) writeCatalog(file string) error {
 				return err
 			}
 		}
-		return errors.Join(t.Close(), zipped.Close(), sealed.Close())
+		return errors.Join(t.Close(), zipped.Close())
 	})
 	if err != nil {
 		return err
@@ -399,12 +394,18 @@ func (a *archive) pushAfterRun() {
 		return
 	}
 	last := number(a.config("remote_audit_at"))
-	if err := a.push(0, time.Since(time.Unix(last, 0)) >= auditEvery); err != nil {
+	_ = a.pushRecorded(0, time.Since(time.Unix(last, 0)) >= auditEvery)
+}
+
+// pushRecorded is a push that leaves in the copy's status how it went.
+func (a *archive) pushRecorded(limit int, audit bool) error {
+	if err := a.push(limit, audit); err != nil {
 		a.stepStatus("remote", "fail", err.Error())
 		a.log("push: %v", err)
-		return
+		return err
 	}
 	a.stepStatus("remote", "ok", fmt.Sprintf("sent %d", a.copy.sent))
+	return nil
 }
 
 // --- commands ---
@@ -444,10 +445,8 @@ func (a *archive) cmdRemote(args []string) error {
 			a.say("No off-machine copy is set.")
 			return nil
 		}
-		for _, k := range []string{"remote_kind", "remote_target", "remote_hash", "rclone"} {
-			if err := a.configUnset(k); err != nil {
-				return err
-			}
+		if err := a.configUnset("remote_kind", "remote_target", "remote_hash", "rclone"); err != nil {
+			return err
 		}
 		if err := a.forgetCopy(); err != nil {
 			return err
@@ -460,10 +459,8 @@ func (a *archive) cmdRemote(args []string) error {
 
 // forgetCopy drops what was known of the last copy.
 func (a *archive) forgetCopy() error {
-	for _, k := range copyKeys {
-		if err := a.configUnset(k); err != nil {
-			return err
-		}
+	if err := a.configUnset(copyKeys...); err != nil {
+		return err
 	}
 	return errors.Join(remove(a.uploadsFile()), remove(a.home+"/remote.status"))
 }
@@ -518,10 +515,8 @@ func (a *archive) setCopy(kind, target string, checked bool) error {
 	if a.config("copy_salt") == "" {
 		set = append(set, [2]string{"copy_salt", randomHex(32)})
 	}
-	for _, s := range set {
-		if err := a.configSet(s[0], s[1]); err != nil {
-			return err
-		}
+	if err := a.configSetAll(set); err != nil {
+		return err
 	}
 	return a.forgetCopy()
 }
@@ -632,12 +627,9 @@ func (a *archive) cmdPush(args []string) error {
 // pushNow is a push the user asked for, said in words. The lock is held.
 func (a *archive) pushNow(limit int) error {
 	a.say("Sending to the copy (%s)...", safeMessage(a.config("remote_target")))
-	if err := a.push(limit, true); err != nil {
-		a.stepStatus("remote", "fail", err.Error())
-		a.log("push: %v", err)
+	if err := a.pushRecorded(limit, true); err != nil {
 		return base.Failf("%v. Nothing is lost: what was not sent is sent next time.", err)
 	}
-	a.stepStatus("remote", "ok", fmt.Sprintf("sent %d", a.copy.sent))
 	a.good(fmt.Sprintf("Done: %d bundle(s) sent, catalog #%s. Every name is opaque, everything encrypted.", a.copy.sent, a.config("catalog_seq")))
 	if a.copy.pending > 0 {
 		a.say("%d more left (--limit); run push again.", a.copy.pending)

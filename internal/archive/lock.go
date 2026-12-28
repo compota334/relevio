@@ -68,8 +68,7 @@ func (a *archive) placeLock() (bool, error) {
 		}
 		return false, base.Failf("cannot take the lock in %s: %v", a.home, err)
 	}
-	a.locked = true
-	a.onExit(a.releaseLock)
+	a.onExit(func() { _ = os.RemoveAll(a.lockDir()) })
 	return true, nil
 }
 
@@ -78,13 +77,6 @@ func (a *archive) lockHolder(dir string) int {
 	content, _ := os.ReadFile(dir + "/pid")
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(content)))
 	return pid
-}
-
-func (a *archive) releaseLock() {
-	if a.locked {
-		_ = os.RemoveAll(a.lockDir())
-		a.locked = false
-	}
 }
 
 var errBusy = errors.New("the lock is taken")
@@ -112,4 +104,7 @@ func (a *archive) lockOr(message string) error {
 	return err
 }
 
-const busy = "an archiving run holds the lock; try again in a minute."
+const (
+	busy      = "an archiving run holds the lock; try again in a minute."
+	busyOther = "another archiving run holds the lock; try again in a minute."
+)
