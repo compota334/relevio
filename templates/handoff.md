@@ -7,16 +7,22 @@ wanted costs them the rest of it.
 Before writing anything, close this session's agents. One that already finished
 needs nothing. For each one still running:
 
-1. Tell it to save its work (commit, and push if the project has a remote) and to
-   stop its own background tasks.
-2. Check its folder yourself, do not take its word: `git status --short` prints
-   nothing, and no commit is left unpushed.
+1. Tell it to save its work and to stop its own background tasks. In a folder of
+   its own, that is a commit, and a push if the project has a remote. In THIS
+   session's folder it commits nothing: it tells you which files it changed, and
+   you commit them with your own work.
+2. Check it yourself, do not take its word: in its own folder,
+   `git status --short` prints nothing and no commit is left unpushed; in yours,
+   the files it named are there.
 3. Stop it.
 
 Then stop this session's own timers (wake-ups, loops, scheduled prompts) and
-background tasks. What an agent left half done goes in the handoff, with its
-branch. If one will not save or stop, tell the user which one and what is at
-risk, and wait. Never give the close-out commands while an agent is running.
+background tasks, except a job the user wants left running: that one goes in the
+handoff, with how to check on it. What an agent left half done goes in the
+handoff, with its branch. If one will not save or stop, tell the user which one
+and what is at risk, and wait. If nobody is there to answer, write the handoff
+anyway, with that agent, its branch and the risk first under "Pending". Never
+give the close-out commands while an agent is running.
 
 Write a handoff for the next agent, following the relevio handoff
 convention: you are passing the baton.

@@ -648,6 +648,12 @@ check "close-out: the 85% notice closes them before anything else" \
   "$(contains "$late" 'still free. If any agent is still running, close it before anything else')" "yes"
 check "close-out: neither message lets the close-out commands go out while one runs" \
   "$(contains "$hard" 'Never give the close-out commands while an agent is running'):$(contains "$late" 'Never give the close-out commands while an agent is running')" "yes:yes"
+check "close-out: an agent in the session's own folder commits nothing" \
+  "$(contains "$hard" "in THIS session's folder commits nothing"):$(contains "$late" "in THIS session's folder it commits nothing")" "yes:yes"
+check "close-out: a job the user wants running is left alone" \
+  "$(contains "$hard" 'except a job the user wants left running'):$(contains "$late" 'except a job the user wants left running')" "yes:yes"
+check "close-out: with nobody to answer, a stuck agent does not cost the handoff" \
+  "$(contains "$hard" 'nobody is there to answer, write the handoff anyway'):$(contains "$late" 'nobody is there to answer, write the handoff anyway')" "yes:yes"
 for m in "$hard" "$late"; do
   n=$(printf '%s' "$m" | wc -c | tr -d ' ')
   check "close-out: the message stays within what a host delivers ($n <= $INJECT_BUDGET)" \
@@ -1324,8 +1330,11 @@ for f in commands/handoff.md templates/handoff.md; do
   check "handoff: $f closes the agents before it writes" \
     "$(grep -oE "close this session's agents|^Write a handoff for the next agent" "$REPO/$f" | paste -sd: -)" \
     "close this session's agents:Write a handoff for the next agent"
+  text="$(tr '\n' ' ' < "$REPO/$f" | tr -s ' ')"
   check "handoff: $f gives no close-out command while an agent runs" \
-    "$(contains "$(cat "$REPO/$f")" 'Never give the close-out commands while an agent is running')" "yes"
+    "$(contains "$text" 'Never give the close-out commands while an agent is running')" "yes"
+  check "handoff: $f covers a shared folder, a job left running and nobody there" \
+    "$(contains "$text" "In THIS session's folder it commits nothing"):$(contains "$text" 'except a job the user wants left running'):$(contains "$text" 'If nobody is there to answer, write the handoff anyway')" "yes:yes:yes"
 done
 
 # The reference and the team guide live in docs/, linked from the README.
