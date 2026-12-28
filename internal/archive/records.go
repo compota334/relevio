@@ -64,9 +64,10 @@ func pattern(p string) func() *regexp.Regexp {
 func isNumber(s string) bool     { return digits().MatchString(s) }
 func isHex(s string, n int) bool { return len(s) == n && hexText().MatchString(s) }
 
-// isFolder accepts one plain folder name. What it accepts becomes part of a path.
+// isFolder accepts one plain folder name. What it accepts becomes part of a path,
+// and is shown: a control character could draw a false command on the screen.
 func isFolder(s string) bool {
-	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, "/\x00") &&
+	return s != "" && s != "." && s != ".." && !strings.Contains(s, "/") && base.Printable(s) == s &&
 		!(base.OnWindows && strings.ContainsAny(s, `\:*?"<>|`))
 }
 

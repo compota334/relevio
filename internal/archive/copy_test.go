@@ -221,3 +221,23 @@ func TestASignalWaitsForTheKeySwap(t *testing.T) {
 		t.Error("the swap did not end: ", err)
 	}
 }
+
+// What restore prints is pasted into a shell, and a bundle brought from a copy may
+// be the work of whoever can write there.
+func TestAPlantedFolderMakesNoCommand(t *testing.T) {
+	for _, name := range []string{"x\x1b[8m", "x\ry", "x\u202ey", "a\x00b", "a/b", ".."} {
+		if isFolder(name) {
+			t.Errorf("%q is taken for a folder", name)
+		}
+	}
+	if got := quotePowerShell("a'b\u2018c\u2019d\u201ae\u201bf"); got != "'a''b\u2018\u2018c\u2019\u2019d\u201a\u201ae\u201b\u201bf'" {
+		t.Error(got)
+	}
+	m := newMachine(t)
+	a, screen := m.open("")
+	onWindows(t)
+	a.printResume(`\\server\share`, one)
+	if strings.Contains(screen.String(), "cd ") || !strings.Contains(screen.String(), "claude --resume "+one) {
+		t.Error(screen.String())
+	}
+}

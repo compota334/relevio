@@ -84,7 +84,7 @@ func (a *archive) cmdRestore(args []string) error {
 			return nil
 		}
 		if !replace {
-			return base.Failf("a different copy of session %s is in %s. Nothing was restored. To put the archived copy back anyway, rerun with --replace: the current copy is moved aside, never deleted.", id, dest)
+			return base.Failf("a different copy of session %s is in %s. Nothing was restored. To put the archived copy back anyway, rerun with --replace: the current copy is moved aside, never deleted.", id, base.Printable(dest))
 		}
 		if time.Since(info.ModTime()) < 10*time.Minute {
 			return base.Failf("the current copy of session %s was written less than 10 minutes ago: that conversation may be open right now. Close it, wait, and rerun.", id)
@@ -268,7 +268,7 @@ func (a *archive) putBack(stage, dest string, r row, cwd string) error {
 	if err := rename(stage+"/"+id+".jsonl", file); err != nil {
 		return err
 	}
-	a.say("Restored session %s into %s.", id, dest)
+	a.say("Restored session %s into %s.", id, base.Printable(dest))
 	if r[colState] == "deleted-in-claude" {
 		a.say("Note: you had deleted this session in Claude earlier.")
 	}
@@ -279,7 +279,10 @@ func (a *archive) putBack(stage, dest string, r row, cwd string) error {
 func (a *archive) printResume(cwd, id string) {
 	cwd = base.Slash(cwd)
 	switch {
-	case cwd == "" || cwd == base.None || !filepath.IsAbs(cwd) || !isDir(cwd):
+	// The folder comes from the bundle, and one brought from a copy may be somebody
+	// else's work. On Windows even asking whether //server/folder exists sends the
+	// user's credentials to that server.
+	case cwd == "" || cwd == base.None || base.OnWindows && strings.HasPrefix(cwd, "//") || !filepath.IsAbs(cwd) || !isDir(cwd):
 		if cwd == "" {
 			cwd = "unknown"
 		}

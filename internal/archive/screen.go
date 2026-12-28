@@ -160,7 +160,17 @@ func selfCommand() string {
 	return b.String()
 }
 
-func quotePowerShell(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+// quotePowerShell doubles every quote: PowerShell ends a text at the curly ones too.
+func quotePowerShell(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r == '\'' || r >= '\u2018' && r <= '\u201b' {
+			b.WriteRune(r)
+		}
+		b.WriteRune(r)
+	}
+	return "'" + b.String() + "'"
+}
 
 // quoteForUser quotes a word for the shell the user types in.
 func quoteForUser(s string) string {
