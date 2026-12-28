@@ -217,3 +217,24 @@ host itself assembled.
 Worth knowing for the next time: `RELEVIO_DEBUG=1` dumps the payload model, the
 resolved id and the chosen window to /tmp once per session, which answers this
 class of question in one run instead of a database autopsy.
+
+## Sessions that reported nothing (settled 2026-12-28)
+
+Reported by a user; measured read-only on a real database of ZCode 4.2.1 (25
+sessions, 1,805 model calls). Two causes, both fixed:
+
+1. **A model relevio did not know.** 1,798 of the calls were GLM-5.4, which was
+   not in the window table, so the session got a token count every 100k and never
+   a percentage. Its own window is 1M (docs.z.ai/guides/llm/glm-5.4), but
+   **ZCode gives it 500k** and summarizes at 460k: `contextWindow` 500000 and
+   `effectiveContextWindow` 460000 in its log, 500000 in `zcode-builtin.json`, and
+   no call above 456,046 tokens. GLM-5.3 has the same 500k there. relevio measures
+   against that on ZCode, and against 1M when Claude Code runs the model.
+2. **Calls with no tokens.** A cancelled or failed call leaves a row with
+   `computed_total_tokens` = 0 (28 rows; the last row in 7 of the 25 sessions).
+   relevio read the last row, took 0 for "nothing recorded yet" and stayed quiet.
+   It now reads the last row that has a count.
+
+Such sessions also showed that the model may belong to a provider of the user's
+own (`zai-api`), whose id has no `builtin:` prefix: only the transcript path tells
+that the host is ZCode.

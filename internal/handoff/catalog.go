@@ -227,6 +227,7 @@ func (r *repo) loadCatalog() (*catalog, error) {
 		// The same session at five branch tips is one session.
 		if !indexed[rec.identity()] {
 			indexed[rec.identity()] = true
+			rec.copy = c.place
 			cat.records = append(cat.records, rec)
 		}
 	}
@@ -361,6 +362,16 @@ func (c *catalog) branches(mainName string) []string {
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
+}
+
+// last is the newest handoff written on a branch.
+func (c *catalog) last(branch string) (record, bool) {
+	for _, rec := range slices.Backward(c.records) {
+		if rec.branch == branch {
+			return rec, true
+		}
+	}
+	return record{}, false
 }
 
 // devs who closed a session on a branch, as "ANA, NICO".
