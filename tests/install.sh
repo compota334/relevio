@@ -2905,6 +2905,18 @@ check "recap: what was decided is there, and a None is not" \
   "$(contains "$(part_of "$out" SESSIONS)" 'keep it small'):$(contains "$(part_of "$out" SESSIONS)" 'Not verified:')" "yes:no"
 check "recap: it tells the agent to answer in the chat, trusting git first" "$(contains "$out" 'Git wins over a handoff')" "yes"
 check "recap: changes nothing" "$(git -C "$d" status --porcelain | wc -l | tr -d ' '):$(git -C "$d" branch --show-current)" "0:main"
+# A teammate's merge this clone has not seen yet, and a branch left long ago.
+git -C "$d" checkout -q -b old-one main; echo o > "$d/o.txt"; git -C "$d" add -A
+GIT_COMMITTER_DATE="2026-02-01T00:00:00Z" git -C "$d" commit -qm "left behind"; git -C "$d" checkout -q main
+mate="$(mktemp -d)/mate"; git clone -q -b main "$(git -C "$d" remote get-url origin)" "$mate" 2>/dev/null; git -C "$mate" config core.hooksPath "$d/.nohooks"
+git -C "$mate" -c user.name=m -c user.email=m@x commit -q --allow-empty -m "empty"; echo t > "$mate/t.txt"; git -C "$mate" add -A
+git -C "$mate" -c user.name=m -c user.email=m@x commit -qm "a teammate landed this"; git -C "$mate" push -q origin HEAD:main
+check "recap: reads the remote first, unless told not to" \
+  "$(contains "$(rcp --offline)" 'a teammate landed this'):$(contains "$(rcp)" 'a teammate landed this')" "no:yes"
+check "recap: a branch nobody touched in the period is only named" \
+  "$(contains "$(rcp --since '2026-06-01')" 'not touched in this period (1): old-one (no handoff, last commit 2026-02-01)')" "yes"
+git -C "$d" remote set-url origin /nowhere/at/all
+check "recap: a remote it cannot read is said" "$(contains "$(rcp)" 'the remote could not be read')" "yes"
 check "recap: a period with nothing in it says so" "$(contains "$(rcp --since tomorrow)" 'nothing in this period')" "yes"
 check "recap: a date git cannot read is refused" "$(rcp --since '' >/dev/null; echo $?)" "2"
 check "session-start: a question about the project is answered from the recap" \

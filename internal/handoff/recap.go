@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"bufio"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -10,9 +11,14 @@ import (
 )
 
 const (
-	recapDays    = 7
-	recapLanded  = 60 // commits listed: more than that is not read, it is skimmed
-	recapSection = 30 // lines of one section of one handoff
+	recapDays = 7
+	// A host cuts a long output down to its first lines, and the answer would then
+	// be built from those alone. What is left out is always counted.
+	recapLanded   = 60 // commits
+	recapPending  = 20 // lines of one pending list
+	recapSessions = 12 // sessions told in full
+	recapSection  = 10 // lines of one section of one handoff
+	recapNamed    = 25 // branches or sessions that are only named
 )
 
 // runRecap gathers what "how are we doing?" needs: what reached the main branch,
@@ -23,7 +29,7 @@ const (
 // changes were in no handoff, and six "pending" items were long done. So git goes
 // first, and each pending list comes with what was committed after it.
 func runRecap(out *bufio.Writer, args []string) error {
-	mainArg, since := "", ""
+	mainArg, since, offline := "", "", false
 	for ; len(args) > 0; args = args[1:] {
 		switch args[0] {
 		case "--main", "--since":
@@ -36,10 +42,12 @@ func runRecap(out *bufio.Writer, args []string) error {
 				since = args[1]
 			}
 			args = args[1:]
+		case "--offline":
+			offline = true
 		case "-h", "--help":
 			return errHelp
 		default:
-			return base.Failf("unknown argument: %s (usage: relevio-recap.sh [--since <date>] [--main <ref>])", args[0])
+			return base.Failf("unknown argument: %s (usage: relevio-recap.sh [--since <date>] [--main <ref>] [--offline])", args[0])
 		}
 	}
 	r, err := openRepo()
@@ -51,6 +59,10 @@ func runRecap(out *bufio.Writer, args []string) error {
 		if from, err = r.dateOf(since); err != nil {
 			return err
 		}
+	}
+	o := &opening{repo: r, out: out}
+	if !offline && r.hasRemote() && r.fetch() != nil {
+		o.notice("the remote could not be read (no network, or no access), so this is what this machine already knew: teammates may have done more. Say so to the user.")
 	}
 	if err := r.loadRefs(); err != nil {
 		return err
@@ -66,7 +78,6 @@ func runRecap(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	o := &opening{repo: r, out: out}
 	o.line("PERIOD\n  since %s (another one: --since \"<date>\")", from.Format(time.DateOnly))
 	if err := o.landed(from); err != nil {
 		return err
@@ -74,7 +85,7 @@ func runRecap(out *bufio.Writer, args []string) error {
 	if err := o.lastOnMain(); err != nil {
 		return err
 	}
-	if err := o.openLanes(cat, rows); err != nil {
+	if err := o.openLanes(rows, from); err != nil {
 		return err
 	}
 	if err := o.sessions(cat, from); err != nil {
@@ -146,17 +157,26 @@ func (o *opening) lastOnMain() error {
 }
 
 // openLanes is each branch with work that is not on main: who, how much, and what
-// its last handoff left pending. A branch with no handoff is named too: it is the
+// its last handoff left pending, unless nobody touched it in the period. A branch with no handoff is named too: it is the
 // one nobody would mention.
-func (o *opening) openLanes(cat *catalog, rows []boardRow) error {
+func (o *opening) openLanes(rows []boardRow, from time.Time) error {
 	names := o.branchNames()
 	if err := o.measure(names); err != nil {
 		return err
 	}
 	o.line("\nOPEN WORK, not on the main branch")
 	any := false
+	var quiet []string
 	for _, w := range rows {
 		any = true
+		tip, err := o.objects.get(o.lanes[w.branch].id)
+		if err != nil {
+			return err
+		}
+		if last := tip.signed("committer"); last.at < from.Unix() {
+			quiet = append(quiet, fmt.Sprintf("%s (%s, last commit %s)", base.Safe(w.branch), w.devs, last.day))
+			continue
+		}
 		note := ""
 		if w.note != "" {
 			note = ", " + w.note
@@ -185,7 +205,18 @@ func (o *opening) openLanes(cat *catalog, rows []boardRow) error {
 		if err != nil {
 			return err
 		}
-		o.line("  %s, %d commit(s) not on main, last one %s, no handoff", base.Safe(name), len(l.unmerged), tip.signed("committer").day)
+		last := tip.signed("committer")
+		if last.at < from.Unix() {
+			quiet = append(quiet, fmt.Sprintf("%s (no handoff, last commit %s)", base.Safe(name), last.day))
+			continue
+		}
+		o.line("  %s, %d commit(s) not on main, last one %s, no handoff", base.Safe(name), len(l.unmerged), last.day)
+	}
+	if n := len(quiet); n > 0 {
+		o.line("  not touched in this period (%d): %s", n, strings.Join(quiet[:min(recapNamed, n)], ", "))
+		if n > recapNamed {
+			o.line("  ... and %d more (relevio-index.sh lists them)", n-recapNamed)
+		}
 	}
 	if !any {
 		o.line("  none")
@@ -200,7 +231,7 @@ func (o *opening) pendingOf(c choice, commit string) {
 		o.line("    no pending section in it")
 		return
 	}
-	o.out.WriteString(base.Quoted(pending))
+	o.out.WriteString(base.Quoted(cutAt(recapPending, splitLines(pending), "[cut here: it goes on in the file]")))
 	if later := o.committedAfter(c.place.path, commit); len(later) > 0 {
 		o.line("    committed after it (%d), may have finished some of that:", len(later))
 		o.out.WriteString(base.Quoted(strings.Join(later[:min(sinceMax, len(later))], "\n")))
@@ -212,12 +243,18 @@ func (o *opening) pendingOf(c choice, commit string) {
 func (o *opening) sessions(cat *catalog, from time.Time) error {
 	o.line("\nSESSIONS closed in the period, newest first")
 	day := from.Format(time.DateOnly)
-	any := false
+	told := 0
 	for _, rec := range slices.Backward(cat.records) {
 		if rec.date < day {
 			continue
 		}
-		any = true
+		told++
+		if told > recapSessions {
+			if told <= recapSessions+recapNamed {
+				o.line("  %s, %s on %s", rec.path, rec.dev, base.Safe(rec.branch))
+			}
+			continue
+		}
 		o.line("  %s, %s on %s", rec.path, rec.dev, base.Safe(rec.branch))
 		o.out.WriteString(base.Quoted(rec.summary))
 		content, err := o.read(rec.copy)
@@ -231,8 +268,11 @@ func (o *opening) sessions(cat *catalog, from time.Time) error {
 			}
 		}
 	}
-	if !any {
+	switch more := told - recapSessions - recapNamed; {
+	case told == 0:
 		o.line("  none")
+	case more > 0:
+		o.line("  ... and %d more", more)
 	}
 	return nil
 }
