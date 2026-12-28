@@ -230,7 +230,7 @@ func (a *archive) sendStamps(force bool) error {
 	}
 	proofs, err := stampAll(digests, a.knobs.calendars)
 	if err != nil {
-		return trouble(fmt.Sprintf("no timestamp calendar answered (%s); the %d leaf(s) stay queued", cut(safeMessage(err.Error()), 90), len(batch)))
+		return trouble(fmt.Sprintf("no timestamp calendar answered (%s); the %d leaf(s) stay queued", cut(safeMessage(err.Error()), 70), len(batch)))
 	}
 	for i, s := range batch {
 		if err := a.writeProof(s[stLeaf], proofs[i]); err != nil {
