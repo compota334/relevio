@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# relevio v0.26.0
+# relevio: find this machine's build of the relevio program and run it.
+#
+# Every other .sh file of relevio is a door that comes through here. The program
+# is one file per system, too big to keep in the repository: it is downloaded
+# once per version from relevio's own GitHub release, and used only if its
+# SHA-256 is the one written in relevio-checksums.txt, next to this file. After
+# that nothing here touches the network.
+#
+# Usage: relevio.sh <command> [arguments]
+#   RELEVIO_BIN=<path>  use that build instead (for developing relevio)
+# Exit 3 when there is no program to run, with the reason on stderr.
+set -u
+VERSION=0.26.0
+case "$0" in */*) here="$(cd "${0%/*}" && pwd)" ;; *) here="$PWD" ;; esac
+export RELEVIO_SCRIPTS_DIR="$here"
+if [ -n "${RELEVIO_BIN:-}" ]; then exec "$RELEVIO_BIN" "$@"; fi
+
+# This runs on every tool call, so up to the last exec it starts no program:
+# the system and the processor come from bash itself.
+fail() { echo "relevio: $1" >&2; exit 3; }
+case "$OSTYPE" in
+  linux*) os=linux ;; darwin*) os=darwin ;; msys*|cygwin*|win32*) os=windows ;;
+  *) fail "there is no build for this system ($OSTYPE)." ;;
+esac
+case "$HOSTTYPE" in
+  x86_64|amd64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;;
+  *) fail "there is no build for this processor ($HOSTTYPE)." ;;
+esac
+name="relevio-$os-$arch"; [ "$os" != windows ] || name="$name.exe"
+want=""
+if [ -r "$here/relevio-checksums.txt" ]; then
+  while read -r sum file; do [ "$file" != "$name" ] || want="$sum"; done < "$here/relevio-checksums.txt"
+fi
+[ -n "$want" ] || fail "relevio-checksums.txt has no line for $name, so there is nothing to compare a download with. Reinstall relevio."
+dir="${XDG_CACHE_HOME:-$HOME/.cache}/relevio/bin"
+# The hash is part of the name: a file under it was checked when it was put there.
+bin="$dir/${want:0:16}-$name"
+[ ! -x "$bin" ] || exec "$bin" "$@"
+
+# Downloads the program. $1 is how many seconds it may take, empty for as long as
+# it needs; a connection that sends nothing for a minute is given up either way.
+download() {
+  mkdir -p "$dir" 2>/dev/null && chmod 700 "$dir" 2>/dev/null || fail "cannot write to $dir."
+  tmp="$dir/.download.$$"; trap 'rm -f "$tmp"' EXIT
+  curl -fsSL --connect-timeout 10 --speed-limit 1 --speed-time 60 ${1:+--max-time "$1"} -o "$tmp" "$url" 2>/dev/null || return 1
+  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum < "$tmp")"; else got="$(shasum -a 256 < "$tmp")"; fi
+  [ "${got%% *}" = "$want" ] || fail "the program downloaded from $url is not the one this version expects, so it was thrown away. Tell the user to report it to relevio's author."
+  chmod 755 "$tmp" && mv "$tmp" "$bin" || fail "cannot write to $dir."
+  trap - EXIT
+}
+# The same with nobody waiting. The mark keeps the tool calls that come meanwhile
+# from starting it again, and spaces the attempts when there is no network.
+mark="$dir/.fetching-${want:0:16}"
+download_later() {
+  mkdir -p "$dir" 2>/dev/null && chmod 700 "$dir" 2>/dev/null || return 0
+  [ -z "$(find "$mark" -mmin +30 2>/dev/null)" ] || rm -f "$mark"
+  ( set -C; : > "$mark" ) 2>/dev/null || return 0
+  nohup bash "$here/relevio.sh" download </dev/null >/dev/null 2>&1 &
+}
+url="${RELEVIO_DOWNLOAD_URL:-https://github.com/compota334/relevio/releases/download/v$VERSION}/$name"
+command -v curl >/dev/null 2>&1 || fail "curl is missing, and relevio needs it to download its program. Install it (Ubuntu and Debian: sudo apt install curl)."
+
+case "${1:-} ${2:-}" in
+  # These two run by themselves, many times, and must never hold up the agent. The
+  # meter gets here when relevio is updated under an open session, which was told
+  # that silence means a low usage: it has to come back without anybody's help.
+  "hook context-warn") download_later; fail "its program is not on this machine yet." ;;
+  "hook session-end") fail "its program is not on this machine yet." ;;
+  "download ") download "" && rm -f "$mark"; exit 0 ;;
+esac
+download 50 || { download_later; fail "its program could not be downloaded from $url in time (no network, a slow one, or GitHub did not answer). It goes on trying in the background: a new session in a few minutes should find it."; }
+rm -f "$mark"
+exec "$bin" "$@"

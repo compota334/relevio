@@ -1,0 +1,18 @@
+relevio: which sessions touched a file or directory, and who has open work
+on it right now.
+
+Answers the question a new branch always raises: "I am about to code here,
+who was here before me, and is anybody in there at this moment?". Prior
+sessions come from the handoff catalog (their commit ranges are replayed
+against the path); open work comes from the branches that are not merged
+into the integration branch and changed the same path. An OPEN WORK row is
+a collision risk: that change is not in main yet, so it will not be in your
+branch either, and both of you are editing the same surface.
+
+Usage: relevio-trace.sh [--main <ref>] <path> [<path> ...]
+  Paths are git pathspecs relative to the repository root: a file, a
+  directory, or a glob.
+
+Exit 0 always when the lookup ran (an empty result is an answer, not an
+error). Exit 2 if a handoff header is malformed or the integration branch
+cannot be resolved.

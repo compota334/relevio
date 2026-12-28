@@ -1,0 +1,22 @@
+relevio: build the library index from every handoff on every branch.
+
+The index is a GENERATED file, rebuilt from the headers of the handoff files
+at the tip of every branch plus the working tree, so it lists sessions whose
+handoff has not been merged yet. It lives inside .git (relevio/INDEX.md), out
+of every branch: a committed copy changed on each run, conflicted on each
+merge, and was stale for everyone but its author. This script prints where it
+wrote it.
+
+A project that wants it on GitHub says so once per clone:
+    git config relevio.publishIndex true
+and it is written to docs/handoff/INDEX.md instead, to be committed. Never
+edit it or resolve a conflict on it by hand: run this script again.
+
+Usage: relevio-index.sh [--main <ref>] [--stdout]
+  --main <ref>   integration branch to measure lanes against (default:
+                 origin/main, or origin/HEAD; also settable via RELEVIO_MAIN)
+  --stdout       print the index instead of writing it
+
+Exit 0 = index written. Exit 2 = a handoff header is malformed, or the
+integration branch could not be resolved; in both cases the index is left
+exactly as it was.

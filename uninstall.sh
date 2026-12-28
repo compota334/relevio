@@ -27,8 +27,14 @@ echo
 # --- 1. Hooks and slash commands ---------------------------------------------
 for f in .claude/hooks/context-warn.sh .claude/hooks/session-start.sh .claude/hooks/session-end.sh \
          .claude/commands/handoff.md .claude/commands/kickoff.md .claude/commands/revisit.md \
-         .claude/scripts/relevio-*.sh .claude/scripts/relevio-*.py; do
+         .claude/scripts/relevio.sh .claude/scripts/relevio-checksums.txt .claude/scripts/relevio-*.sh .claude/scripts/relevio-*.py; do
   if [ -f "$f" ]; then rm "$f"; info "removed: $f"; fi
+done
+for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes; do
+  [ -f "$f" ] || continue
+  left="$(grep -vxE '(context-warn\.sh|session-start\.sh|session-end\.sh|relevio\*) text eol=lf' "$f" || true)"
+  if [ -n "$left" ]; then printf '%s\n' "$left" > "$f"; else rm "$f"; fi
+  info "removed: relevio's lines in $f"
 done
 rmdir .claude/hooks .claude/commands .claude/scripts 2>/dev/null || true
 # The session records, the index and its cache live in git's own directory, never in the

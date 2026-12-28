@@ -1,0 +1,28 @@
+relevio: convert handoff headers written before v0.22 to the parseable form.
+
+Until v0.21 the header was read by humans only, so `Branch:` could carry
+prose ("main (worked from a worktree, all pushed)") and `Commits:` could
+carry a suffix ("aeb5eee..2bf8667 (10 commits)"). Since v0.22 the header is
+parsed by relevio-index.sh, which needs those two fields bare, and needs a
+new `Areas:` field naming the surfaces the session touched.
+
+This script does that conversion once, per repository:
+  - Branch: keeps the first token, moves the rest into the body as a
+    "Branch note:" line, so no explanation is lost.
+  - Commits: keeps the bare <first>..<last>, drops any suffix.
+  - Areas: derived from the commit range with git, never invented. If the
+    range no longer resolves (rebased or squashed history), the file is
+    reported and left alone for you to fill in by hand.
+A handoff that already has the current header is left untouched, so running
+this twice changes nothing.
+
+It only converts the handoffs PRESENT IN THIS WORKING TREE. Handoffs living
+on other branches are converted by running it once on each of those
+branches, which is also where their fix belongs: the commit that carries a
+handoff is the commit that should carry its migration.
+
+Usage: relevio-migrate.sh [--dry-run]
+
+Exit 0 = every handoff in this working tree now has a v0.22 header.
+Exit 2 = at least one file could not be converted (it says which and why);
+         the files it could convert are still converted.

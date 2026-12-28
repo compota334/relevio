@@ -106,9 +106,12 @@ they do NOT interfere:
 ## What relevio says to the agent (and when)
 
 Every message relevio injects, in firing order. The exact texts live in the
-two hook scripts (`.claude/hooks/session-start.sh` and
-`.claude/hooks/context-warn.sh`): they are plain shell files, open them to
-read or audit every word the agent receives.
+source, in [internal/hooks](https://github.com/compota334/relevio/tree/main/internal/hooks)
+(`start.go` and `meter.go`): open it to read or audit every word the agent
+receives. The program your machine runs is built from it, and anyone can check
+that: `bash tools/release/build.sh --check <folder>` rebuilds every system's file
+and compares them with the published checksums. GitHub does the same on every
+change.
 
 | When | Message (gist) |
 |------|----------------|

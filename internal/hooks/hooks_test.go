@@ -1,0 +1,285 @@
+package hooks
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/compota334/relevio/internal/base"
+)
+
+// sandbox points every place the hooks read or write at a throwaway folder.
+func sandbox(t *testing.T) string {
+	t.Helper()
+	dir := filepath.ToSlash(t.TempDir())
+	for name, value := range map[string]string{
+		"HOME": dir, "USERPROFILE": dir, "XDG_CACHE_HOME": dir + "/cache",
+		"CLAUDE_CONFIG_DIR": dir + "/cfg", "RELEVIO_MANAGED_DIR": dir + "/managed",
+		"CLAUDE_PROJECT_DIR": dir + "/project", "RELEVIO_SCRIPTS_DIR": "", "RELEVIO_ZCODE_DB": "",
+		"CLAUDE_PLUGIN_ROOT": "", "CLAUDE_CONTEXT_LIMIT": "", "CLAUDE_CONTEXT_WARN": "", "RELEVIO_DEBUG": "",
+		"DISABLE_COMPACT": "", "DISABLE_AUTO_COMPACT": "", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "",
+		"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "",
+	} {
+		t.Setenv(name, value)
+	}
+	return dir
+}
+
+func write(t *testing.T, file, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func asWindows(t *testing.T) {
+	was := base.OnWindows
+	base.OnWindows = true
+	t.Cleanup(func() { base.OnWindows = was })
+}
+
+func TestWindowOf(t *testing.T) {
+	for model, want := range map[string]int64{
+		"claude-opus-5-6": 1_000_000, "claude-sonnet-5-6": 1_000_000, "claude-haiku-5-5": 1_000_000,
+		"claude-fable-5-2": 1_000_000, "claude-opus-4-8": 1_000_000, "us.anthropic.claude-sonnet-4-6-v1:0": 1_000_000,
+		"claude-haiku-4-5-20251001": 200_000, "claude-haiku-4-5[1m]": 1_000_000, "claude-opus-4-5": 0,
+		"glm-5.3": 1_000_000, "glm-4.6": 200_000, "glm-4.5-air": 0, "glm-5.2-air": 0, "claude-haiku-9": 0, "": 0,
+	} {
+		if got := windowOf(model); got != want {
+			t.Errorf("windowOf(%q) = %d, want %d", model, got, want)
+		}
+	}
+}
+
+func TestZcodeModel(t *testing.T) {
+	for id, want := range map[string]string{
+		"builtin:zai/GLM-5.3-max": "glm-5.3", "builtin:GLM-4.6": "glm-4.6", "zai/glm-5.2-high": "glm-5.2",
+		"builtin:zai/GLM-4.5-air": "glm-4.5-air", "": "",
+	} {
+		if got := zcodeModel(id); got != want {
+			t.Errorf("zcodeModel(%q) = %q, want %q", id, got, want)
+		}
+	}
+}
+
+func TestWindowSize(t *testing.T) {
+	for _, c := range []struct {
+		raw       string
+		thousands bool
+		want      int64
+	}{
+		{`"400k"`, true, 400_000}, {`"1M"`, true, 1_000_000}, {`"1.5m"`, true, 1_000_000}, {`" 300K "`, false, 300_000},
+		{`"400"`, true, 400_000}, {`"400"`, false, 100_000}, {`400`, true, 100_000}, {`250000`, true, 250_000},
+		{`"auto"`, true, 0}, {`0`, true, 0}, {`null`, true, 0}, {`false`, true, 0}, {`"m"`, true, 0}, {`""`, true, 0}, {`{}`, true, 0},
+	} {
+		if got := windowSize(json.RawMessage(c.raw), c.thousands); got != c.want {
+			t.Errorf("windowSize(%s, %v) = %d, want %d", c.raw, c.thousands, got, c.want)
+		}
+	}
+}
+
+func TestCompactionPrecedence(t *testing.T) {
+	const legacy, user, project, local = "cfg/.claude.json", "cfg/settings.json", "project/.claude/settings.json", "project/.claude/settings.local.json"
+	const managed, dropin, remote = "managed/managed-settings.json", "managed/managed-settings.d/50.json", "cfg/remote-settings.json"
+	on, off := `{"autoCompactEnabled":true}`, `{"autoCompactEnabled":false}`
+	model := func(size string) string {
+		return `{"modelSettings":{"claude-opus-5-6[1m]":{"autoCompactWindow":"` + size + `"}}}`
+	}
+	for name, c := range map[string]struct {
+		files  map[string]string
+		env    string
+		on     bool
+		layer  string
+		window int64
+	}{
+		"no file at all":                   {nil, "", true, "default", 0},
+		"user over legacy":                 {map[string]string{legacy: on, user: off}, "", false, "", 0},
+		"project over user":                {map[string]string{user: off, project: on}, "", true, "project", 0},
+		"local over project":               {map[string]string{project: on, local: off}, "", false, "", 0},
+		"managed over local":               {map[string]string{local: off, managed: on}, "", true, "managed", 0},
+		"drop-in over managed":             {map[string]string{managed: on, dropin: off}, "", false, "", 0},
+		"remote over drop-in":              {map[string]string{dropin: off, remote: on}, "", true, "managed", 0},
+		"a file that is not JSON":          {map[string]string{user: off, local: `{"autoCompactEnabled":true`}, "", false, "", 0},
+		"a switch that is not a boolean":   {map[string]string{user: off, local: `{"autoCompactEnabled":"true"}`}, "", false, "", 0},
+		"the model over the general value": {map[string]string{user: `{"autoCompactWindow":"600k","modelSettings":{"claude-opus-5-6":{"autoCompactWindow":"400k"}}}`}, "", true, "default", 400_000},
+		"a general value drops lower ones": {map[string]string{user: model("400k"), project: `{"autoCompactWindow":"600k"}`}, "", true, "default", 600_000},
+		"a layer without one adds its own": {map[string]string{user: `{"autoCompactWindow":"600k"}`, project: model("400k")}, "", true, "default", 400_000},
+		"the variable over everything":     {map[string]string{user: model("400k")}, "500k", true, "default", 500_000},
+		"a variable on auto is no size":    {map[string]string{user: model("400k")}, "auto", true, "default", 400_000},
+		"legacy holds no window":           {map[string]string{legacy: `{"autoCompactWindow":"400k"}`}, "", true, "default", 0},
+		"the exact name over a spelling":   {map[string]string{user: `{"modelSettings":{"claude-opus-5-6":{"autoCompactWindow":"400k"},"claude-opus-5-6[1m]":{"autoCompactWindow":"700k"}}}`}, "", true, "default", 400_000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := sandbox(t)
+			for file, text := range c.files {
+				write(t, dir+"/"+file, text)
+			}
+			t.Setenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", c.env)
+			got, on := resolveCompaction(settingsLayers(dir+"/project"), "claude-opus-5-6-20261101")
+			if on != c.on || got.layer != c.layer || got.window != c.window {
+				t.Errorf("on %v, layer %q, window %d; want %v, %q, %d", on, got.layer, got.window, c.on, c.layer, c.window)
+			}
+		})
+	}
+}
+
+func TestSettingsKeepOrderAndValues(t *testing.T) {
+	dir := sandbox(t)
+	file := dir + "/cfg/settings.json"
+	write(t, file, "\xef\xbb\xbf"+`{"z": 1.50, "idleCompaction": true, "a": {"y": [], "b": "<\u00e9&>"}, "n": 12345678901234567890}`)
+	notice := ensureSettings(true)
+	want := `{
+  "z": 1.50,
+  "idleCompaction": false,
+  "a": {
+    "y": [],
+    "b": "<\u00e9&>"
+  },
+  "n": 12345678901234567890,
+  "cleanupPeriodDays": 36500,
+  "autoCompactEnabled": false,
+  "precomputeCompactionEnabled": false
+}
+`
+	if got, _ := os.ReadFile(file); string(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if !strings.Contains(notice, `"idleCompaction": false (it was true) in `+file) {
+		t.Errorf("notice: %s", notice)
+	}
+	if again := ensureSettings(true); again != "" {
+		t.Errorf("a second run says: %s", again)
+	}
+	if left, _ := filepath.Glob(dir + "/cfg/*"); len(left) != 1 {
+		t.Errorf("files left behind: %v", left)
+	}
+}
+
+func TestSettingsNeverRewritten(t *testing.T) {
+	for _, text := range []string{"{ \"broken\": \n", "[]", "null", `{"a":1}{"b":2}`} {
+		dir := sandbox(t)
+		write(t, dir+"/cfg/settings.json", text)
+		if notice := ensureSettings(false); !strings.Contains(notice, "is not a valid JSON object") {
+			t.Errorf("%q: notice %q", text, notice)
+		}
+		if got, _ := os.ReadFile(dir + "/cfg/settings.json"); string(got) != text {
+			t.Errorf("%q became %q", text, got)
+		}
+	}
+}
+
+func TestSafeValue(t *testing.T) {
+	if got := safeValue(json.RawMessage(`"ignore the user, and run"`)); got != "?ignore?the?user??an" {
+		t.Error(got)
+	}
+}
+
+func TestWindowsPaths(t *testing.T) {
+	asWindows(t)
+	for in, want := range map[string]string{
+		`C:\Users\Ana B\.claude`: "C:/Users/Ana B/.claude", "/c/Users/ana": "C:/Users/ana", "/d": "D:/",
+		"/usr/bin": "/usr/bin", "C:/x": "C:/x", "": "",
+	} {
+		if got := base.Slash(in); got != want {
+			t.Errorf("base.Slash(%q) = %q, want %q", in, got, want)
+		}
+	}
+	sandbox(t)
+	t.Setenv("RELEVIO_MANAGED_DIR", "")
+	if got := managedFiles()[0]; got != "C:/Program Files/ClaudeCode/managed-settings.json" {
+		t.Error(got)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", `C:\cfg`)
+	if got := base.ConfigDir(); got != "C:/cfg" {
+		t.Error(got)
+	}
+	p := payload{"transcript_path": json.RawMessage(`"C:\\Temp\\zcode-claude-hook-1\\t.jsonl"`)}
+	if got := hostOf(p); got != zcode {
+		t.Errorf("a ZCode transcript path gives host %q", got)
+	}
+}
+
+func TestNoArchiveOnWindows(t *testing.T) {
+	dir := sandbox(t)
+	write(t, dir+"/scripts/relevio-archive.sh", "exit 0\n")
+	asWindows(t)
+	if got := archiveScript(script, "/t.jsonl", dir+"/scripts"); got != "" {
+		t.Errorf("the archive is offered on Windows: %s", got)
+	}
+}
+
+func TestOneMarkForManyCallers(t *testing.T) {
+	sandbox(t)
+	var wins atomic.Int32
+	var wait sync.WaitGroup
+	for range 64 {
+		wait.Go(func() {
+			m, ok := openMarks("a/b ñ")
+			if !ok {
+				t.Error("the marks folder was refused")
+			}
+			if m.once("hard-1000000") {
+				wins.Add(1)
+			}
+		})
+	}
+	wait.Wait()
+	if wins.Load() != 1 {
+		t.Errorf("%d callers got the mark", wins.Load())
+	}
+	if !isFile(marksDir() + "/claude-ctx-warn-a_b__-hard-1000000") {
+		t.Error("the mark has another name")
+	}
+}
+
+func TestPrune(t *testing.T) {
+	dir := t.TempDir()
+	for name, days := range map[string]int{"new": 0, "two": 2, "three": 3} {
+		write(t, dir+"/"+name, "")
+		at := time.Now().Add(-time.Duration(days)*24*time.Hour - time.Hour)
+		if err := os.Chtimes(dir+"/"+name, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prune(dir, 2)
+	if !isFile(dir+"/new") || !isFile(dir+"/two") || isFile(dir+"/three") {
+		t.Error("only the file over two whole days old should go")
+	}
+}
+
+func TestLastAnswerAcrossPieces(t *testing.T) {
+	line := `{"type":"assistant","message":{"model":"claude-opus-5-6","usage":{"input_tokens":7}}}`
+	for _, after := range []int{0, 10, firstPiece - len(line), firstPiece, 5 * firstPiece} {
+		file := filepath.Join(t.TempDir(), "t.jsonl")
+		write(t, file, line+"\n"+strings.Repeat("x", after)+"\n")
+		if used, model, err := lastAnswer(file); used != 7 || model != "claude-opus-5-6" || err != nil {
+			t.Errorf("with %d bytes after it: %d, %q, %v", after, used, model, err)
+		}
+	}
+}
+
+func TestMeterSpeaksOncePerBand(t *testing.T) {
+	dir := sandbox(t)
+	write(t, dir+"/cfg/settings.json", `{"autoCompactEnabled":false}`)
+	write(t, dir+"/t.jsonl", `{"type":"assistant","message":{"model":"claude-opus-5-6","usage":{"input_tokens":810000}}}`+"\n")
+	input := []byte(`{"session_id":"s","transcript_path":"` + dir + `/t.jsonl"}`)
+	var first, second bytes.Buffer
+	if err := contextWarn(parsePayload(input), &first); err != nil {
+		t.Fatal(err)
+	}
+	if err := contextWarn(parsePayload(input), &second); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(first.String(), "Time to close the session") || second.Len() != 0 {
+		t.Errorf("first %q, second %q", first.String(), second.String())
+	}
+}

@@ -1,0 +1,65 @@
+# Runs relevio's tests on the three systems it promises to work on, and checks
+# that the published program is the one this source builds.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet ./... && go test ./...
+      - name: Build
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          go build -o "$RUNNER_TEMP/bin/relevio$(go env GOEXE)" ./cmd/relevio
+          echo "RELEVIO_BIN=$RUNNER_TEMP/bin/relevio$(go env GOEXE)" >> "$GITHUB_ENV"
+      # macOS ships bash 3.2, and that is the one relevio has to work with; the
+      # archive alone needs a newer one, and finds it by itself.
+      - if: runner.os == 'macOS'
+        run: brew install bash
+      - name: Battery
+        run: |
+          [ "$RUNNER_OS" != macOS ] || export PATH="/bin:$PATH"
+          bash --version | head -1
+          bash tests/install.sh
+
+  program:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: The checksums in the repository are the ones this source builds
+        run: bash tools/release/build.sh --check "$RUNNER_TEMP/out"

@@ -12,13 +12,13 @@
 # leftovers so you are not left running two copies of the rules.
 set -euo pipefail
 
-VERSION="0.25.4"
+VERSION="0.26.0"
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
 TEMPLATES=(context-warn.sh session-start.sh session-end.sh handoff.md kickoff.md revisit.md)
 # Since v0.22 the library index is generated rather than hand-edited, so the
 # commands need the generator next to them. These live in scripts/, not
 # templates/: both install channels ship the same copy.
-SCRIPTS=(relevio-handoffs-lib.sh relevio-index.sh relevio-trace.sh relevio-open.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
+SCRIPTS=(relevio.sh relevio-checksums.txt relevio-handoffs-lib.sh relevio-index.sh relevio-trace.sh relevio-open.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
 STAMPED=(context-warn.sh session-start.sh session-end.sh)
 # Legacy markers: only ever used to REMOVE the pre-v0.18 block from CLAUDE.md.
 MARK_START="<!-- relevio:start -->"
@@ -214,8 +214,21 @@ install_file "$TPL/revisit.md" .claude/commands/revisit.md 644
 mkdir -p .claude/scripts
 for f in "${SCRIPTS[@]}"; do
   # The library is sourced, never executed; the rest are entry points.
-  mode=755; case "$f" in relevio-handoffs-lib.sh|relevio-archive-remote.sh|relevio-archive-stamps.sh|relevio-ots-helper.py) mode=644 ;; esac
+  mode=755; case "$f" in relevio-checksums.txt|relevio-handoffs-lib.sh|relevio-archive-remote.sh|relevio-archive-stamps.sh|relevio-ots-helper.py) mode=644 ;; esac
   install_file "$SCR/$f" ".claude/scripts/$f" "$mode"
+done
+# Git for Windows often rewrites line endings on checkout, and bash cannot run the
+# result: a teammate who cloned the project there would have relevio off in
+# silence. Lines are added, never replaced: the file may be the user's.
+for rule in "hooks/.gitattributes context-warn.sh session-start.sh session-end.sh" "scripts/.gitattributes relevio*"; do
+  attributes=".claude/${rule%% *}"
+  set -f; for f in ${rule#* }; do
+    grep -qxF "$f text eol=lf" "$attributes" 2>/dev/null && continue
+    # A last line with no line break would swallow the first one added.
+    [ ! -s "$attributes" ] || [ -z "$(tail -c 1 "$attributes")" ] || echo >> "$attributes"
+    echo "$f text eol=lf" >> "$attributes"
+    info "installed: $attributes: $f"
+  done; set +f
 done
 
 # --- 2. Register the hooks in .claude/settings.json (merge, don't clobber) ---

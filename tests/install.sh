@@ -20,6 +20,19 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# One short, physical temporary folder on every system: macOS's own is long and
+# reached through a link, so a path compared with what git prints never matched.
+TMPDIR="$(cd /tmp && pwd -P)"; WINDOWS=no
+# On Windows the host sends C:/ paths, and only those mean something to a program
+# that is not Git Bash's own.
+if command -v cygpath >/dev/null 2>&1; then
+  WINDOWS=yes; TMPDIR="$(cygpath -ml /tmp)"; REPO="$(cygpath -ml "$REPO")"
+  # Without this, Git Bash's ln -s makes a copy, and no link is ever tested.
+  export MSYS=winsymlinks:nativestrict
+fi
+export TMPDIR
+mktemp() { if [ "$*" = -d ]; then command mktemp -d "$TMPDIR/relevio.XXXXXX"; else command mktemp "$@"; fi; }
+sedi() { sed -i.bak "$1" "$2" && rm -f "$2.bak"; }  # GNU and BSD sed -i disagree
 # Since v0.24 the session-start hook writes the USER's Claude Code settings on
 # the plugin channel. Every hook this suite runs must find a throwaway config
 # dir instead of the developer's real ~/.claude, so it is fixed here, before
@@ -50,6 +63,13 @@ cd "$(mktemp -d)" || exit 1
 # default place, inside .git, has its own cases (12r).
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=relevio.publishIndex GIT_CONFIG_VALUE_0=true
 MARKS="$XDG_CACHE_HOME/relevio/markers"
+# The suite tests this source, never a published program: it builds one unless
+# it is given one.
+if [ -z "${RELEVIO_BIN:-}" ]; then
+  RELEVIO_BIN="$(mktemp -d)/relevio"
+  ( cd "$REPO" && go build -o "$RELEVIO_BIN" ./cmd/relevio ) || { echo "the relevio program did not build (Go is needed, or RELEVIO_BIN)"; exit 1; }
+fi
+export RELEVIO_BIN
 INSTALLER="$REPO/install.sh"
 UNINSTALLER="$REPO/uninstall.sh"
 FAILURES=0
@@ -64,8 +84,11 @@ yesno() { [ "$1" -eq 0 ] && echo yes || echo no; }
 # shape measured in real transcripts (the model and the usage sit side by side
 # in .message). $3 replaces the content, $4 is isSidechain.
 answer() { # usage: answer <model> <tokens in context> [content json] [isSidechain]
+  # Not a ${3:-default}: bash 3.2, macOS's own, keeps the backslash of a "\}".
+  local content='{"type":"text","text":"ok"}'
+  [ -z "${3:-}" ] || content="$3"
   printf '{"parentUuid":"p1","isSidechain":%s,"type":"assistant","message":{"model":"%s","id":"msg_1","type":"message","role":"assistant","content":[%s],"usage":{"input_tokens":2,"cache_creation_input_tokens":1000,"cache_read_input_tokens":%s,"output_tokens":7}},"uuid":"u1"}\n' \
-    "${4:-false}" "$1" "${3:-{\"type\":\"text\",\"text\":\"ok\"\}}" "$(( $2 - 1002 ))"
+    "${4:-false}" "$1" "$content" "$(( $2 - 1002 ))"
 }
 
 # A throwaway git repo with the given CLAUDE.md content (empty = no CLAUDE.md).
@@ -195,6 +218,8 @@ check "clean install: no relevio.md is created" \
   "$(yesno "$([ -f "$d/relevio.md" ]; echo $?)")" "no"
 check "clean install: the index script is installed and executable" \
   "$(executable "$d/.claude/scripts/relevio-index.sh")" "yes"
+check "clean install: the scripts keep the line endings bash needs on any checkout" \
+  "$(git -C "$d" check-attr eol .claude/hooks/session-start.sh .claude/scripts/relevio.sh .claude/scripts/relevio-checksums.txt | grep -c ': lf$')" "3"
 check "clean install: both hooks installed" \
   "$(yesno "$([ -f "$d/.claude/hooks/session-start.sh" ] && [ -f "$d/.claude/hooks/context-warn.sh" ]; echo $?)")" "yes"
 check "clean install: no markers written into CLAUDE.md" \
@@ -342,25 +367,61 @@ rm -rf "$d" "$copy"
 # ceiling: ~8 KB arrives, ~12 KB does not. So every branch stays well under it,
 # and this test fails if anyone grows one past the budget.
 INJECT_BUDGET=6000
-# Without jq the hooks cannot read their payload. A failing hook writes only to
-# its stderr, which nobody reads, so relevio would be off in silence: the
-# session start must say so in valid JSON, and the context hook stay quiet.
-# Both hooks stop at their first line without jq, so bash and cat are all
-# they may find on the PATH.
-nojq="$(mktemp -d)"; mkdir "$nojq/bin"
-for t in bash cat; do ln -s "$(command -v "$t")" "$nojq/bin/$t"; done
-out="$(printf '{"source":"startup","session_id":"nojq-1"}' | env -i HOME="$nojq" PATH="$nojq/bin" bash "$REPO/hooks/session-start.sh" 2>"$nojq/err")"; rc=$?
-check "session-start: without jq it says relevio is off and how to install jq, in valid JSON" \
-  "$rc:$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -c 'jq is missing.*brew install jq'):$(wc -c < "$nojq/err")" "0:1:0"
-out="$(printf '{"transcript_path":"x","session_id":"nojq-2"}' | env -i HOME="$nojq" PATH="$nojq/bin" bash "$REPO/hooks/context-warn.sh" 2>"$nojq/err")"; rc=$?
-check "context-warn: without jq it stays quiet (the session start already said why)" \
-  "$rc:${#out}:$(wc -c < "$nojq/err")" "0:0:0"
-out="$(printf '{"transcript_path":"x","session_id":"nojq-3"}' | env -i HOME="$nojq" PATH="$nojq/bin" bash "$REPO/hooks/session-end.sh" 2>"$nojq/err")"; rc=$?
-check "session-end: without jq it stays quiet too" \
-  "$rc:${#out}:$(wc -c < "$nojq/err")" "0:0:0"
+# With no program to run (a first session with no network), relevio is off. A
+# failing hook writes only to its stderr, which nobody reads, so the session
+# start must say so, in valid JSON, and the other two stay quiet.
+noprog="$(mktemp -d)"; mkdir -p "$noprog/hooks" "$noprog/scripts" "$noprog/home"
+cp "$REPO"/hooks/*.sh "$noprog/hooks/"; cp "$REPO/scripts/relevio.sh" "$REPO/scripts/relevio-index.sh" "$noprog/scripts/"
+noprog() { printf '{"source":"startup","transcript_path":"x","session_id":"np-1"}' | env -u RELEVIO_BIN HOME="$noprog/home" XDG_CACHE_HOME="$noprog/home/c" "${@:2}" bash "$noprog/hooks/$1.sh" 2>"$noprog/err"; }
+out="$(noprog session-start)"; rc=$?
+check "session-start: with no program it says relevio is off and why, in valid JSON" \
+  "$rc:$(jq -r '.hookSpecificOutput.additionalContext' <<<"$out" | grep -c 'relevio is OFF.*Reinstall relevio'):$(($(wc -c < "$noprog/err")))" "0:1:0"
+for h in context-warn session-end; do
+  out="$(noprog $h)"; rc=$?
+  check "$h: with no program it stays quiet (the session start already said why)" "$rc:${#out}:$(($(wc -c < "$noprog/err")))" "0:0:0"
+done
+# The launcher: a program is used only if it is the one the checksums name.
+case "$OSTYPE" in linux*) np=linux ;; darwin*) np=darwin ;; *) np=windows ;; esac
+case "$HOSTTYPE" in x86_64|amd64) np="$np-amd64" ;; *) np="$np-arm64" ;; esac
+case "$np" in windows*) np="$np.exe" ;; esac
+mkdir "$noprog/pub"; cp "$RELEVIO_BIN" "$noprog/pub/relevio-$np"
+sum_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
+printf '%064d  relevio-%s\n' 0 "$np" > "$noprog/scripts/relevio-checksums.txt"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
+check "launcher: a download that is not the expected one is thrown away, and said" \
+  "$(contains "$out" 'thrown away'):$(find "$noprog/home/c/relevio/bin" -type f | grep -c .)" "yes:0"
+printf '%s  relevio-%s\n' "$(sum_of "$RELEVIO_BIN")" "$np" > "$noprog/scripts/relevio-checksums.txt"
+out="$(noprog context-warn RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
+check "launcher: the meter says nothing without a program, and does not wait for one" "${#out}" "0"
+# relevio updated under an open session: nobody else would fetch the new program.
+got_it() { echo "$(find "$noprog/home/c/relevio/bin" -type f ! -name '.*' | grep -c .):$(find "$noprog/home/c/relevio/bin" -type f -name '.*' | grep -c .)"; }
+for _ in $(seq 100); do [ "$(got_it)" != 1:0 ] || break; sleep 0.1; done
+check "launcher: ... but gets it on its own, leaving nothing else behind" "$(got_it)" "1:0"
+rm -rf "$noprog/home/c/relevio/bin"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file:///nowhere")"
+check "launcher: a download that fails says why, and one attempt goes on alone" \
+  "$(contains "$out" 'It goes on trying in the background'):$(ls -A "$noprog/home/c/relevio/bin" | grep -c '^\.fetching-')" "yes:1"
+for _ in 1 2 3; do noprog context-warn RELEVIO_DOWNLOAD_URL="file://$noprog/pub" >/dev/null; done; sleep 1
+check "launcher: ... and tool calls do not start it again right away" \
+  "$(find "$noprog/home/c/relevio/bin" -type f ! -name '.*' | grep -c .)" "0"
+mkdir "$noprog/nocurl"; for c in bash cat dirname; do ln -s "$(command -v $c)" "$noprog/nocurl/$c"; done
+out="$(noprog session-start PATH="$noprog/nocurl")"
+[ "$WINDOWS" = yes ] || check "launcher: with no curl it names curl, not the network" \
+  "$(contains "$out" 'curl is missing'):$(contains "$out" 'no network')" "yes:no"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
+check "launcher: the right one is kept and run" "$(contains "$out" 'relevio session cycle')" "yes"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file:///nowhere")"
+check "launcher: ... and the network is not needed again" "$(contains "$out" 'relevio session cycle')" "yes"
+rm -rf "$noprog"
+check "launcher: its version is the one everything else carries" \
+  "$(sed -n 's/^VERSION=//p' "$REPO/scripts/relevio.sh"):$("$RELEVIO_BIN" version)" "$(tr -d '[:space:]' < "$REPO/VERSION"):$(tr -d '[:space:]' < "$REPO/VERSION")"
+# One file forgotten here ships a plugin that says it is the old version.
+check "version: every file that carries it agrees" \
+  "$({ jq -r .version "$REPO/.claude-plugin/plugin.json"; jq -r '.plugins[0].version' "$REPO/.claude-plugin/marketplace.json"
+      sed -n 's/^# relevio v//p' "$REPO"/hooks/*.sh "$REPO"/templates/*.sh "$REPO/scripts/relevio.sh"; } | tr -d '\r' | sort | uniq -c | tr -s ' ')" \
+  " 9 $(tr -d '[:space:]' < "$REPO/VERSION")"
 check "kickoff: tells the agent what to do when the folder is not a git repository" \
   "$(for c in commands templates; do grep -c 'git init` advice to the user and STOP' "$REPO/$c/kickoff.md"; done | sort -u)" "1"
-rm -rf "$nojq"
 # A project folder that is not a git repository: the first command a new user
 # runs (/kickoff regenerates the index) must say what to do.
 nogit="$(mktemp -d)"
@@ -525,7 +586,7 @@ check "context-warn: a numeric CLAUDE_CONTEXT_LIMIT still works" \
 # The markers live in a directory only this user owns, not in shared /tmp.
 check "context-warn: markers are written to the private marker directory" \
   "$(ls "$MARKS" | grep -c "relevio-test-$$-goodlimit")" "1"
-check "context-warn: ... with owner-only permissions" \
+[ "$WINDOWS" = yes ] || check "context-warn: ... with owner-only permissions" \
   "$(ls -ld "$MARKS" | cut -c1-10)" "drwx------"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
 # A marker directory that someone else could control turns reporting OFF,
@@ -956,7 +1017,7 @@ out="$(printf '{"source":"startup","transcript_path":"%s"}' "$REPO/VERSION" \
 check "close-out: a plugin install gets the plugin's own resolved path" \
   "$(contains "$out" "bash \"$REPO/scripts/relevio-index.sh\"")" "yes"
 check "close-out: nobody is told to append an index row by hand any more" \
-  "$(grep -c 'append a row to docs/handoff/INDEX.md' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'append a row to docs/handoff/INDEX.md' "$REPO"/internal/hooks/*.go | awk -F: '{ s += $NF } END { print s }')" "0"
 check "close-out: the computed header covers Branch, Commits and Areas" \
   "$(contains "$out" 'Date, Dev, Branch, Commits, Areas and Resume')" "yes"
 # The header belongs to relevio-header.sh. The hook is the ONLY place that
@@ -965,7 +1026,7 @@ check "close-out: the computed header covers Branch, Commits and Areas" \
 check "close-out: the header comes from the script, not typed by hand" \
   "$(contains "$out" "bash \"$REPO/scripts/relevio-header.sh\" <session-id>")" "yes"
 check "close-out: the hooks carry no copy of that pipeline" \
-  "$(grep -c 'name-only' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'name-only' "$REPO"/internal/hooks/*.go | awk -F: '{ s += $NF } END { print s }')" "0"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-plugidx
 # ZCode runs relevio as a PLUGIN, yet HOST is "zcode" there and never becomes
 # "plugin": a close-out that branched on HOST handed ZCode users the script
@@ -998,12 +1059,6 @@ check "session-start: the core describes kickoff as reading YOUR branch" \
   "$(inject "$d" startup | grep -c 'latest handoff OF YOUR OWN BRANCH')" "1"
 check "hooks/ and templates/ scripts are identical (no more sed transform)" \
   "$(diff -q "$REPO/hooks/context-warn.sh" "$REPO/templates/context-warn.sh" >/dev/null && diff -q "$REPO/hooks/session-start.sh" "$REPO/templates/session-start.sh" >/dev/null && echo same)" "same"
-# The ZCode db default lives in TWO scripts that cannot share a variable; if
-# they ever disagree, session-start promises reports context-warn cannot
-# deliver (or vice versa). Pin them to the same literal.
-check "zcode db default path identical in both scripts" \
-  "$(grep -o 'RELEVIO_ZCODE_DB:-[^}]*' "$REPO/templates/context-warn.sh" | sort -u)" \
-  "$(grep -o 'RELEVIO_ZCODE_DB:-[^}]*' "$REPO/templates/session-start.sh" | sort -u)"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
 
 # --- Case 9e: regressions pinned by the v0.21.3 code review -----------------
@@ -1265,7 +1320,7 @@ check "archive: every literal failure reason fits the 150-character notice" \
 # The README's sample board uses the generator's own header row, so the
 # example cannot show columns the board does not have.
 check "README: its sample board has the generator's exact header" \
-  "$(grep -cxF "$(sed -n "s/^ *echo '\(| Branch | Dev(s) |.*\)'$/\1/p" "$REPO/scripts/relevio-index.sh")" "$REPO/README.md")" "1"
+  "$(grep -cxF "$(sed -n 's/.*WriteString("\(| Branch | Dev(s) |.*|\)\\n")$/\1/p' "$REPO/internal/handoff/index.go")" "$REPO/README.md")" "1"
 # One pitch, written once: the README's opening paragraph is the source, and
 # the plugin listing copies it word for word. The GitHub repo description is
 # set from the same text and caps it at 350 characters.
@@ -1304,7 +1359,7 @@ PY
 )"
   check "site: every Quick start command and FAQ question is on the page" "${missing:-all}" "all"
   check "site: ships the demo video and the share image" \
-    "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | wc -l)" "2"
+    "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | grep -c .)" "2"
   bad="$out/bad"; mkdir -p "$bad/.claude-plugin"
   cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
   sed '/^## FAQ$/,/^## /s/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/README.md" > "$bad/README.md"
@@ -1358,16 +1413,16 @@ PY
   check "site: llms.txt, llms-full.txt, IndexNow, Search Console file, dates and related guides cover every page" "${missing:-all}" "all"
   cp "$REPO/README.md" "$bad/README.md"
   first="$(ls "$bad"/site/articles/*.md | head -1)"
-  sed -i 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
+  sedi 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: an article whose canonical_url is not its own page stops the build" \
     "$(printf '%s' "$msg" | grep -c 'canonical_url must be https://')" "1"
   cp "$REPO/site/articles/$(basename "$first")" "$first"
-  sed -i 's|(https://compota334.github.io/relevio/)|(https://compota334.github.io/relevio/articles/gone/)|; s|^/plugin install relevio@relevio$|/plugin install relevio@elsewhere|' "$first"
+  sedi 's|(https://compota334.github.io/relevio/)|(https://compota334.github.io/relevio/articles/gone/)|; s|^/plugin install relevio@relevio$|/plugin install relevio@elsewhere|' "$first"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: an article linking to a page the site does not have stops the build" \
     "$(printf '%s' "$msg" | grep -c 'points at a page this site does not have')" "1"
-  sed -i 's|articles/gone/)|)|' "$first"
+  sedi 's|articles/gone/)|)|' "$first"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: an article whose install command differs from the README stops the build" \
     "$(printf '%s' "$msg" | grep -c "is not one of the README's install commands")" "1"
@@ -1646,13 +1701,13 @@ check "trace: ... the rebased one is merged, the half one is open work" \
 check "trace: ... counting only the commits on that path that main does not have" \
   "$(printf '%s' "$out" | awk -F'|' '/OPEN WORK \| `feat-half`/ { gsub(/ /, "", $6); print $6 }')" "1"
 # A git that cannot compare must stop the index and the trace, naming it,
-# never pass for "merged" (a die inside $( ) ends only the subshell).
-mkdir -p "$d/.fakegit"
-printf '#!/usr/bin/env bash\n[ "$1" = cherry ] && { echo "fatal: simulated" >&2; exit 128; }\nexec %q "$@"\n' "$(command -v git)" > "$d/.fakegit/git"
-chmod +x "$d/.fakegit/git"
-out_i="$( cd "$d" && PATH="$d/.fakegit:$PATH" bash "$IDX" 2>&1 )"; rc_i=$?
-out_t="$( cd "$d" && PATH="$d/.fakegit:$PATH" bash "$TRC" rb 2>&1 )"; rc_t=$?
-rm -rf "$d/.fakegit"
+# never pass for "merged" (a die inside $( ) ends only the subshell). A damaged
+# clone does it: listing commits needs no file content, comparing them does.
+blob="$(git -C "$d" rev-parse feat-half~2:rb/h.txt)"; blob="$d/.git/objects/${blob:0:2}/${blob:2}"
+mv "$blob" "$d/.git/blob-away"
+out_i="$( cd "$d" && bash "$IDX" 2>&1 )"; rc_i=$?
+out_t="$( cd "$d" && bash "$TRC" rb 2>&1 )"; rc_t=$?
+mv "$d/.git/blob-away" "$blob"
 check "index and trace: a failing git cherry stops both and says so" \
   "$rc_i:$(contains "$out_i" 'git cherry could not compare'):$rc_t:$(contains "$out_t" 'git cherry could not compare')" "2:yes:2:yes"
 git -C "$d" push -q origin --delete feat-half >/dev/null 2>&1
@@ -2032,7 +2087,7 @@ cp "$REPO"/templates/*.sh "$sc/.claude/hooks/"; cp "$REPO"/scripts/*.sh "$sc/.cl
 check "channel: a script install reports itself as the script installer" \
   "$(chan "$sc/.claude")" "INSTALL CHANNEL: the script installer"
 # With the scripts missing the channel is unknown, and saying so beats guessing.
-mv "$pl/scripts" "$pl/gone"
+mv "$pl/scripts/relevio-index.sh" "$pl/gone"
 check "channel: with no scripts beside the hooks the channel is unknown" \
   "$(chan "$pl")" "INSTALL CHANNEL: unknown"
 rm -rf "$pl" "$sc"
@@ -2168,7 +2223,7 @@ rm -rf "$d13"
 # library (install.sh and uninstall.sh run on their own), so they are kept in
 # step here: a key added to one and missed in another would be a silent gap.
 keys_of() { grep -o '"[A-Za-z]*Compact[A-Za-z]*"' | sort -u | tr '\n' ' '; }
-hook_keys="$(grep '^NO_COMPACTION=' "$REPO/hooks/session-start.sh" | keys_of)"
+hook_keys="$(grep '^var noCompaction' "$REPO/internal/hooks/settings.go" | keys_of)"
 check "compaction keys: the installer turns off the same keys as the hook" \
   "$(grep -F '][] as $k' "$REPO/install.sh" | keys_of)" "$hook_keys"
 check "compaction keys: the uninstaller reports the same keys as the hook" \
@@ -2179,7 +2234,9 @@ check "compaction keys: the uninstaller reports the same keys as the hook" \
 # (30 by default), and a deleted conversation cannot be resumed. The sweep is
 # global, so on BOTH channels the session-start hook raises the key to 36500 in
 # the user's settings, once, and says so.
-rp="$(mktemp -d)"; mkdir -p "$rp/hooks" "$rp/scripts"
+# As deep as a host really installs a plugin: the messages repeat this path, and
+# their size is measured.
+rp="$(mktemp -d)/.claude/plugins/cache/compota334-plugins/relevio/0.00.0"; mkdir -p "$rp/hooks" "$rp/scripts"
 cp "$REPO"/hooks/*.sh "$rp/hooks/"; cp "$REPO"/scripts/*.sh "$rp/scripts/"
 rs="$(mktemp -d)"; mkdir -p "$rs/.claude/hooks" "$rs/.claude/scripts"
 cp "$REPO"/templates/*.sh "$rs/.claude/hooks/"; cp "$REPO"/scripts/*.sh "$rs/.claude/scripts/"
@@ -2288,7 +2345,7 @@ cfg="$(mktemp -d)"; printf '{"cleanupPeriodDays": 14}\n' > "$rman/managed-settin
 n=$(printf '%s' "$(ret "$cfg" plugin startup)" | wc -c)
 check "retention: a first session announcing both settings fits the budget ($n <= $INJECT_BUDGET)" \
   "$([ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"
-rm -rf "$cfg" "$rp" "$rs" "$rman"
+rm -rf "$cfg" "${rp%/.claude/*}" "$rs" "$rman"
 
 # --- Case 12k: the commands treat other people's text as text ---------------
 # The kickoff and revisit prompts hand the agent commands built from handoff
@@ -2312,16 +2369,6 @@ for chan in commands templates; do
   check "$chan/revisit: only the session id is taken from Resume, never the line" \
     "$(contains "$r" 'Copy ONLY that id, never the rest of the')" "yes"
 done
-# relevio's own prompts and hooks are what every install feeds an agent, so
-# they get the same hidden-text check the parser applies to handoffs: one
-# definition, read from the library.
-HIDDEN="$(sed -n "s/^RELEVIO_HIDDEN='\(.*\)'$/\1/p" "$REPO/scripts/relevio-handoffs-lib.sh")"
-check "repo: the parser publishes its hidden-character pattern" "$([ -n "$HIDDEN" ] && echo yes || echo no)" "yes"
-hidden_hits="$(cd "$REPO" && git ls-files -- '*.md' '*.sh' '*.json' | while IFS= read -r f; do
-  LC_ALL=C awk -v h="$HIDDEN" -v f="$f" '{ l = $0; gsub(/\t/, "", l) } $0 ~ h || l ~ /[[:cntrl:]]/ { print f ":" NR }' "$f"
-done)"
-check "repo: no tracked text file carries hidden or control characters" "${hidden_hits:-none}" "none"
-
 # --- Case 12l: the mechanical header fields are computed, not typed ---------
 # An agent that writes Commits, Dev or Resume by hand copies the previous
 # header, does not know where its session began, and takes its id from the
@@ -2567,6 +2614,14 @@ check "open: a branch seen only on the remote is offered without vouching for it
   "$(contains "$out" '1. go on with not-mine: .*only the user can say it is theirs'):$(contains "$out" 'recommended')" "yes:no"
 git -C "$d" checkout -q -b future; echo f > "$d/f"; git -C "$d" add -A; later 99999999 "$d" "from the future"; git -C "$d" checkout -q main
 check "open: a branch dated in the future does not win for it" "$(contains "$(opn "$d")" 'go on with future')" "no"
+# git forbids only the ASCII space in a branch name. With another kind of blank,
+# the rest of the name must not pass for a commit, or for an option of git.
+nb="$(printf '\302\240')"; echo precious > "$d/app.py"
+git -C "$d" update-ref "refs/remotes/origin/main$nb--output=app.py" HEAD; git -C "$d" update-ref "refs/remotes/origin/main${nb}run-evil.sh" HEAD
+out="$(opn "$d")"; rc=$?
+check "open: a branch name with a strange blank changes no file and passes for no commit" \
+  "$rc:$(cat "$d/app.py"):$(contains "$out" '^ERROR.*evil'):$(has_block "$out" NEXT)" "0:precious:no:yes"
+git -C "$d" update-ref -d "refs/remotes/origin/main$nb--output=app.py"; git -C "$d" update-ref -d "refs/remotes/origin/main${nb}run-evil.sh"; rm "$d/app.py"
 git -C "$d" branch -qD future; git -C "$d" push -q origin --delete not-mine
 echo n > "$d/newer.txt"; git -C "$d" add -A; later 1800 "$d" "newer work on main"
 check "open: a branch older than the user's work on main was left behind, not a question" \
@@ -2738,8 +2793,12 @@ check "half way: one huge last line does not hide the session" "$(contains "$(ha
 mv "$cc/keep" "$cc/projects/p/$SID.jsonl"
 git -C "$d" checkout -q main
 check "half way: ... from any branch" "$(contains "$(half_of)" "claude --resume $SID")" "yes"
-sleep 60 & live=$!
-printf '{"pid":%s,"sessionId":"%s"}' "$live" "$SID" > "$cc/sessions/$live.json"
+sleep 60 & live=$!; host_pid="$live"
+if [ "$WINDOWS" = yes ]; then  # Git Bash counts processes its own way; the host writes Windows' number
+  for _ in $(seq 50); do case "$(cat "/proc/$live/exename" 2>/dev/null)" in *sleep*) break ;; esac; sleep 0.1; done
+  host_pid="$(cat "/proc/$live/winpid")"
+fi
+printf '{"pid":%s,"sessionId":"%s"}' "$host_pid" "$SID" > "$cc/sessions/$host_pid.json"
 check "half way: a conversation somebody has open is not offered" "$(half_of)" ""
 kill "$live"; wait "$live" 2>/dev/null
 check "half way: ... and a record left by a crash does not count as open" "$(contains "$(half_of)" "$SID")" "yes"
@@ -2795,9 +2854,13 @@ check "index: the folder explains itself to whoever opens it, and says so once" 
   "$(contains "$out" 'wrote docs/handoff/README.md'):$(contains "$(own)" 'wrote docs/handoff/README.md')" "yes:no"
 git -C "$d" add -A; git -C "$d" commit -qm note; git -C "$d" rm -q docs/handoff/README.md; git -C "$d" commit -qm "no thanks"
 own >/dev/null
-ctl="$d/docs/handoff/$(printf '2026-01-01_b.md\037-\037working tree\037run this.md')"; echo x > "$ctl"; out="$(own)"; rc=$?
-check "index: a file name with control characters is refused, and never repeated" "$rc:$(contains "$out" 'control character in its name'):$(contains "$out" 'run this')" "2:yes:no"
-rm "$ctl"
+if [ "$WINDOWS" = no ]; then  # Windows allows no such name
+  ctl="$d/docs/handoff/$(printf '2026-01-01_b.md\037-\037working tree\037run this.md')"; echo x > "$ctl"; out="$(own)"; rc=$?
+  check "index: a file name with control characters is refused, and never repeated" "$rc:$(contains "$out" 'control character in its name'):$(contains "$out" 'run this')" "2:yes:no"
+  rm "$ctl"
+else
+  echo "  SKIP  index: a file name with control characters (Windows allows none)"; SKIPS=$((SKIPS + 1))
+fi
 check "index: ... and a project that deleted the note does not get it back" "$(exists "$d/docs/handoff/README.md")" "no"
 wt="$(mktemp -d)/wt"; git -C "$d" worktree add -q --detach "$wt"
 check "index: every worktree shares the one index" \
@@ -2810,43 +2873,18 @@ check "index: ... and one still in git comes with the command that removes it" "
 check "index: ... which relevio never runs by itself" "$(cat "$d/docs/handoff/INDEX.md")" "old"
 git -C "$d" rm -qf docs/handoff/INDEX.md; git -C "$d" commit -qm x
 
-cache="$d/.git/relevio/handoffs.cache"; plain="$(own --stdout)"
-check "cache: a second run parses nothing" \
-  "$( (cd "$d" && bash -x "$IDX" --stdout 2>&1 >/dev/null) | grep -c '^+* *parse_header ')" "0"
-rm "$cache"; check "cache: without it the index is the same" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
-printf 'garbage\n' > "$cache"; check "cache: damaged, it is ignored and rebuilt" \
-  "$([ "$(own --stdout)" = "$plain" ] && echo same):$(sed -n 1p "$cache" | grep -cE '^[0-9a-f]{40,64}$')" "same:1"
-# Damage past the first line: a copy that lost its end, or a record emptied.
-full="$(cat "$cache")"; printf '%s' "${full%????????????????????}" > "$cache"
-check "cache: ... cut short, the cut session is read again" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
-awk -F"$(printf '\037')" -v OFS="$(printf '\037')" 'NR == 2 { $4 = "" } { print }' "$cache" > "$cache.x"; mv "$cache.x" "$cache"
-check "cache: ... and so is one whose record was emptied" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
-rm "$cache"; mkdir "$cache"; check "cache: where it cannot be written, the index is still right" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
-rmdir "$cache"; own >/dev/null
+# v0.25.4 and earlier development builds kept a cache there: not needed any more.
+echo x > "$d/.git/relevio/handoffs.cache"; own >/dev/null
+check "index: the cache of an older version is cleaned up" "$(exists "$d/.git/relevio/handoffs.cache")" "no"
 sed -i.bak 's/^Summary: .*/Summary: edited in place/' "$d/docs/handoff/2026-09-01_base.md"; rm -f "$d/docs/handoff/2026-09-01_base.md.bak"
-check "cache: an edited handoff is read again" "$(contains "$(own --stdout)" 'edited in place')" "yes"
+check "index: an edited handoff is read again" "$(contains "$(own --stdout)" 'edited in place')" "yes"
 write_handoff "$d" 2026-09-05_bad.md bad NICO "main (x)" none none "x"
 one="$(own)"; two="$(own)"
-check "cache: a malformed handoff fails the same way every time" \
+check "index: a malformed handoff fails the same way every time" \
   "$([ "$one" = "$two" ] && echo same):$(contains "$two" '2026-09-05_bad.md: Branch:')" "same:yes"
 rm -rf "$d"
 
 # --- Case 12b: the format has one definition, not four ----------------------
-# The header is described in three languages: the awk parser, the /handoff
-# prose (twice, once per install channel) and these fixtures. Nothing stops
-# them drifting, and the drift is silent until somebody's handoff is rejected
-# after it was written. These pins turn that into a test failure.
-FIELDS="$(sed -n 's/^RELEVIO_FIELDS="\(.*\)"$/\1/p' "$REPO/scripts/relevio-handoffs-lib.sh")"
-check "format: the parser publishes its field list" \
-  "$(contains "$FIELDS" 'Areas')" "yes"
-for chan in commands templates; do
-  missing=""
-  for f in $FIELDS; do
-    grep -q "^    $f: " "$REPO/$chan/handoff.md" || missing="$missing $f"
-  done
-  check "format: $chan/handoff.md documents every field the parser requires" \
-    "$missing" ""
-done
 # The one line that finds relevio's scripts is the same in both commands and
 # both templates: the plugin sets CLAUDE_PLUGIN_ROOT, a script install does
 # not. If the two channels ever disagree here, one of them silently stops
@@ -2856,13 +2894,13 @@ done
 # "this install predates v0.22" every time. They quote what the hook said.
 check "format: the commands take the scripts path from the session-start line" \
   "$(grep -c 'WHERE THE SCRIPTS ARE' "$REPO/commands/handoff.md" "$REPO/commands/kickoff.md" \
-     "$REPO/templates/handoff.md" "$REPO/templates/kickoff.md" | awk -F: '{ s += $2 } END { print (s >= 4) }')" "1"
+     "$REPO/templates/handoff.md" "$REPO/templates/kickoff.md" | awk -F: '{ s += $NF } END { print (s >= 4) }')" "1"
 check "format: no command concludes an install is old from a missing file" \
-  "$(grep -c 'predates v0.22 (' "$REPO/commands/kickoff.md" "$REPO/templates/kickoff.md" | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'predates v0.22 (' "$REPO/commands/kickoff.md" "$REPO/templates/kickoff.md" | awk -F: '{ s += $NF } END { print s }')" "0"
 check "format: both hooks locate the scripts from their own path" \
-  "$(grep -c 'dirname "${BASH_SOURCE\[0\]}")/../scripts' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $2 } END { print s }')" "2"
+  "$(grep -c '^rel=.*BASH_SOURCE\[0\].*/../scripts/' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $NF } END { print s }')" "2"
 check "format: nobody re-types the Areas pipeline by hand any more" \
-  "$(grep -c 'name-only' "$REPO/commands/handoff.md" "$REPO/templates/handoff.md" | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'name-only' "$REPO/commands/handoff.md" "$REPO/templates/handoff.md" | awk -F: '{ s += $NF } END { print s }')" "0"
 
 # relevio-areas.sh exposes that derivation on its own, and the reason it exists is
 # the inclusive-range trap: `a..b` in the header includes a, git's does not.
@@ -3010,7 +3048,7 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
   check "archive: status names the test keys as insecure and is not healthy" \
     "$rc:$(contains "$out" 'INSECURE TEST KEYS')" "1:yes"
   check "archive: ... and shows the recipients by prefix" "$(contains "$out" '2 recipient(s): age1')" "yes"
-  sed -i 's|^age=.*|age=/nonexistent/age|' "$arc_t/h2/config"
+  sedi 's|^age=.*|age=/nonexistent/age|' "$arc_t/h2/config"
   check "archive: an age recorded at a path that is gone fails loud" \
     "$(contains "$(arcg "$arc_t/h2" status 2>&1)" 'age is missing at')" "yes"
 else
@@ -3139,12 +3177,12 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
     "$(sed -n 's/^state //p' "$abh/status")" "ok"
   # Fail loud: a failing age, then an age that is gone. Nothing half-written.
   printf '#!/bin/sh\nexit 1\n' > "$ab/age-fail"; chmod +x "$ab/age-fail"
-  cp "$abh/config" "$ab/config.ok"; sed -i "s|^age=.*|age=$ab/age-fail|" "$abh/config"
+  cp "$abh/config" "$ab/config.ok"; sedi "s|^age=.*|age=$ab/age-fail|" "$abh/config"
   echo w >> "$abp/-r-main/$s5.jsonl"; touch -d '1 hour ago' "$abp/-r-main/$s5.jsonl"
   arcb sync --folder -r-main >/dev/null 2>&1
   check "archive: a failing age leaves status fail and no temporary file" \
     "$(sed -n 's/^state //p' "$abh/status"):$(find "$abh/archive" -name '.*tmp*' | grep -c .)" "fail:0"
-  sed -i "s|^age=.*|age=$ab/nowhere/age|" "$abh/config"
+  sedi "s|^age=.*|age=$ab/nowhere/age|" "$abh/config"
   arcb sync --folder -r-main >/dev/null 2>&1
   check "archive: an age that is gone fails loud in the status" \
     "$(sed -n 's/^state //p' "$abh/status"):$(contains "$(sed -n 's/^message //p' "$abh/status")" 'stopped early')" "fail:yes"
@@ -3308,8 +3346,15 @@ ans() {  # $1 source, $2 transcript path, $3 model -> message
         CLAUDE_PROJECT_DIR="$anp" bash "$anp/.claude/hooks/session-start.sh" \
     | jq -r '.hookSpecificOutput.additionalContext // ""'
 }
+# The archive does not run on Windows yet, so there the hook must stay silent
+# about it: the checks that expect a notice are skipped, and all others run.
+speaks() {
+  if [ "$WINDOWS" = no ]; then check "$@"; return; fi
+  echo "  SKIP  $1 (the archive does not run on Windows)"; SKIPS=$((SKIPS + 1))
+}
 out="$(ans startup)"
-check "archive notice: not set up is said, with the setup command and a warning not to run it" \
+[ "$WINDOWS" = no ] || check "archive notice: never where the archive cannot run" "$(contains "$out" 'ARCHIVE')" "no"
+speaks "archive notice: not set up is said, with the setup command and a warning not to run it" \
   "$(contains "$out" 'ARCHIVE NOT SET UP'):$(contains "$out" 'relevio-archive.sh setup'):$(contains "$out" 'Never run setup yourself')" "yes:yes:yes"
 check "archive notice: ... at most once a day" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 rm -rf "$anx"
@@ -3324,20 +3369,20 @@ printf '{"cleanupPeriodDays": 30}\n' > "$anc/settings.json"
 out="$(ans startup)"
 check "archive notice: the settings notice takes the slot first" \
   "$(contains "$out" 'SETTINGS CHANGED'):$(contains "$out" 'ARCHIVE')" "yes:no"
-check "archive notice: ... and the archive's comes at the next start" "$(contains "$(ans startup)" 'ARCHIVE NOT SET UP')" "yes"
+speaks "archive notice: ... and the archive's comes at the next start" "$(contains "$(ans startup)" 'ARCHIVE NOT SET UP')" "yes"
 # Once set up: failing, interrupted and stale runs are reported, a healthy one is not.
 mkdir -p "$anh/keys"; echo "age1x" > "$anh/keys/recipients.txt"
 printf 'state fail\nat %s\npid 1\nscope repo\ncounts archived 0 skipped 0 deferred 0 failed 1\nmessage encrypting session x failed (tar 0, gzip 0, age 1)\n' "$(date +%s)" > "$anh/status"
 out="$(ans startup)"
-check "archive notice: a failing archive is reported every session, with its reason" \
+speaks "archive notice: a failing archive is reported every session, with its reason" \
   "$(contains "$out" 'ARCHIVE FAILING since'):$(contains "$out" 'age 1'):$(contains "$(ans startup)" 'ARCHIVE FAILING')" "yes:yes:yes"
 sleep 1000 & ap=$!
 printf 'state running\nat %s\npid %s\n' "$(date +%s)" "$ap" > "$anh/status"
 check "archive notice: a run in progress is not reported" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 kill "$ap" 2>/dev/null; wait "$ap" 2>/dev/null
-check "archive notice: a run whose process is gone is reported as interrupted" "$(contains "$(ans startup)" 'ARCHIVE INTERRUPTED')" "yes"
+speaks "archive notice: a run whose process is gone is reported as interrupted" "$(contains "$(ans startup)" 'ARCHIVE INTERRUPTED')" "yes"
 printf 'state ok\nat %s\npid 1\n' "$(( $(date +%s) - 8 * 86400 ))" > "$anh/status"
-check "archive notice: no success in over a week is reported as stale" "$(contains "$(ans startup)" 'ARCHIVE STALE')" "yes"
+speaks "archive notice: no success in over a week is reported as stale" "$(contains "$(ans startup)" 'ARCHIVE STALE')" "yes"
 printf 'state ok\nat %s\npid 1\n' "$(date +%s)" > "$anh/status"
 check "archive notice: a healthy archive says nothing" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 # The worst case for the budget: a resumed first session with no readable
@@ -3555,11 +3600,11 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
     check "copy ($kind): ... and the next push writes the current catalog back" \
       "$(cpa verify >/dev/null 2>&1; echo $?)" "0"
     if [ "$kind" = rclone ]; then
-      sed -i 's|^rclone=.*|rclone=/nonexistent/rclone|' "$cp_t/h/config"
+      sedi 's|^rclone=.*|rclone=/nonexistent/rclone|' "$cp_t/h/config"
       out="$(cpa status 2>&1)"; rc=$?
       check "copy (rclone): with rclone gone, status still reports everything and names the copy as unreadable" \
         "$rc:$(contains "$out" 'copy: CANNOT READ: rclone is missing'):$(contains "$out" 'Claude Code keeps conversations')" "1:yes:yes"
-      sed -i "s|^rclone=.*|rclone=$(command -v rclone)|" "$cp_t/h/config"
+      sedi "s|^rclone=.*|rclone=$(command -v rclone)|" "$cp_t/h/config"
     fi
     if [ "$kind" = rclone ]; then
       # remote connect: the key is read hidden and written to rclone's config
@@ -3582,7 +3627,7 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
       cpa sync --all >/dev/null 2>&1
       check "copy (folder): a run with nothing new does not touch the copy" \
         "$(grep -c '^state ok' "$cp_t/h/remote.status")" "1"
-      sed -i 's/^remote_audit_at=.*/remote_audit_at=1/' "$cp_t/h/config"
+      sedi 's/^remote_audit_at=.*/remote_audit_at=1/' "$cp_t/h/config"
       cpa sync --all >/dev/null 2>&1
       check "copy (folder): ... and the daily audit does, and says when the copy is gone" \
         "$(grep -c '^state fail' "$cp_t/h/remote.status")" "1"
@@ -3750,7 +3795,7 @@ if [ "$cmd" = stamp ]; then
   for f in "${files[@]}"; do echo "PENDING $(sha256sum < "$f" | cut -c1-64)" > "$f.ots"; done
 else
   [ "${FAKE_OTS_CONFIRM:-}" = 1 ] || exit 1
-  for f in "${files[@]}"; do sed -i 's/^PENDING /COMPLETE /' "$f"; done
+  for f in "${files[@]}"; do sed 's/^PENDING /COMPLETE /' "$f" > "$f.new" && cat "$f.new" > "$f" && rm "$f.new"; done
 fi
 FAKE
   cat > "$sp_t/helper" <<'FAKE'
@@ -3830,7 +3875,7 @@ FAKE
   check "stamp: ... no explorer answering is not a pass" "$rc:$(contains "$out" 'not checked yet')" "2:yes"
   out="$(SP_EXPLORERS="file://$sp_t/api file://$sp_t/bad" spa proof-check "$sp_t/p" 2>&1)"; rc=$?
   check "stamp: ... any explorer that disagrees fails the proof" "$rc:$(contains "$out" 'disagrees')" "2:yes"
-  sed -i 's/transcript-text-1/transcript-text-X/' "$sp_t/p/conversation.jsonl"
+  sedi 's/transcript-text-1/transcript-text-X/' "$sp_t/p/conversation.jsonl"
   check "stamp: proof-check catches one changed byte in the conversation" \
     "$(contains "$(spa proof-check "$sp_t/p" 2>&1)" 'does NOT match the stamped leaf')" "yes"
   check "stamp: proof of the session whose transcript is gone opens the archive (a key)" \

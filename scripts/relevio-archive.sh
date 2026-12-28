@@ -55,6 +55,17 @@
 #   notice    the one-line session-start notice, or nothing
 #   session-start --project <dir> --transcript <path> [--no-notice]
 #             what the session-start hook runs: the notice, then the sweep
+# The archive needs bash 4 or later, and macOS ships 3.2. Written so that 3.2 can
+# read it: hand over to a newer one if there is one, or say what to install.
+if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+  for b in /opt/homebrew/bin/bash /usr/local/bin/bash "$(command -v bash)"; do
+    [ -x "$b" ] && "$b" -c '[ "${BASH_VERSINFO[0]}" -ge 4 ]' 2>/dev/null && exec "$b" "${BASH_SOURCE[0]}" "$@"
+  done
+  # The background runs have nobody to tell.
+  case "${1:-}" in session-start|sync) exit 0 ;; esac
+  echo "ERROR: relevio's encrypted archive needs bash 4 or later, and this one is ${BASH_VERSION%%(*}, the one macOS ships. Install a newer one with: brew install bash" >&2
+  exit 2
+fi
 set -euo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/relevio-handoffs-lib.sh"

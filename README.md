@@ -25,10 +25,11 @@ review it in a pull request like any other file.
 
 ## Quick start
 
-**You need:** Linux or macOS, a project that is a git repository (`git init`
-makes one), and `jq` (Linux: `sudo apt install jq`, macOS: `brew install jq`).
-Without `jq` relevio cannot read what Claude Code sends it, and says so at
-the start of every session.
+**You need:** Linux, macOS or Windows, and a project that is a git repository
+(`git init` makes one). On Windows, [Git for Windows](https://git-scm.com/downloads/win),
+whose Git Bash Claude Code uses too. On Linux, `curl` (`sudo apt install curl`). The first session downloads relevio's own
+program for your system (about 7 MB) and checks its fingerprint; if it cannot,
+it says so.
 
 1. Install it as a Claude Code plugin (or with the
    [script installer](#option-2-script-installer-per-repo-team-mode), to
@@ -75,7 +76,8 @@ the start of every session.
 - Your sessions are short and unrelated: there is no baton to pass.
 - You want search over everything you ever did: a memory tool such as
   claude-mem does that.
-- You are on Windows: not supported yet.
+- You are on Windows and need the encrypted archive: it does not run there yet.
+  Everything else does.
 - You want sessions to go on by themselves past the window: relevio turns the
   automatic summary off on purpose.
 
@@ -111,6 +113,7 @@ every handoff on every branch:
 | `.claude/hooks/session-end.sh` | SessionEnd hook: launches the archiving of the session that just ended, detached, and prints nothing. A no-op until the archive is set up. |
 | `.claude/hooks/session-start.sh` | SessionStart hook: tells the agent the session cycle at the start of every session (open with `/kickoff`; a hook will speak when it needs something). It names no close-out threshold and teaches no close-out procedure: those travel inside the warning that triggers them, so the agent cannot anticipate them. What it does say is that ending a session is the user's call. A conversation reopened from the archive gets the revisit rules instead, one resumed after a restart carries on, and one that just auto-compacted is told to salvage what remains into a handoff. |
 | `docs/handoff/` | Where handoffs live. They accumulate; the newest one is the next session's starting point. |
+| `.claude/scripts/relevio.sh` | Finds relevio's program for this system and runs it. Every other `.sh` file here is a door that goes through it. Downloads it once per version, and only runs it if its SHA-256 is the one in `relevio-checksums.txt`. |
 | `.claude/scripts/relevio-index.sh` | Builds the library index from the header of every handoff on every branch, inside `.git` (or in `docs/handoff/INDEX.md`, to see it on GitHub, after `git config relevio.publishIndex true`). Fails loud naming the file and field if a header is malformed. |
 | `.claude/scripts/relevio-open.sh` | Gathers what `/kickoff` opens with, in one call: the branch, its handoff and what it left pending, uncommitted files, a session that stopped without handing off (with the command that reopens it), and anything wrong. Changes nothing. |
 | `.claude/scripts/relevio-trace.sh` | Answers "which sessions touched this path, and who has unmerged work on it right now". |
@@ -121,7 +124,7 @@ every handoff on every branch:
 | `.claude/scripts/relevio-archive-remote.sh` | Part of the archive: the encrypted copy off this machine (remote, push, verify, pull). Sourced, never run on its own. |
 | `.claude/scripts/relevio-archive-stamps.sh` | Part of the archive: timestamps (stamp, proof, proof-check). Sourced, never run on its own. |
 | `.claude/scripts/relevio-ots-helper.py` | Reads an OpenTimestamps proof without a Bitcoin node; run only with the archive's own Python. |
-| `.claude/scripts/relevio-handoffs-lib.sh` | Shared library for the scripts above (sourced, not run). |
+| `.claude/scripts/relevio-handoffs-lib.sh` | Helpers shared by the archive scripts (sourced, not run). |
 | `docs/handoff/README.md` | A short note for whoever opens the folder without knowing relevio. Written once, with the first handoff. |
 
 > **About `docs/handoff/` in this repository:** relevio is developed with
@@ -216,7 +219,8 @@ plugged into Claude Code are recognized with their real window size.
 No. relevio runs locally in your project and sends no code or conversation
 anywhere. Out of the box, opening a session makes two network calls: a `git
 fetch` from your project's own remotes, and reading relevio's published version
-number from GitHub, to tell you when an update exists. The
+number from GitHub, to tell you when an update exists. The first session of each
+version also downloads relevio's program from its GitHub release. The
 encrypted archive stays in `~/.relevio/` unless you choose to keep a copy off
 the machine or turn on timestamps (which send only fingerprints, never
 content). relevio is free and open source under the [MIT](LICENSE) license.
@@ -230,6 +234,7 @@ Longer answers, with the manual fix first and the sources linked:
 - [How to disable auto-compact in Claude Code (all three settings)](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)
 - [Claude Code context limit reached (Prompt is too long): how to fix it](https://compota334.github.io/relevio/articles/claude-code-context-window-full/)
 - [How to continue yesterday's Claude Code session (and when you shouldn't)](https://compota334.github.io/relevio/articles/continue-claude-code-session-next-day/)
+- [Claude Code handoff template: what to write, with good and bad examples](https://compota334.github.io/relevio/articles/claude-code-handoff-template/)
 - [Claude Code memory between sessions: 8 tools compared](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/)
 
 ## Install
@@ -272,8 +277,9 @@ different versions. `/kickoff` detects this and tells you to drop one.
 
 ### Option 2: script installer (per-repo, team mode)
 
-From your project root (must be a git repository; requires `jq`; Linux and
-macOS supported):
+From your project root (must be a git repository). The installer itself needs
+`jq` (Linux: `sudo apt install jq`, macOS: `brew install jq`, Windows:
+`winget install jqlang.jq`), and on Windows runs in Git Bash:
 
 ```bash
 cd /path/to/your/project
@@ -489,7 +495,8 @@ opens it again.
 - Optional: an encrypted copy off this machine (a synced folder, Google Drive,
   or an S3 bucket such as Backblaze B2), and timestamps in Bitcoin that prove a
   conversation existed by a given date.
-- It needs `age` (Linux: `sudo apt install age`, macOS: `brew install age`).
+- It needs `age` (Linux: `sudo apt install age`, macOS: `brew install age bash`),
+  and does not run on Windows yet.
   Set it up once from your own terminal: `relevio-archive.sh setup` (your AI
   assistant can open the terminal with the command ready; you type only the
   passphrase).

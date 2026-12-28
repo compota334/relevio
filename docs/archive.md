@@ -9,7 +9,8 @@ relevio keeps an **encrypted copy of every conversation** of this machine in
 lost one back so `claude --resume` opens it again.
 
 **You need** [age](https://age-encryption.org) (Linux: `sudo apt install age`,
-macOS: `brew install age`). The copy off this machine also needs `rclone`
+macOS: `brew install age bash`, because the bash
+macOS ships is too old for the archive). It does not run on Windows yet. The copy off this machine also needs `rclone`
 (Linux: `sudo apt install rclone`, macOS: `brew install rclone`), and
 timestamps need `python3`. A missing one is named, with its install command,
 when the command that needs it runs.
