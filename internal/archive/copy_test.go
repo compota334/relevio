@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/compota334/relevio/internal/base"
 )
 
 // withCopy is a machine whose first session is archived and sent to a folder.
@@ -27,7 +29,7 @@ func (m *machine) only(pattern string) string {
 	if len(found) != 1 {
 		m.t.Fatalf("%s: %v", pattern, found)
 	}
-	return found[0]
+	return base.Slash(found[0])
 }
 
 // Without the catalog, a new machine would never hear of the bundles that did
@@ -151,4 +153,71 @@ func TestANewKeyReplacesTheWholeCopy(t *testing.T) {
 		}
 	}
 	t.Skip("no two encryptions fell in the same second")
+}
+
+func TestForgetLeavesNothingBehind(t *testing.T) {
+	m, _ := withCopy(t)
+	m.must("", "stamp", "setup")
+	m.transcript("-p", two, "{}\n")
+	m.must("", "sync", "--all")
+	half := m.write("home/archive/-p/"+one+".tgz.age.tmp.99", "x")
+	rows, leaves := func() int { return strings.Count(m.read("home/stamps.tsv"), "\t"+one+"\t") }, m.dir+"/home/stamps"
+	before, _ := os.ReadDir(leaves)
+	if rows() != 1 || len(before) != 2 {
+		t.Fatal("nothing waits to be stamped: ", m.read("home/stamps.tsv"))
+	}
+	m.must(one[:8]+"\n", "forget", one)
+	after, _ := os.ReadDir(leaves)
+	if exists(half) || rows() != 0 || len(after) != 1 {
+		t.Errorf("left: half a bundle %v, %d stamp row(s), %d leaf file(s)", exists(half), rows(), len(after))
+	}
+	m.must("", "sync", "--all")
+	if strings.Contains(m.read("home/index.tsv"), one) {
+		t.Error("it came back")
+	}
+}
+
+// The list of what must not come back is written first, and never started over.
+func TestAForgetThatCannotWriteItsListRemovesNothing(t *testing.T) {
+	m, _ := withCopy(t)
+	os.Mkdir(m.dir+"/home/forgotten.tsv", 0o700) // it cannot be read as a file
+	m.refuses("nothing was removed", one[:8]+"\n", "forget", one)
+	if !strings.Contains(m.read("home/index.tsv"), one) || !isFile(m.only(m.dir+"/home/archive/-p/*.age")) {
+		t.Error("something was removed")
+	}
+}
+
+func TestAMistypedPullDoesNotBlockSetup(t *testing.T) {
+	m := newMachine(t)
+	os.Mkdir(m.dir+"/empty", 0o700)
+	m.refuses("no relevio copy found", "", "pull", "folder", m.dir+"/empty")
+	m.write("home/.pull-in-progress", "") // or one that stopped before the keys came
+	m.setup()
+	m.transcript("-p", one, "{}\n")
+	m.must("", "sync", "--all")
+	if !strings.Contains(m.read("home/index.tsv"), one) {
+		t.Error("it is set up, and archives nothing")
+	}
+}
+
+// The signal's goroutine takes this lock before it cleans up.
+func TestASignalWaitsForTheKeySwap(t *testing.T) {
+	m, _ := withCopy(t)
+	a, _ := m.open("")
+	main, err := a.mainIdentity("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := false
+	_, err = a.reencrypt(main, main, m.key, func(string) error {
+		asked = true
+		if a.swap.TryLock() {
+			t.Error("a signal would clean up in the middle of the swap")
+			a.swap.Unlock()
+		}
+		return nil
+	})
+	if err != nil || !asked || !a.swap.TryLock() {
+		t.Error("the swap did not end: ", err)
+	}
 }

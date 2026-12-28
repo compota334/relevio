@@ -167,6 +167,27 @@ func (a *archive) queueStamps() error {
 	return a.saveStamps()
 }
 
+// dropUnsentStamps leaves out of the next batch a session that was forgotten. What
+// the calendars already have is a hash that says nothing without its salt.
+func (a *archive) dropUnsentStamps(id string) error {
+	if err := a.loadStamps(); err != nil {
+		return err
+	}
+	for key, s := range a.stamps {
+		if s[stID] != id || s[stState] != "pending" && s[stState] != "needs-key" {
+			continue
+		}
+		if s[stLeaf] != base.None {
+			if err := remove(a.leafFile(s[stLeaf])); err != nil {
+				return err
+			}
+		}
+		delete(a.stamps, key)
+		a.dirty = true
+	}
+	return a.saveStamps()
+}
+
 func (a *archive) giveLeaf(s *stampRow, transcript io.Reader) error {
 	salt := randomHex(32)
 	sum, err := salted(salt, transcript)

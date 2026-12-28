@@ -16,13 +16,17 @@ func (a *archive) cmdSetup([]string) error {
 	if err := a.needTerminal(); err != nil {
 		return err
 	}
-	if a.pulling() {
+	if a.isSetUp() && a.pulling() {
 		return base.Failf("a pull into %s did not finish. Rerun the same pull; or, to start a new archive instead, move that folder away and run setup again.", a.home)
 	}
 	if a.isSetUp() {
 		return base.Failf("the archive is already set up in %s (status shows it).", a.home)
 	}
 	if err := a.makeHome(); err != nil {
+		return err
+	}
+	// Of a pull that brought nothing, not even the keys.
+	if err := remove(a.home + "/.pull-in-progress"); err != nil {
 		return err
 	}
 	s := a.style

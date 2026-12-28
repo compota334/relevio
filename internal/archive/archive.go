@@ -73,6 +73,7 @@ type archive struct {
 	dirty   bool // the stamps have something to save
 	atExit  []func()
 	exiting sync.Once
+	swap    sync.Mutex // held while the archive changes places: a signal waits for it
 }
 
 // knobs are the times and the limits, which only the tests change.
@@ -173,6 +174,7 @@ func Run(args []string) int {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
 		<-stop
+		a.swap.Lock()
 		removeUnfinished()
 		a.finish(exit(130))
 		os.Exit(130)

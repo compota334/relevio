@@ -236,6 +236,9 @@ func (a *archive) reencrypt(opens, main, recovery *age.X25519Identity, swap func
 	if err := privateDir(a.keyFile("old")); err != nil {
 		return 0, err
 	}
+	// From here to the new key list, stopping would leave half of each.
+	a.swap.Lock()
+	defer a.swap.Unlock()
 	old := a.home + "/archive.old." + at
 	if err := rename(a.home+"/archive", old); err != nil {
 		return 0, err
@@ -348,20 +351,28 @@ func (a *archive) cmdForget(args []string) error {
 	if files, err = a.bundlesOf(id); err != nil {
 		return err
 	}
+	// First that it must not come back, then what there is of it: a cut between the
+	// two leaves something to forget again, never something archived again.
+	list, err := os.ReadFile(a.home + "/forgotten.tsv")
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return base.Failf("the list of forgotten sessions cannot be read, so nothing was removed: %v", err)
+	}
+	if err := writeFile(a.home+"/forgotten.tsv", append(list, id+"\t"+utcISO()+"\n"...)); err != nil {
+		return err
+	}
 	for _, f := range files {
 		if err := remove(a.home + "/archive/" + f); err != nil {
 			return base.Failf("%s could not be removed: %v", base.Safe(f), err)
 		}
+	}
+	if err := errors.Join(a.removeHalfBundles(id), a.dropUnsentStamps(id)); err != nil {
+		return err
 	}
 	rows, err := a.readIndex()
 	if err != nil {
 		return err
 	}
 	if err := a.writeIndex(slices.DeleteFunc(rows, func(r row) bool { return r[colID] == id })); err != nil {
-		return err
-	}
-	list, _ := os.ReadFile(a.home + "/forgotten.tsv")
-	if err := writeFile(a.home+"/forgotten.tsv", append(list, id+"\t"+utcISO()+"\n"...)); err != nil {
 		return err
 	}
 	a.log("forgot %s", id)
@@ -372,6 +383,27 @@ func (a *archive) cmdForget(args []string) error {
 			a.say("Removed from the off-machine copy too.")
 		} else {
 			a.say("NOT yet removed from the off-machine copy: %s. The next push removes it.", base.Safe(a.stepField("remote", "message")))
+		}
+	}
+	return nil
+}
+
+// removeHalfBundles takes away what a run that was killed, or a power cut, left of
+// a session: a bundle under its temporary name.
+func (a *archive) removeHalfBundles(id string) error {
+	folders, err := os.ReadDir(a.home + "/archive")
+	if err != nil {
+		return err
+	}
+	for _, folder := range folders {
+		dir := a.home + "/archive/" + folder.Name()
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), id+".tgz.age.") {
+				if err := remove(dir + "/" + e.Name()); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil

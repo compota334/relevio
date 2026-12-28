@@ -82,11 +82,6 @@ func (a *archive) cmdPull(args []string) error {
 	if err := a.makeHome(); err != nil {
 		return err
 	}
-	if err := writeFile(a.home+"/.pull-in-progress", nil); err != nil {
-		return err
-	}
-	// A session that starts or ends meanwhile must not archive into a home whose
-	// index is about to be replaced.
 	if err := a.lockOr(busy); err != nil {
 		return err
 	}
@@ -96,6 +91,11 @@ func (a *archive) cmdPull(args []string) error {
 	}
 	t.base = t.target + "/machines/" + machine
 	a.say("Bringing back the archive of machine %s from %s.", machine, safeMessage(t.target))
+	// A session that starts or ends meanwhile must not archive into a home whose
+	// index is about to be replaced.
+	if err := writeFile(a.home+"/.pull-in-progress", nil); err != nil {
+		return err
+	}
 	if err := t.get("keys/recipients.txt", a.keyFile("recipients.txt")); err != nil {
 		return base.Failf("the copy has no keys/recipients.txt: %v", err)
 	}
