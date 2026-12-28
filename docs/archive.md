@@ -8,17 +8,21 @@ relevio keeps an **encrypted copy of every conversation** of this machine in
 `~/.relevio/` (or `$RELEVIO_HOME`), outside every repository, and can put a
 lost one back so `claude --resume` opens it again.
 
-**You need** [age](https://age-encryption.org) (Linux: `sudo apt install age`,
-macOS: `brew install age bash`, because the bash
-macOS ships is too old for the archive). It does not run on Windows yet. The copy off this machine also needs `rclone`
-(Linux: `sudo apt install rclone`, macOS: `brew install rclone`), and
-timestamps need `python3`. A missing one is named, with its install command,
-when the command that needs it runs.
+**You need** nothing else on Linux, macOS or Windows: relevio's program does the
+encryption. Only a copy in the cloud needs `rclone` (Linux: `sudo apt install
+rclone`, macOS: `brew install rclone`, Windows: `winget install Rclone.Rclone`);
+one in a synced folder does not. On Windows, run the commands that ask for a key
+in PowerShell, not in the Git Bash window.
+
+The bundles are ordinary [age](https://age-encryption.org) files holding a
+`.tar.gz`: with your key, `age` and `tar` open them without relevio. An archive
+made by relevio 0.26 or older, when this was a bash script, goes on working.
 
 - **When:** each session is archived as it ends (the `SessionEnd` hook), and
   every session start sweeps its repository in the background, including the
   folders of its worktrees, so a session whose end was missed is caught at
-  the next start. Both run detached and never slow a session down.
+  the next start. Both run detached, at low priority, and never slow a session
+  down.
 - **How:** each session (its transcript plus its `subagents/` and
   `tool-results/`) is packed, compressed and encrypted with
   [age](https://age-encryption.org) to two keys. Measured on real
@@ -162,8 +166,7 @@ key leaked.
 
 ## Timestamps
 
-`stamp setup` installs the [OpenTimestamps](https://opentimestamps.org)
-client (pinned, in its own folder inside `~/.relevio`). From then on every
+`stamp setup` turns on [OpenTimestamps](https://opentimestamps.org). From then on every
 archived conversation gets a proof that it existed, byte for byte, **no later
 than a Bitcoin block**, without trusting relevio, you, or this computer's
 clock. It does **not** prove who wrote it, nor that what it says is true.
@@ -176,6 +179,8 @@ clock. It does **not** prove who wrote it, nor that what it says is true.
   waited a day, when 10 000 wait, or on `stamp now`. Bitcoin confirms a batch
   a few hours later. With no calendar answering, the leaves stay queued and
   `status` says so; at least two calendars must answer.
+- An archive that had stamps before relevio 0.27 keeps an unused Python client in
+  `~/.relevio/ots-venv/`: you can delete that folder.
 - Conversations archived before stamping was on are stamped when it is turned
   on: their proof says "no later than that day", not their original date.
   Those whose transcript is no longer on the machine need `stamp backfill`

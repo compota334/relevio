@@ -1316,7 +1316,7 @@ check "docs: the team guide documents the lane board and the trace" \
 # session-start notice kept at 150: a literal reason longer than that loses
 # its end (the part that says what to do).
 check "archive: every literal failure reason fits the 150-character notice" \
-  "$(grep -ho 'R_ERR="[^"$]*"' "$REPO"/scripts/relevio-archive*.sh | awk '{ l = length($0) - 8; if (l > 150) print l }' | head -1)" ""
+  "$(grep -ho 'trouble("[^"]*")' "$REPO"/internal/archive/*.go | awk '{ l = length($0) - 11; if (l > 150) print l }' | head -1)" ""
 # The README's sample board uses the generator's own header row, so the
 # example cannot show columns the board does not have.
 check "README: its sample board has the generator's exact header" \
@@ -2966,7 +2966,7 @@ check "install: the archive script is shipped" \
   "$(grep -c '^SCRIPTS=.*relevio-archive.sh' "$REPO/install.sh")" "1"
 # The screen boxes keep whole corners under a non-UTF-8 locale (a terminal with
 # LANG unset): slicing a string of corners would cut each 3-byte one in half.
-arc_box="$(LC_ALL=C bash -c 'C_CYAN= C_YELLOW= C_B= C_0=; eval "$(sed -n "/^UI_LINE=/,/^ui_keybox()/p" "$1")"; ui_title T; ui_keybox K' _ "$ARC")"
+arc_box="$(b="$(mktemp -d)"; printf 'x\nx\nx\n' | LC_ALL=C RELEVIO_HOME="$b/h" RELEVIO_TEST_INSECURE_KEYS=1 bash "$ARC" setup 2>/dev/null; rm -rf "$b")"
 check "archive: screen boxes keep whole corners under LC_ALL=C" \
   "$(for k in ╭ ╮ ╰ ╯ ┌ ┐ └ ┘; do contains "$arc_box" "$k"; done | sort -u)" "yes"
 arc_t="$(mktemp -d)"
@@ -3048,9 +3048,9 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
   check "archive: status names the test keys as insecure and is not healthy" \
     "$rc:$(contains "$out" 'INSECURE TEST KEYS')" "1:yes"
   check "archive: ... and shows the recipients by prefix" "$(contains "$out" '2 recipient(s): age1')" "yes"
-  sedi 's|^age=.*|age=/nonexistent/age|' "$arc_t/h2/config"
-  check "archive: an age recorded at a path that is gone fails loud" \
-    "$(contains "$(arcg "$arc_t/h2" status 2>&1)" 'age is missing at')" "yes"
+  sedi 's|^format=.*|format=9|' "$arc_t/h2/config"
+  check "archive: a config of another format fails loud" \
+    "$(contains "$(arcg "$arc_t/h2" status 2>&1)" "is format '9'")" "yes"
 else
   echo "  SKIP  archive: setup and status with real keys (age is not installed)"; SKIPS=$((SKIPS + 1))
 fi
@@ -3175,18 +3175,19 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
   arcb sync --session "$s5" --transcript "$abp/-r-main/$s5.jsonl" >/dev/null 2>&1
   check "archive: --session archives that one session and the status recovers" \
     "$(sed -n 's/^state //p' "$abh/status")" "ok"
-  # Fail loud: a failing age, then an age that is gone. Nothing half-written.
-  printf '#!/bin/sh\nexit 1\n' > "$ab/age-fail"; chmod +x "$ab/age-fail"
-  cp "$abh/config" "$ab/config.ok"; sedi "s|^age=.*|age=$ab/age-fail|" "$abh/config"
+  # Fail loud: a key list that cannot be used, then a config of another format.
+  # Nothing half-written.
+  cp "$abh/keys/recipients.txt" "$ab/list.ok"; echo age1broken >> "$abh/keys/recipients.txt"
   echo w >> "$abp/-r-main/$s5.jsonl"; touch -d '1 hour ago' "$abp/-r-main/$s5.jsonl"
   arcb sync --folder -r-main >/dev/null 2>&1
-  check "archive: a failing age leaves status fail and no temporary file" \
+  check "archive: a broken key list leaves status fail and no temporary file" \
     "$(sed -n 's/^state //p' "$abh/status"):$(find "$abh/archive" -name '.*tmp*' | grep -c .)" "fail:0"
-  sedi "s|^age=.*|age=$ab/nowhere/age|" "$abh/config"
+  cp "$ab/list.ok" "$abh/keys/recipients.txt"
+  cp "$abh/config" "$ab/config.ok"; sedi 's|^format=.*|format=9|' "$abh/config"
   arcb sync --folder -r-main >/dev/null 2>&1
-  check "archive: an age that is gone fails loud in the status" \
+  check "archive: a config of another format fails loud in the status" \
     "$(sed -n 's/^state //p' "$abh/status"):$(contains "$(sed -n 's/^message //p' "$abh/status")" 'stopped early')" "fail:yes"
-  check "archive: list still works without age (it never decrypts)" \
+  check "archive: list still works then (it only reads the index)" \
     "$(arcb list | grep -c "$s5")" "1"
   cp "$ab/config.ok" "$abh/config"
   # backfill: too little disk is refused before anything; progress every 25.
@@ -3346,16 +3347,11 @@ ans() {  # $1 source, $2 transcript path, $3 model -> message
         CLAUDE_PROJECT_DIR="$anp" bash "$anp/.claude/hooks/session-start.sh" \
     | jq -r '.hookSpecificOutput.additionalContext // ""'
 }
-# The archive does not run on Windows yet, so there the hook must stay silent
-# about it: the checks that expect a notice are skipped, and all others run.
-speaks() {
-  if [ "$WINDOWS" = no ]; then check "$@"; return; fi
-  echo "  SKIP  $1 (the archive does not run on Windows)"; SKIPS=$((SKIPS + 1))
-}
+# Windows is told to run the program itself, in PowerShell, not the bash door.
+an_setup='relevio-archive.sh setup'; [ "$WINDOWS" = no ] || an_setup='archive setup'
 out="$(ans startup)"
-[ "$WINDOWS" = no ] || check "archive notice: never where the archive cannot run" "$(contains "$out" 'ARCHIVE')" "no"
-speaks "archive notice: not set up is said, with the setup command and a warning not to run it" \
-  "$(contains "$out" 'ARCHIVE NOT SET UP'):$(contains "$out" 'relevio-archive.sh setup'):$(contains "$out" 'Never run setup yourself')" "yes:yes:yes"
+check "archive notice: not set up is said, with the setup command and a warning not to run it" \
+  "$(contains "$out" 'ARCHIVE NOT SET UP'):$(contains "$out" "$an_setup"):$(contains "$out" 'Never run setup yourself')" "yes:yes:yes"
 check "archive notice: ... at most once a day" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 rm -rf "$anx"
 mkdir -p "$anh"; : > "$anh/off"
@@ -3369,20 +3365,20 @@ printf '{"cleanupPeriodDays": 30}\n' > "$anc/settings.json"
 out="$(ans startup)"
 check "archive notice: the settings notice takes the slot first" \
   "$(contains "$out" 'SETTINGS CHANGED'):$(contains "$out" 'ARCHIVE')" "yes:no"
-speaks "archive notice: ... and the archive's comes at the next start" "$(contains "$(ans startup)" 'ARCHIVE NOT SET UP')" "yes"
+check "archive notice: ... and the archive's comes at the next start" "$(contains "$(ans startup)" 'ARCHIVE NOT SET UP')" "yes"
 # Once set up: failing, interrupted and stale runs are reported, a healthy one is not.
 mkdir -p "$anh/keys"; echo "age1x" > "$anh/keys/recipients.txt"
 printf 'state fail\nat %s\npid 1\nscope repo\ncounts archived 0 skipped 0 deferred 0 failed 1\nmessage encrypting session x failed (tar 0, gzip 0, age 1)\n' "$(date +%s)" > "$anh/status"
 out="$(ans startup)"
-speaks "archive notice: a failing archive is reported every session, with its reason" \
+check "archive notice: a failing archive is reported every session, with its reason" \
   "$(contains "$out" 'ARCHIVE FAILING since'):$(contains "$out" 'age 1'):$(contains "$(ans startup)" 'ARCHIVE FAILING')" "yes:yes:yes"
 sleep 1000 & ap=$!
 printf 'state running\nat %s\npid %s\n' "$(date +%s)" "$ap" > "$anh/status"
 check "archive notice: a run in progress is not reported" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 kill "$ap" 2>/dev/null; wait "$ap" 2>/dev/null
-speaks "archive notice: a run whose process is gone is reported as interrupted" "$(contains "$(ans startup)" 'ARCHIVE INTERRUPTED')" "yes"
+check "archive notice: a run whose process is gone is reported as interrupted" "$(contains "$(ans startup)" 'ARCHIVE INTERRUPTED')" "yes"
 printf 'state ok\nat %s\npid 1\n' "$(( $(date +%s) - 8 * 86400 ))" > "$anh/status"
-speaks "archive notice: no success in over a week is reported as stale" "$(contains "$(ans startup)" 'ARCHIVE STALE')" "yes"
+check "archive notice: no success in over a week is reported as stale" "$(contains "$(ans startup)" 'ARCHIVE STALE')" "yes"
 printf 'state ok\nat %s\npid 1\n' "$(date +%s)" > "$anh/status"
 check "archive notice: a healthy archive says nothing" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 # The worst case for the budget: a resumed first session with no readable
@@ -3482,6 +3478,13 @@ check "install: ... and still once after an update" \
   "$(jq '[.hooks.SessionEnd[]?.hooks[]?.command | select(contains("session-end.sh"))] | length' "$d19/.claude/settings.json")" "1"
 check "install: the next steps say how to set up the archive, in the user's own terminal" \
   "$(contains "$( (cd "$d19" && bash "$INSTALLER" --update) 2>&1)" 'relevio-archive.sh setup')" "yes"
+# The archive was bash until v0.26: an upgrade takes its parts away.
+for f in relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py; do echo old > "$d19/.claude/scripts/$f"; done
+echo mine > "$d19/.claude/scripts/relevio-archive-notes.sh"
+out="$( (cd "$d19" && bash "$INSTALLER" --update) 2>&1)"
+check "install: an update removes the archive's old bash files, says so, and touches no other" \
+  "$(cd "$d19/.claude/scripts" && echo relevio-handoffs* relevio-archive* relevio-ots*):$(grep -c 'removed: .claude/scripts/' <<<"$out")" "relevio-handoffs* relevio-archive-notes.sh relevio-archive.sh relevio-ots*:4"
+rm "$d19/.claude/scripts/relevio-archive-notes.sh"
 mkdir -p "$RELEVIO_HOME"; echo keep > "$RELEVIO_HOME/marker"
 out="$( (cd "$d19" && bash "$UNINSTALLER") 2>&1 )"
 check "uninstall: session-end.sh and its registration are removed" \
@@ -3513,16 +3516,13 @@ check "README: ... says plainly that losing both keys loses the archive" \
   "$(contains "$rd" 'If you lose both the passphrase and the recovery key, the archive is')" "yes"
 check "README: ... and lists both new files" \
   "$(contains "$rd" '`.claude/hooks/session-end.sh`'):$(contains "$rd" '`.claude/scripts/relevio-archive.sh`')" "yes:yes"
-check "README: ... lists the copy and timestamp files" \
-  "$(contains "$rd" '`.claude/scripts/relevio-archive-remote.sh`'):$(contains "$rd" '`.claude/scripts/relevio-archive-stamps.sh`'):$(contains "$rd" '`.claude/scripts/relevio-ots-helper.py`')" "yes:yes:yes"
 ad="$(cat "$REPO/docs/archive.md")"
 check "docs/archive.md: documents the copy off this machine, with Drive's least privilege" \
   "$(contains "$ad" '## A copy off this machine'):$(contains "$ad" 'scope=drive.file'):$(contains "$ad" 'how many bundles there are and how big')" "yes:yes:yes"
 check "docs/archive.md: ... and timestamps, with what a proof does NOT prove" \
   "$(contains "$ad" '## Timestamps'):$(contains "$ad" 'prove who wrote it, nor that what it says is true')" "yes:yes"
-for f in relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py; do
-  check "install.sh: ships $f" "$(grep -c "^SCRIPTS=.*$f" "$REPO/install.sh")" "1"
-done
+check "install.sh: it ships every file of scripts/, and nothing else" \
+  "$(sed -n 's/^SCRIPTS=(\(.*\))$/\1/p' "$REPO/install.sh" | tr ' ' '\n' | sort | tr '\n' ' ')" "$(ls "$REPO/scripts" | sort | tr '\n' ' ')"
 for chan in commands templates; do
   kd="$(cat "$REPO/$chan/kickoff.md")"
   check "$chan/kickoff: it stays silent about a healthy archive" "$(contains "$kd" 'silent about it, so are$')" "yes"
@@ -3882,6 +3882,18 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1 && [ 
   rm -rf "$sp_t"
 else
   echo "  SKIP  stamp: timestamps (age or python3 is not installed)"; SKIPS=$((SKIPS + 1))
+fi
+
+# --- Case 23: archives made by the bash versions -----------------------------
+# Until v0.26 the archive was a bash script. One made then goes on working with
+# the program, and the reverse; tests/archive-interop.sh takes that version from
+# git and runs both over the same archives.
+out="$(bash "$REPO/tests/archive-interop.sh" "$ARC" 2>&1)"; rc=$?
+if [ "$rc" = 77 ]; then
+  echo "  SKIP  archive: going on with one made by the bash versions ($out)"; SKIPS=$((SKIPS + 1))
+else
+  echo "$out"; FAILURES=$((FAILURES + $(grep -c '^  FAIL' <<<"$out")))
+  check "archive: one made by the bash versions goes on with the program, and the reverse" "$rc" "0"
 fi
 
 # --- Case 13: the one-time migration of pre-v0.22 headers -------------------
