@@ -22,7 +22,13 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # One short, physical temporary folder on every system: macOS's own is long and
 # reached through a link, so a path compared with what git prints never matched.
-TMPDIR="$(cd /tmp && pwd -P)"; export TMPDIR
+TMPDIR="$(cd /tmp && pwd -P)"; WINDOWS=no
+# On Windows the host sends C:/ paths, and only those mean something to a program
+# that is not Git Bash's own.
+if command -v cygpath >/dev/null 2>&1; then
+  WINDOWS=yes; TMPDIR="$(cygpath -ml /tmp)"; REPO="$(cygpath -ml "$REPO")"
+fi
+export TMPDIR
 mktemp() { if [ "$*" = -d ]; then command mktemp -d "$TMPDIR/relevio.XXXXXX"; else command mktemp "$@"; fi; }
 sedi() { sed -i.bak "$1" "$2" && rm -f "$2.bak"; }  # GNU and BSD sed -i disagree
 # Since v0.24 the session-start hook writes the USER's Claude Code settings on
@@ -556,7 +562,7 @@ check "context-warn: a numeric CLAUDE_CONTEXT_LIMIT still works" \
 # The markers live in a directory only this user owns, not in shared /tmp.
 check "context-warn: markers are written to the private marker directory" \
   "$(ls "$MARKS" | grep -c "relevio-test-$$-goodlimit")" "1"
-check "context-warn: ... with owner-only permissions" \
+[ "$WINDOWS" = yes ] || check "context-warn: ... with owner-only permissions" \
   "$(ls -ld "$MARKS" | cut -c1-10)" "drwx------"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
 # A marker directory that someone else could control turns reporting OFF,
