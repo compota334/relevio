@@ -3,7 +3,7 @@
   "displayName": "Relevio",
   "version": "0.26.0",
   "icon": "https://raw.githubusercontent.com/compota334/relevio/main/icon.png",
-  "commands": "commands",
+  "commands": "./commands",
   "description": "Your agent passes the baton. The next one picks it up. relevio makes a Claude Code session end with a handoff, written by the agent that did the work and committed to your repo: what is done, what is pending and why. The next session starts from it. No second model, no database, no service left running.",
   "author": {
     "name": "compota334",
