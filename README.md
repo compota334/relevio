@@ -76,8 +76,6 @@ it says so.
 - Your sessions are short and unrelated: there is no baton to pass.
 - You want search over everything you ever did: a memory tool such as
   claude-mem does that.
-- You are on Windows and need the encrypted archive: it does not run there yet.
-  Everything else does.
 - You want sessions to go on by themselves past the window: relevio turns the
   automatic summary off on purpose.
 
@@ -121,11 +119,7 @@ every handoff on every branch:
 | `.claude/scripts/relevio-areas.sh` | Derives a handoff's `Areas:` value from a commit range, for fixing a header by hand. At close-out `relevio-header.sh` computes it with the same code, so the inclusive-range subtlety is handled in one place. |
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
 | `.claude/scripts/relevio-migrate.sh` | One-time conversion of pre-v0.22 handoff headers. Run once per repo when upgrading. |
-| `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget. See [Archiving every conversation](#archiving-every-conversation). |
-| `.claude/scripts/relevio-archive-remote.sh` | Part of the archive: the encrypted copy off this machine (remote, push, verify, pull). Sourced, never run on its own. |
-| `.claude/scripts/relevio-archive-stamps.sh` | Part of the archive: timestamps (stamp, proof, proof-check). Sourced, never run on its own. |
-| `.claude/scripts/relevio-ots-helper.py` | Reads an OpenTimestamps proof without a Bitcoin node; run only with the archive's own Python. |
-| `.claude/scripts/relevio-handoffs-lib.sh` | Helpers shared by the archive scripts (sourced, not run). |
+| `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget, the copy off this machine and the timestamps. See [Archiving every conversation](#archiving-every-conversation). |
 | `docs/handoff/README.md` | A short note for whoever opens the folder without knowing relevio. Written once, with the first handoff. |
 
 > **About `docs/handoff/` in this repository:** relevio is developed with
@@ -514,8 +508,8 @@ opens it again.
 - Optional: an encrypted copy off this machine (a synced folder, Google Drive,
   or an S3 bucket such as Backblaze B2), and timestamps in Bitcoin that prove a
   conversation existed by a given date.
-- It needs `age` (Linux: `sudo apt install age`, macOS: `brew install age bash`),
-  and does not run on Windows yet.
+- It runs on Linux, macOS and Windows with nothing else to install; only a
+  copy in the cloud needs `rclone`.
   Set it up once from your own terminal: `relevio-archive.sh setup` (your AI
   assistant can open the terminal with the command ready; you type only the
   passphrase).

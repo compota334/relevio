@@ -1349,7 +1349,7 @@ check "docs: the team guide documents the lane board and the trace" \
 # session-start notice kept at 150: a literal reason longer than that loses
 # its end (the part that says what to do).
 check "archive: every literal failure reason fits the 150-character notice" \
-  "$(grep -ho 'R_ERR="[^"$]*"' "$REPO"/scripts/relevio-archive*.sh | awk '{ l = length($0) - 8; if (l > 150) print l }' | head -1)" ""
+  "$(grep -ho 'trouble("[^"]*")' "$REPO"/internal/archive/*.go | awk '{ l = length($0) - 11; if (l > 150) print l }' | head -1)" ""
 # The README's sample board uses the generator's own header row, so the
 # example cannot show columns the board does not have.
 check "README: its sample board has the generator's exact header" \
@@ -3058,7 +3058,7 @@ check "install: the archive script is shipped" \
   "$(grep -c '^SCRIPTS=.*relevio-archive.sh' "$REPO/install.sh")" "1"
 # The screen boxes keep whole corners under a non-UTF-8 locale (a terminal with
 # LANG unset): slicing a string of corners would cut each 3-byte one in half.
-arc_box="$(LC_ALL=C bash -c 'C_CYAN= C_YELLOW= C_B= C_0=; eval "$(sed -n "/^UI_LINE=/,/^ui_keybox()/p" "$1")"; ui_title T; ui_keybox K' _ "$ARC")"
+arc_box="$(b="$(mktemp -d)"; printf 'x\nx\nx\n' | LC_ALL=C RELEVIO_HOME="$b/h" RELEVIO_TEST_INSECURE_KEYS=1 bash "$ARC" setup 2>/dev/null; rm -rf "$b")"
 check "archive: screen boxes keep whole corners under LC_ALL=C" \
   "$(for k in ╭ ╮ ╰ ╯ ┌ ┐ └ ┘; do contains "$arc_box" "$k"; done | sort -u)" "yes"
 arc_t="$(mktemp -d)"
@@ -3140,9 +3140,9 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
   check "archive: status names the test keys as insecure and is not healthy" \
     "$rc:$(contains "$out" 'INSECURE TEST KEYS')" "1:yes"
   check "archive: ... and shows the recipients by prefix" "$(contains "$out" '2 recipient(s): age1')" "yes"
-  sedi 's|^age=.*|age=/nonexistent/age|' "$arc_t/h2/config"
-  check "archive: an age recorded at a path that is gone fails loud" \
-    "$(contains "$(arcg "$arc_t/h2" status 2>&1)" 'age is missing at')" "yes"
+  sedi 's|^format=.*|format=9|' "$arc_t/h2/config"
+  check "archive: a config of another format fails loud" \
+    "$(contains "$(arcg "$arc_t/h2" status 2>&1)" "is format '9'")" "yes"
 else
   echo "  SKIP  archive: setup and status with real keys (age is not installed)"; SKIPS=$((SKIPS + 1))
 fi
@@ -3267,18 +3267,19 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
   arcb sync --session "$s5" --transcript "$abp/-r-main/$s5.jsonl" >/dev/null 2>&1
   check "archive: --session archives that one session and the status recovers" \
     "$(sed -n 's/^state //p' "$abh/status")" "ok"
-  # Fail loud: a failing age, then an age that is gone. Nothing half-written.
-  printf '#!/bin/sh\nexit 1\n' > "$ab/age-fail"; chmod +x "$ab/age-fail"
-  cp "$abh/config" "$ab/config.ok"; sedi "s|^age=.*|age=$ab/age-fail|" "$abh/config"
+  # Fail loud: a key list that cannot be used, then a config of another format.
+  # Nothing half-written.
+  cp "$abh/keys/recipients.txt" "$ab/list.ok"; echo age1broken >> "$abh/keys/recipients.txt"
   echo w >> "$abp/-r-main/$s5.jsonl"; touch -d '1 hour ago' "$abp/-r-main/$s5.jsonl"
   arcb sync --folder -r-main >/dev/null 2>&1
-  check "archive: a failing age leaves status fail and no temporary file" \
+  check "archive: a broken key list leaves status fail and no temporary file" \
     "$(sed -n 's/^state //p' "$abh/status"):$(find "$abh/archive" -name '.*tmp*' | grep -c .)" "fail:0"
-  sedi "s|^age=.*|age=$ab/nowhere/age|" "$abh/config"
+  cp "$ab/list.ok" "$abh/keys/recipients.txt"
+  cp "$abh/config" "$ab/config.ok"; sedi 's|^format=.*|format=9|' "$abh/config"
   arcb sync --folder -r-main >/dev/null 2>&1
-  check "archive: an age that is gone fails loud in the status" \
+  check "archive: a config of another format fails loud in the status" \
     "$(sed -n 's/^state //p' "$abh/status"):$(contains "$(sed -n 's/^message //p' "$abh/status")" 'stopped early')" "fail:yes"
-  check "archive: list still works without age (it never decrypts)" \
+  check "archive: list still works then (it only reads the index)" \
     "$(arcb list | grep -c "$s5")" "1"
   cp "$ab/config.ok" "$abh/config"
   # backfill: too little disk is refused before anything; progress every 25.
@@ -3438,16 +3439,11 @@ ans() {  # $1 source, $2 transcript path, $3 model -> message
         CLAUDE_PROJECT_DIR="$anp" bash "$anp/.claude/hooks/session-start.sh" \
     | jq -r '.hookSpecificOutput.additionalContext // ""'
 }
-# The archive does not run on Windows yet, so there the hook must stay silent
-# about it: the checks that expect a notice are skipped, and all others run.
-speaks() {
-  if [ "$WINDOWS" = no ]; then check "$@"; return; fi
-  echo "  SKIP  $1 (the archive does not run on Windows)"; SKIPS=$((SKIPS + 1))
-}
+# Windows is told to run the program itself, in PowerShell, not the bash door.
+an_setup='relevio-archive.sh setup'; [ "$WINDOWS" = no ] || an_setup='archive setup'
 out="$(ans startup)"
-[ "$WINDOWS" = no ] || check "archive notice: never where the archive cannot run" "$(contains "$out" 'ARCHIVE')" "no"
-speaks "archive notice: not set up is said, with the setup command and a warning not to run it" \
-  "$(contains "$out" 'ARCHIVE NOT SET UP'):$(contains "$out" 'relevio-archive.sh setup'):$(contains "$out" 'Never run setup yourself')" "yes:yes:yes"
+check "archive notice: not set up is said, with the setup command and a warning not to run it" \
+  "$(contains "$out" 'ARCHIVE NOT SET UP'):$(contains "$out" "$an_setup"):$(contains "$out" 'Never run setup yourself')" "yes:yes:yes"
 check "archive notice: ... at most once a day" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 rm -rf "$anx"
 mkdir -p "$anh"; : > "$anh/off"
@@ -3461,20 +3457,24 @@ printf '{"cleanupPeriodDays": 30}\n' > "$anc/settings.json"
 out="$(ans startup)"
 check "archive notice: the settings notice takes the slot first" \
   "$(contains "$out" 'SETTINGS CHANGED'):$(contains "$out" 'ARCHIVE')" "yes:no"
-speaks "archive notice: ... and the archive's comes at the next start" "$(contains "$(ans startup)" 'ARCHIVE NOT SET UP')" "yes"
+check "archive notice: ... and the archive's comes at the next start" "$(contains "$(ans startup)" 'ARCHIVE NOT SET UP')" "yes"
 # Once set up: failing, interrupted and stale runs are reported, a healthy one is not.
 mkdir -p "$anh/keys"; echo "age1x" > "$anh/keys/recipients.txt"
 printf 'state fail\nat %s\npid 1\nscope repo\ncounts archived 0 skipped 0 deferred 0 failed 1\nmessage encrypting session x failed (tar 0, gzip 0, age 1)\n' "$(date +%s)" > "$anh/status"
 out="$(ans startup)"
-speaks "archive notice: a failing archive is reported every session, with its reason" \
+check "archive notice: a failing archive is reported every session, with its reason" \
   "$(contains "$out" 'ARCHIVE FAILING since'):$(contains "$out" 'age 1'):$(contains "$(ans startup)" 'ARCHIVE FAILING')" "yes:yes:yes"
-sleep 1000 & ap=$!
-printf 'state running\nat %s\npid %s\n' "$(date +%s)" "$ap" > "$anh/status"
+sleep 1000 & ap=$!; ap_host="$ap"
+if [ "$WINDOWS" = yes ]; then  # as above: the program knows Windows' number, not Git Bash's
+  for _ in $(seq 50); do case "$(cat "/proc/$ap/exename" 2>/dev/null)" in *sleep*) break ;; esac; sleep 0.1; done
+  ap_host="$(cat "/proc/$ap/winpid")"
+fi
+printf 'state running\nat %s\npid %s\n' "$(date +%s)" "$ap_host" > "$anh/status"
 check "archive notice: a run in progress is not reported" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 kill "$ap" 2>/dev/null; wait "$ap" 2>/dev/null
-speaks "archive notice: a run whose process is gone is reported as interrupted" "$(contains "$(ans startup)" 'ARCHIVE INTERRUPTED')" "yes"
+check "archive notice: a run whose process is gone is reported as interrupted" "$(contains "$(ans startup)" 'ARCHIVE INTERRUPTED')" "yes"
 printf 'state ok\nat %s\npid 1\n' "$(( $(date +%s) - 8 * 86400 ))" > "$anh/status"
-speaks "archive notice: no success in over a week is reported as stale" "$(contains "$(ans startup)" 'ARCHIVE STALE')" "yes"
+check "archive notice: no success in over a week is reported as stale" "$(contains "$(ans startup)" 'ARCHIVE STALE')" "yes"
 printf 'state ok\nat %s\npid 1\n' "$(date +%s)" > "$anh/status"
 check "archive notice: a healthy archive says nothing" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 # The worst case for the budget: a resumed first session with no readable
@@ -3574,6 +3574,13 @@ check "install: ... and still once after an update" \
   "$(jq '[.hooks.SessionEnd[]?.hooks[]?.command | select(contains("session-end.sh"))] | length' "$d19/.claude/settings.json")" "1"
 check "install: the next steps say how to set up the archive, in the user's own terminal" \
   "$(contains "$( (cd "$d19" && bash "$INSTALLER" --update) 2>&1)" 'relevio-archive.sh setup')" "yes"
+# The archive was bash until v0.26: an upgrade takes its parts away.
+for f in relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py; do echo old > "$d19/.claude/scripts/$f"; done
+echo mine > "$d19/.claude/scripts/relevio-archive-notes.sh"
+out="$( (cd "$d19" && bash "$INSTALLER" --update) 2>&1)"
+check "install: an update removes the archive's old bash files, says so, and touches no other" \
+  "$(cd "$d19/.claude/scripts" && echo relevio-handoffs* relevio-archive* relevio-ots*):$(grep -c 'removed: .claude/scripts/' <<<"$out")" "relevio-handoffs* relevio-archive-notes.sh relevio-archive.sh relevio-ots*:4"
+rm "$d19/.claude/scripts/relevio-archive-notes.sh"
 mkdir -p "$RELEVIO_HOME"; echo keep > "$RELEVIO_HOME/marker"
 out="$( (cd "$d19" && bash "$UNINSTALLER") 2>&1 )"
 check "uninstall: session-end.sh and its registration are removed" \
@@ -3605,16 +3612,13 @@ check "README: ... says plainly that losing both keys loses the archive" \
   "$(contains "$rd" 'If you lose both the passphrase and the recovery key, the archive is')" "yes"
 check "README: ... and lists both new files" \
   "$(contains "$rd" '`.claude/hooks/session-end.sh`'):$(contains "$rd" '`.claude/scripts/relevio-archive.sh`')" "yes:yes"
-check "README: ... lists the copy and timestamp files" \
-  "$(contains "$rd" '`.claude/scripts/relevio-archive-remote.sh`'):$(contains "$rd" '`.claude/scripts/relevio-archive-stamps.sh`'):$(contains "$rd" '`.claude/scripts/relevio-ots-helper.py`')" "yes:yes:yes"
 ad="$(cat "$REPO/docs/archive.md")"
 check "docs/archive.md: documents the copy off this machine, with Drive's least privilege" \
   "$(contains "$ad" '## A copy off this machine'):$(contains "$ad" 'scope=drive.file'):$(contains "$ad" 'how many bundles there are and how big')" "yes:yes:yes"
 check "docs/archive.md: ... and timestamps, with what a proof does NOT prove" \
   "$(contains "$ad" '## Timestamps'):$(contains "$ad" 'prove who wrote it, nor that what it says is true')" "yes:yes"
-for f in relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py; do
-  check "install.sh: ships $f" "$(grep -c "^SCRIPTS=.*$f" "$REPO/install.sh")" "1"
-done
+check "install.sh: it ships every file of scripts/, and nothing else" \
+  "$(sed -n 's/^SCRIPTS=(\(.*\))$/\1/p' "$REPO/install.sh" | tr ' ' '\n' | sort | tr '\n' ' ')" "$(ls "$REPO/scripts" | sort | tr '\n' ' ')"
 for chan in commands templates; do
   kd="$(cat "$REPO/$chan/kickoff.md")"
   check "$chan/kickoff: it stays silent about a healthy archive" "$(contains "$kd" 'silent about it, so are$')" "yes"
@@ -3758,15 +3762,15 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
     cpa push >/dev/null 2>&1
     cpn() { RELEVIO_HOME="$cp_t/new" CLAUDE_CONFIG_DIR="$cp_t/cc-new" RELEVIO_TEST_INSECURE_KEYS=1 RELEVIO_TEST_STABLE_WAIT=0 bash "$ARC" "$@"; }
     mkdir -p "$cp_t/cc-new/projects"
-    out="$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY' | cpn pull "$tport" "$tgt" --recovery 2>&1)"; rc=$?
+    out="$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY' | cpn pull "$tport" "$tgt" --only-recovery 2>&1)"; rc=$?
     check "copy ($kind): pull with a key that is not the archive's brings nothing back" \
       "$rc:$(contains "$out" "not one of this archive's keys"):$(find "$cp_t/new/archive" -name '*.age' 2>/dev/null | grep -c .)" "2:yes:0"
     f="$(find "$cp_t/cloud/machines" -path '*/b/*' -name '*.age' | head -1)"; cp "$f" "$cp_t/good.age"; echo tamper >> "$f"
-    out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --recovery 2>&1)"; rc=$?
+    out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --only-recovery 2>&1)"; rc=$?
     check "copy ($kind): pull stops on a bundle altered in the copy, and says how to resume" \
       "$rc:$(contains "$out" 'is not what was sent (sha256)')" "2:yes"
     cp "$cp_t/good.age" "$f"
-    out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --recovery 2>&1)"; rc=$?
+    out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --only-recovery 2>&1)"; rc=$?
     n_src="$(find "$cp_t/h/archive" -name '*.age' | grep -c .)"
     check "copy ($kind): rerunning pull resumes and brings every bundle back" \
       "$rc:$(find "$cp_t/new/archive" -name '*.age' | grep -c .)" "0:$n_src"
@@ -3779,7 +3783,7 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
     check "copy ($kind): ... the new machine continues the copy without sending anything again" \
       "$(contains "$(cpn push 2>&1)" '0 bundle(s) sent'):$(cpn verify >/dev/null 2>&1; echo $?)" "yes:0"
     check "copy ($kind): pull refuses a machine that already has an archive" \
-      "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --recovery 2>&1)" 'already has an archive')" "yes"
+      "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --only-recovery 2>&1)" 'already has an archive')" "yes"
     # A copy someone else can write to: age proves nothing about who wrote a
     # file, so a forged catalog opens with the owner's key. pull must refuse
     # every field it cannot trust, never run or follow it.
@@ -3797,41 +3801,41 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
       printf 'relevio-catalog 1\nseq a[$(touch %s/PWNED)]\nmachine %s\ncopy_salt %s\n' "$cp_t" "$mid" "$(printf x | sha256sum | cut -c1-64)" > "$cp_t/forge/META"
       head -1 "$cp_t/h/remote.tsv" > "$cp_t/forge/remote.tsv"
       forge "$cp_t/forge"; fresh
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec2.key" "$cp_t/rec.key" 2>/dev/null | sed 's/^[^:]*://' | head -1 | cpn pull folder "$cp_t/cloud" --recovery 2>&1)"
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec2.key" "$cp_t/rec.key" 2>/dev/null | sed 's/^[^:]*://' | head -1 | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)"
       cpn push >/dev/null 2>&1
       check "copy: a forged catalog with code in a number is refused, and nothing runs" \
         "$(contains "$out" 'header is malformed'):$(yesno "$([ -e "$cp_t/PWNED" ]; echo $?)")" "yes:no"
       printf 'relevio-catalog 1\nseq 5\nmachine %s\ncopy_salt %s\n' "$mid" "$(printf x | sha256sum | cut -c1-64)" > "$cp_t/forge/META"
       ln -s ../../../../.ssh/id_ed25519 "$cp_t/forge/folders.tsv"
       forge "$cp_t/forge"; fresh
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery 2>&1)"
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)"
       check "copy: a forged catalog holding a link is refused" "$(contains "$out" 'holds a link')" "yes"
       rm -f "$cp_t/forge/folders.tsv"
       printf 'zz\tx\n' >> "$cp_t/forge/remote.tsv"
       forge "$cp_t/forge"; fresh
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery 2>&1)"
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)"
       check "copy: a forged catalog with a malformed record is refused" "$(contains "$out" 'remote.tsv line 2 is malformed')" "yes"
       rm -rf "$cp_t/cloud"; cp -R "$cp_t/cloud.good" "$cp_t/cloud"
       age-keygen 2>/dev/null | age-keygen -y >> "$mb/keys/recipients.txt"; fresh
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery 2>&1)"
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)"
       check "copy: a key added to the copy's key list is caught by its seal, and nothing is brought back" \
         "$(contains "$out" 'does NOT match its seal'):$(find "$cp_t/new/archive" -name '*.age' 2>/dev/null | grep -c .)" "yes:0"
       rm -rf "$cp_t/cloud"; cp -R "$cp_t/cloud.good" "$cp_t/cloud"; rm -f "$mb/keys/recipients.mac"; fresh
       check "copy: a copy whose key list has no seal shows its keys and asks for the owner's decision" \
-        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery 2>&1)" 'need BOTH keys'):$(find "$cp_t/new/archive" -name '*.age' 2>/dev/null | grep -c .)" "yes:0"
+        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)" 'need BOTH keys'):$(find "$cp_t/new/archive" -name '*.age' 2>/dev/null | grep -c .)" "yes:0"
       fresh_main
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery --accept-unsealed 2>&1)"; rc=$?
-      check "copy: ... and with --accept-unsealed and both keys it comes back, sealed with both" \
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" 2>&1)"; rc=$?
+      check "copy: ... and with both keys it comes back, sealed with both" \
         "$rc:$(grep -c '^\(main\|recovery\) ' "$cp_t/new/keys/recipients.mac")" "0:2"
       rm -rf "$cp_t/cloud"; cp -R "$cp_t/cloud.good" "$cp_t/cloud"; rm -f "$mb/keys/recipients.mac"
       age-keygen 2>/dev/null | age-keygen -y >> "$mb/keys/recipients.txt"; fresh_main
-      check "copy: an unsealed copy with a third key is refused even with --accept-unsealed" \
-        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery --accept-unsealed 2>&1)" 'NOT exactly your two keys')" "yes"
+      check "copy: an unsealed copy with a third key is refused even with both keys" \
+        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" 2>&1)" 'NOT exactly your two keys')" "yes"
       rm -rf "$cp_t/cloud"; cp -R "$cp_t/cloud.good" "$cp_t/cloud"; rm -f "$mb/keys/recipients.mac"
       { grep '^age1' "$mb/keys/recipients.txt" | head -1; age-keygen 2>/dev/null | age-keygen -y; } > "$cp_t/swapped"; cp "$cp_t/swapped" "$mb/keys/recipients.txt"
       fresh_main
       check "copy: an unsealed copy whose second key was swapped for another is refused" \
-        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery --accept-unsealed 2>&1)" 'NOT exactly your two keys\|not one of this archive.s keys')" "yes"
+        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" 2>&1)" 'NOT exactly your two keys\|not one of this archive.s keys')" "yes"
       cp "$cp_t/h/keys/recipients.mac" "$cp_t/mac.bak"; rm -f "$cp_t/h/keys/recipients.mac"
       check "copy: push says a copy is not ok while the key list is not sealed with both keys" \
         "$(cpa push >/dev/null 2>&1; echo $?):$(contains "$(cpa remote status 2>&1)" 'not sealed with both keys')" "2:yes"
@@ -3874,41 +3878,18 @@ else
 fi
 
 # --- Case 22: timestamps (stamp, proof, proof-check) -------------------------
-# The OpenTimestamps client and the Bitcoin explorers are faked here (no
-# network in tests); the real ones were measured by hand (blueprint, O1-O4).
-if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
-  sp_t="$(mktemp -d)"; mkdir -p "$sp_t/cc/projects/-p1" "$sp_t/p1" "$sp_t/api/block-height" "$sp_t/api/block" "$sp_t/cloud"
+# The calendars and the Bitcoin explorers are pretend ones on this machine (no
+# network in tests): tests/fake-calendar.py. How proofs are read and written is
+# compared with the OpenTimestamps library in internal/archive/ots_test.go.
+PY3="$(command -v python3 || command -v python || true)"
+if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1 && [ -n "$PY3" ]; then
+  sp_t="$(mktemp -d)"; mkdir -p "$sp_t/cc/projects/-p1" "$sp_t/p1" "$sp_t/cloud" "$sp_t/cal"
   age-keygen 2>/dev/null > "$sp_t/rec.key"
-  cat > "$sp_t/ots" <<'FAKE'
-#!/usr/bin/env bash
-# fake ots: stamp writes "<file>.ots" holding the file's sha256; upgrade marks
-# every proof complete in block 900000 when FAKE_OTS_CONFIRM=1.
-cmd=""; files=()
-for a in "$@"; do case "$a" in -q|-m|2) ;; stamp|upgrade) cmd="$a" ;; *) files+=("$a") ;; esac; done
-if [ "$cmd" = stamp ]; then
-  [ "${FAKE_OTS_DOWN:-}" = 1 ] && { echo "Failed to create timestamp: need at least 2 attestations but received 0 within timeout" >&2; exit 1; }
-  echo "$#" >> "$FAKE_OTS_LOG"
-  for f in "${files[@]}"; do echo "PENDING $(sha256sum < "$f" | cut -c1-64)" > "$f.ots"; done
-else
-  [ "${FAKE_OTS_CONFIRM:-}" = 1 ] || exit 1
-  for f in "${files[@]}"; do sed 's/^PENDING /COMPLETE /' "$f" > "$f.new" && cat "$f.new" > "$f" && rm "$f.new"; done
-fi
-FAKE
-  cat > "$sp_t/helper" <<'FAKE'
-cmd="$1"; shift
-for f in "$@"; do
-  read -r st dg < "$f"
-  case "$cmd" in
-    digest) echo "$dg" ;;
-    attest) if [ "$st" = COMPLETE ]; then echo "${f##*/} bitcoin 900000 $(printf 'root' | sha256sum | cut -c1-64)"; else echo "${f##*/} pending https://fake"; fi ;;
-  esac
-done
-FAKE
-  h="$(printf 'block' | sha256sum | cut -c1-64)"
-  echo "$h" > "$sp_t/api/block-height/900000"
-  printf '{"merkle_root":"%s","timestamp":1795000000}\n' "$(printf 'root' | sha256sum | cut -c1-64)" > "$sp_t/api/block/$h"
-  mkdir -p "$sp_t/bad/block-height" "$sp_t/bad/block"; cp "$sp_t/api/block-height/900000" "$sp_t/bad/block-height/"
-  printf '{"merkle_root":"%s","timestamp":1795000000}\n' "$(printf 'other' | sha256sum | cut -c1-64)" > "$sp_t/bad/block/$h"
+  "$PY3" "$REPO/tests/fake-calendar.py" "$sp_t/cal" >/dev/null 2>&1 & sp_pid=$!
+  for _ in $(seq 100); do [ -s "$sp_t/cal/port" ] && break; sleep 0.1; done
+  sp_url="http://127.0.0.1:$(cat "$sp_t/cal/port")"
+  sp_down() { : > "$sp_t/cal/down"; }; sp_up() { rm -f "$sp_t/cal/down"; }
+  sp_confirm() { : > "$sp_t/cal/confirm"; }
   for i in 1 2 3; do
     printf '{"cwd":"%s","type":"user","secret":"transcript-text-%d"}\n' "$sp_t/p1" "$i" > "$sp_t/cc/projects/-p1/0000000$i-aaaa-4bbb-8ccc-dddddddddddd.jsonl"
   done
@@ -3916,11 +3897,10 @@ FAKE
   spa() {
     RELEVIO_HOME="$sp_t/h" CLAUDE_CONFIG_DIR="$sp_t/cc" RELEVIO_TEST_INSECURE_KEYS=1 \
       RELEVIO_TEST_RECOVERY_IDENTITY="$sp_t/rec.key" RELEVIO_TEST_QUIET_MIN=0 RELEVIO_TEST_STABLE_WAIT=0 \
-      RELEVIO_TEST_OTS_BIN="$sp_t/ots" RELEVIO_TEST_OTS_HELPER="$sp_t/helper" FAKE_OTS_LOG="$sp_t/ots.log" \
+      RELEVIO_TEST_CALENDARS="$sp_url/a $sp_url/b" \
       RELEVIO_TEST_STAMP_MAX_WAIT=0 RELEVIO_TEST_STAMP_RETRY=0 RELEVIO_TEST_STAMP_UPGRADE_AFTER=0 \
-      RELEVIO_TEST_EXPLORERS="${SP_EXPLORERS:-file://$sp_t/api}" bash "$ARC" "$@"
+      RELEVIO_TEST_EXPLORERS="${SP_EXPLORERS:-$sp_url/api}" bash "$ARC" "$@"
   }
-  chmod +x "$sp_t/ots"
   grep '^AGE-SECRET-KEY' "$sp_t/rec.key" | spa setup >/dev/null 2>&1
   spa backfill >/dev/null 2>&1
   # Session 3's transcript disappears before stamping starts: it needs a key.
@@ -3935,13 +3915,13 @@ FAKE
   out="$(spa stamp setup 2>&1)"
   check "stamp: setup queues what is already archived and says how many, and which need a key" \
     "$(contains "$out" '2 queued for the next batch'):$(contains "$out" '1 need a key'):$(contains "$(spa stamp status 2>&1)" '2 queued for the next batch')" "yes:yes:yes"
-  FAKE_OTS_DOWN=1 spa sync --all >/dev/null 2>&1; rc=$?
+  sp_down; spa sync --all >/dev/null 2>&1; rc=$?; sp_up
   check "stamp: with no calendar answering, the leaves stay queued and the archive run still succeeds" \
     "$rc:$(grep -c '^state ok' "$sp_t/h/status"):$(contains "$(spa stamp status 2>&1)" '2 queued for the next batch'):$(contains "$(spa stamp status 2>&1)" 'last try FAILED: no timestamp calendar answered')" "0:1:yes:yes"
   check "stamp: ... and status is not healthy while stamping fails" "$(spa status >/dev/null 2>&1; echo $?)" "1"
   spa sync --all >/dev/null 2>&1
-  check "stamp: the next archiving run sends every queued leaf in ONE client call" \
-    "$(contains "$(spa stamp status 2>&1)" '2 waiting for Bitcoin'):$(grep -c . "$sp_t/ots.log")" "yes:1"
+  check "stamp: the next archiving run sends every queued leaf in ONE question to each calendar" \
+    "$(contains "$(spa stamp status 2>&1)" '2 waiting for Bitcoin'):$(sort "$sp_t/cal/asked" | tr '\n' ' ')" "yes:/a/digest /b/digest "
   check "stamp: a transcript gone from the machine needs a key, and status says how" \
     "$(contains "$(spa stamp status 2>&1)" '1 need a key')" "yes"
   check "stamp: a leaf holds only a salted hash: no transcript text, no session id" \
@@ -3955,21 +3935,21 @@ FAKE
   spa stamp now >/dev/null 2>&1
   check "stamp: a proof before Bitcoin confirms says it is not confirmed" \
     "$(contains "$(spa proof 00000001-aaaa-4bbb-8ccc-dddddddddddd --out "$sp_t/early" 2>&1)" 'not confirmed in Bitcoin yet'):$(spa proof-check "$sp_t/early" >/dev/null 2>&1; echo $?)" "yes:1"
-  FAKE_OTS_CONFIRM=1 spa stamp now >/dev/null 2>&1
+  sp_confirm; spa stamp now >/dev/null 2>&1
   check "stamp: once Bitcoin confirms, every proof is complete" \
     "$(contains "$(spa stamp status 2>&1)" 'stamps: 3 proven in Bitcoin, 0 waiting')" "yes"
   out="$(spa proof 00000001-aaaa-4bbb-8ccc-dddddddddddd --out "$sp_t/p" 2>&1)"; rc=$?
   check "stamp: proof builds the folder and warns that the conversation is in clear" \
-    "$rc:$(ls "$sp_t/p" | tr '\n' ' '):$(contains "$out" 'Read it for secrets')" "0:conversation.jsonl leaf.txt leaf.txt.ots salt.txt VERIFY.txt :yes"
+    "$rc:$(LC_ALL=C ls "$sp_t/p" | tr '\n' ' '):$(contains "$out" 'Read it for secrets')" "0:VERIFY.txt conversation.jsonl leaf.txt leaf.txt.ots salt.txt :yes"
   check "stamp: ... the command in VERIFY.txt, run by hand, gives the stamped hash" \
     "$(cd "$sp_t/p" && (printf '%s\n' "$(cat salt.txt)"; cat conversation.jsonl) | sha256sum | cut -c1-64):$(grep -c 'opentimestamps.org' "$sp_t/p/VERIFY.txt")" "$(sed -n 's/^salted-sha256 //p' "$sp_t/p/leaf.txt"):1"
   out="$(spa proof-check "$sp_t/p" 2>&1)"; rc=$?
   check "stamp: proof-check passes against a Bitcoin explorer" "$rc:$(contains "$out" 'existed no later than that block')" "0:yes"
-  out="$(SP_EXPLORERS="file://$sp_t/nothing file://$sp_t/api" spa proof-check "$sp_t/p" 2>&1)"; rc=$?
+  out="$(SP_EXPLORERS="$sp_url/nothing $sp_url/api" spa proof-check "$sp_t/p" 2>&1)"; rc=$?
   check "stamp: ... one explorer down is fine when another answers" "$rc:$(contains "$out" 'no answer')" "0:yes"
-  out="$(SP_EXPLORERS="file://$sp_t/nothing" spa proof-check "$sp_t/p" 2>&1)"; rc=$?
+  out="$(SP_EXPLORERS="$sp_url/nothing" spa proof-check "$sp_t/p" 2>&1)"; rc=$?
   check "stamp: ... no explorer answering is not a pass" "$rc:$(contains "$out" 'not checked yet')" "2:yes"
-  out="$(SP_EXPLORERS="file://$sp_t/api file://$sp_t/bad" spa proof-check "$sp_t/p" 2>&1)"; rc=$?
+  out="$(SP_EXPLORERS="$sp_url/api $sp_url/bad" spa proof-check "$sp_t/p" 2>&1)"; rc=$?
   check "stamp: ... any explorer that disagrees fails the proof" "$rc:$(contains "$out" 'disagrees')" "2:yes"
   sedi 's/transcript-text-1/transcript-text-X/' "$sp_t/p/conversation.jsonl"
   check "stamp: proof-check catches one changed byte in the conversation" \
@@ -3980,7 +3960,7 @@ FAKE
   # (now in an older generation), the new content gets its own.
   printf '{"cwd":"%s","type":"user","secret":"transcript-text-1 rewritten"}\n' "$sp_t/p1" > "$sp_t/cc/projects/-p1/00000001-aaaa-4bbb-8ccc-dddddddddddd.jsonl"
   touch -d '1 hour ago' "$sp_t/cc/projects/-p1/00000001-aaaa-4bbb-8ccc-dddddddddddd.jsonl" 2>/dev/null
-  spa sync --all >/dev/null 2>&1; FAKE_OTS_CONFIRM=1 spa stamp now >/dev/null 2>&1
+  spa sync --all >/dev/null 2>&1; spa stamp now >/dev/null 2>&1
   check "stamp: a rewritten session keeps the old proof and gets a new one" \
     "$(grep -c '^complete	00000001' "$sp_t/h/stamps.tsv"):$(grep -c '^needs-key' "$sp_t/h/stamps.tsv")" "2:0"
   spa proof 00000001-aaaa-4bbb-8ccc-dddddddddddd --out "$sp_t/p-new" >/dev/null 2>&1
@@ -3991,12 +3971,25 @@ FAKE
   check "stamp: the copy holds no readable stamp file" \
     "$(find "$sp_t/cloud" -name '*.leaf*' -o -name 'stamps*' | grep -c .)" "0"
   mkdir -p "$sp_t/cc2/projects"
-  grep '^AGE-SECRET-KEY' "$sp_t/rec.key" | RELEVIO_HOME="$sp_t/h2" CLAUDE_CONFIG_DIR="$sp_t/cc2" RELEVIO_TEST_INSECURE_KEYS=1 bash "$ARC" pull folder "$sp_t/cloud" --recovery >/dev/null 2>&1
+  grep '^AGE-SECRET-KEY' "$sp_t/rec.key" | RELEVIO_HOME="$sp_t/h2" CLAUDE_CONFIG_DIR="$sp_t/cc2" RELEVIO_TEST_INSECURE_KEYS=1 bash "$ARC" pull folder "$sp_t/cloud" --only-recovery >/dev/null 2>&1
   check "stamp: after pull on a new machine, every proof is there" \
     "$(cmp -s "$sp_t/h/stamps.tsv" "$sp_t/h2/stamps.tsv" && echo same):$(ls "$sp_t/h2/stamps" | grep -c '\.ots$')" "same:4"
+  kill "$sp_pid" 2>/dev/null; wait "$sp_pid" 2>/dev/null
   rm -rf "$sp_t"
 else
-  echo "  SKIP  stamp: timestamps (age is not installed)"; SKIPS=$((SKIPS + 1))
+  echo "  SKIP  stamp: timestamps (age or python3 is not installed)"; SKIPS=$((SKIPS + 1))
+fi
+
+# --- Case 23: archives made by the bash versions -----------------------------
+# Until v0.26 the archive was a bash script. One made then goes on working with
+# the program, and the reverse; tests/archive-interop.sh takes that version from
+# git and runs both over the same archives.
+out="$(bash "$REPO/tests/archive-interop.sh" "$ARC" 2>&1)"; rc=$?
+if [ "$rc" = 77 ]; then
+  echo "  SKIP  archive: going on with one made by the bash versions ($out)"; SKIPS=$((SKIPS + 1))
+else
+  echo "$out"; FAILURES=$((FAILURES + $(grep -c '^  FAIL' <<<"$out")))
+  check "archive: one made by the bash versions goes on with the program, and the reverse" "$rc" "0"
 fi
 
 # --- Case 13: the one-time migration of pre-v0.22 headers -------------------

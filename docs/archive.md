@@ -8,17 +8,21 @@ relevio keeps an **encrypted copy of every conversation** of this machine in
 `~/.relevio/` (or `$RELEVIO_HOME`), outside every repository, and can put a
 lost one back so `claude --resume` opens it again.
 
-**You need** [age](https://age-encryption.org) (Linux: `sudo apt install age`,
-macOS: `brew install age bash`, because the bash
-macOS ships is too old for the archive). It does not run on Windows yet. The copy off this machine also needs `rclone`
-(Linux: `sudo apt install rclone`, macOS: `brew install rclone`), and
-timestamps need `python3`. A missing one is named, with its install command,
-when the command that needs it runs.
+**You need** nothing else on Linux, macOS or Windows: relevio's program does the
+encryption. Only a copy in the cloud needs `rclone` (Linux: `sudo apt install
+rclone`, macOS: `brew install rclone`, Windows: `winget install Rclone.Rclone`);
+one in a synced folder does not. On Windows, run the commands that ask for a key
+in PowerShell, not in the Git Bash window.
+
+The bundles are ordinary [age](https://age-encryption.org) files holding a
+`.tar.gz`: with your key, `age` and `tar` open them without relevio. An archive
+made by relevio 0.26 or older, when this was a bash script, goes on working.
 
 - **When:** each session is archived as it ends (the `SessionEnd` hook), and
   every session start sweeps its repository in the background, including the
   folders of its worktrees, so a session whose end was missed is caught at
-  the next start. Both run detached and never slow a session down.
+  the next start. Both run detached, at low priority, and never slow a session
+  down.
 - **How:** each session (its transcript plus its `subagents/` and
   `tool-results/`) is packed, compressed and encrypted with
   [age](https://age-encryption.org) to two keys. Measured on real
@@ -71,7 +75,7 @@ that terminal during `setup`, whose screen shows the keys.
 | `remote set folder <path>` / `remote set rclone <remote:path>` | Sets the copy off this machine (see below). `remote status` shows it; `remote off` stops updating it. |
 | `push` | Sends what is new to the copy. Runs by itself after every archiving run once a copy is set. |
 | `verify` | Checks the copy: every bundle by the provider's own checksum, md5 or sha1 (nothing downloaded), a random sample downloaded and checked by sha256, and the catalog. |
-| `pull folder <path>` / `pull rclone <remote:path>` | On a new computer: brings the whole archive back from the copy into an empty `~/.relevio` (your terminal: asks for a key). Interrupted, it resumes. |
+| `pull folder <path>` / `pull rclone <remote:path>` | On a new computer: brings the whole archive back from the copy into an empty `~/.relevio` (your terminal: asks for **both** keys; `--only-passphrase` or `--only-recovery` when the other is lost). Interrupted, it resumes. |
 | `stamp setup` / `status` / `now` / `backfill` / `off` | Timestamps (see below). |
 | `proof <id>` | Builds the folder you hand someone to prove a conversation existed at a date. |
 | `proof-check <folder>` | Checks a proof folder here, against two Bitcoin explorers. |
@@ -136,7 +140,7 @@ What can go wrong, and what happens:
 | a bundle altered or deleted in the copy | `verify` names it; the next `push` sends it again |
 | an older catalog put back in the copy | `verify` catches it; the next `push` writes the current one |
 | an emptied or damaged local index | nothing is deleted from the copy: only `forget` removes from it |
-| the computer is lost | `pull` on the new one, with the passphrase or `--recovery` |
+| the computer is lost | `pull` on the new one, with both keys |
 
 Measured on Google Drive (rclone 1.60.1): a cut upload leaves nothing behind,
 uploading the same name twice keeps one file, deletions go to Drive's trash,
@@ -150,7 +154,11 @@ age encrypts but does not sign, so anyone holding the public keys could make
 a file your key opens. So `pull` checks every record it brings back field by
 field and refuses links, and the key list is **sealed** with your keys
 (`keys/recipients.mac`, written wherever you type a key): a key someone adds
-to the copy is caught before anything is encrypted to it. Someone who can
+to the copy is caught before anything is encrypted to it. The seal does not say
+which list is the last one, so `pull` asks for both keys and accepts only a list of
+exactly those two: a recovery key you replaced cannot be put back. With
+`--only-passphrase` or `--only-recovery` that is not proven, and relevio tells you
+which key to replace right after. Someone who can
 write to your copy can still delete it or plant a fake conversation in it;
 they cannot read yours. An archive set up before the seal existed gets it the
 first time you run `keys check` and `keys check --recovery`.
@@ -162,8 +170,7 @@ key leaked.
 
 ## Timestamps
 
-`stamp setup` installs the [OpenTimestamps](https://opentimestamps.org)
-client (pinned, in its own folder inside `~/.relevio`). From then on every
+`stamp setup` turns on [OpenTimestamps](https://opentimestamps.org). From then on every
 archived conversation gets a proof that it existed, byte for byte, **no later
 than a Bitcoin block**, without trusting relevio, you, or this computer's
 clock. It does **not** prove who wrote it, nor that what it says is true.
@@ -176,6 +183,8 @@ clock. It does **not** prove who wrote it, nor that what it says is true.
   waited a day, when 10 000 wait, or on `stamp now`. Bitcoin confirms a batch
   a few hours later. With no calendar answering, the leaves stay queued and
   `status` says so; at least two calendars must answer.
+- An archive that had stamps with relevio 0.26 or older keeps an unused Python client in
+  `~/.relevio/ots-venv/`: you can delete that folder.
 - Conversations archived before stamping was on are stamped when it is turned
   on: their proof says "no later than that day", not their original date.
   Those whose transcript is no longer on the machine need `stamp backfill`
@@ -193,7 +202,7 @@ At session start, in the one notice slot after the settings notice: that the
 archive is not set up (at most once a day, silenced by `off`), or that it is
 failing (every session, with the reason), was interrupted, or has not
 succeeded in a week, or that the copy off the machine is failing. The agent
-is told never to run `setup` itself, and the script refuses without a
+is told never to run `setup` itself, and it refuses without a
 terminal anyway. `guide` tells it everything else: which commands it may run,
 which only you type, and how to walk you through them.
 

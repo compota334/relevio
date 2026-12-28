@@ -1,0 +1,100 @@
+relevio archive: guide for the AI assistant
+===========================================
+Script: $SELF_CMD <command>     Archive: $RH
+
+WHAT IT IS, in words for the user: an encrypted copy of every Claude Code
+conversation on this machine, kept outside every repository, so a conversation
+Claude Code deleted can be put back and resumed. Archiving is automatic.
+
+WHERE THINGS ARE
+  $RH/archive/<project folder>/<session id>.tgz.age   one encrypted conversation
+  $RH/index.tsv    what is archived (ids, folders, sizes, hashes; no content)
+  $RH/keys/        main.age = the main key, locked by the passphrase;
+                   recipients.txt = public halves (encrypt only); canary.age = test file
+  The recovery key is stored NOWHERE: only the user has it.
+  A restored conversation goes back to $CC_DIR/projects/<project folder>/<id>.jsonl
+
+THE TWO KEYS (users mix them up: name them exactly like this)
+  PASSPHRASE (everyday key): what the user chose at setup, or, if they left it
+    empty, words joined by dashes that age invented. Used by restore and
+    keys check.
+  RECOVERY KEY (emergency key): one long code starting AGE-SECRET-KEY-1 (the
+    prefix is only age's marker for a secret key). Used only with --recovery,
+    by keys reset when the passphrase is lost, and by pull, which asks for
+    BOTH keys (--only-passphrase or --only-recovery when the other is lost).
+  If a key is refused, ask which kind the user has and point them to the other
+  flag: words with dashes = no --recovery; AGE-SECRET-KEY-1 = --recovery.
+
+THE COPY OFF THIS MACHINE (everything in it is encrypted, names included)
+  remote set folder <path>    a folder a sync client mirrors (Google Drive for
+                              desktop, Dropbox, OneDrive, Syncthing, a NAS)
+  remote set rclone <r:path>  any rclone remote; the user first connects it
+                              once with rclone config (a browser login). That
+                              screen shows the provider's token: never read it.
+                              Least privilege on Google Drive: scope=drive.file.
+                              For teams prefer an S3-compatible bucket (B2, R2,
+                              S3) with a key limited to that bucket: Google
+                              rate-limits rclone's shared app.
+  push / verify / remote status   send what is new / check the copy / its state
+  pull folder|rclone <target>     a NEW computer brings everything back
+
+TIMESTAMPS (proof that a conversation existed no later than a Bitcoin block;
+not who wrote it, not that it is true)
+  stamp setup     turns it on. From then on a hash of each conversation (never
+                  its text) goes to the public OpenTimestamps calendars: ask
+                  the user before running it
+  stamp status / stamp now        state / send the queued leaves now
+  proof <id> [--out <folder>]     the folder to hand someone; it holds the
+                  conversation IN CLEAR: tell the user to read it for secrets
+                  before sharing it
+  proof-check <folder>            checks a proof here (two Bitcoin explorers)
+
+YOU MAY RUN THESE YOURSELF (no secret involved)
+  status     health in one screen        list [q]   what is archived
+  backfill   archive everything now       guide      this text
+  remote set, push, verify, remote status, stamp status, stamp now,
+  proof-check (and proof when the conversation is still on this machine)
+  off / on / remote off / stamp off: only when the user asks
+
+ONLY THE USER TYPES THESE (they ask for a key or a confirmation)
+  setup, restore <id>, keys check [--recovery], keys passphrase, keys reset,
+  keys rotate-recovery, forget <id>, pull, stamp backfill, remote connect,
+  rclone config. They refuse to run without a real terminal, on purpose.
+
+SETTING IT ALL UP FOR THE USER (they should type only keys)
+  1. setup: open their terminal running it (it asks the passphrase and shows
+     the recovery key; it archives what is already here by itself).
+  2. Ask in a form (your question tool), never as commands to copy: where the
+     copy goes (Backblaze B2 recommended for teams and simplest; Cloudflare R2
+     or another S3; Google Drive; a synced folder; or none), the bucket name,
+     and for S3 the endpoint. Explain how to create the bucket and a key
+     limited to that bucket, step by step, in plain words.
+  3. remote connect b2 <bucket> (or s3 <bucket> <endpoint> <provider>, or
+     gdrive): open their terminal running it; they paste the key ID and the
+     secret. A synced folder needs no secret: run remote set folder yourself.
+  4. Ask in a form whether they want timestamps; if yes, run stamp setup and
+     stamp now yourself.
+  5. Run status and verify yourself, and tell them in plain words what is on.
+
+HOW TO MAKE THE USER'S PART SMALL
+  1. Do every step you can first: status, list, finding the session id.
+  2. If your host can open the user's terminal and run a command there (the
+     Claude desktop app has a terminal tool), run the command there yourself;
+     the user only pastes the key and presses Enter. Otherwise give the
+     command in its own code block, ready to copy.
+  3. Before it runs, tell the user in plain words: what it does, WHICH of the
+     two keys it will ask for and what that key looks like, how to paste
+     (Linux Ctrl+Shift+V or right-click; macOS Cmd+V; Windows Terminal Ctrl+V
+     or right-click), and that nothing appears while they paste.
+  4. NEVER read that terminal while setup runs, nor afterwards: its screen
+     shows the recovery key and, if age invented it, the passphrase. After
+     restore or keys check you may read the result: no key is ever echoed.
+  5. Ask the user to paste only the result into the chat, never a key. If a
+     key does land in the chat or in a file: say so at once; for the
+     passphrase, have them run keys passphrase; for the recovery key,
+     keys rotate-recovery (it also replaces the off-machine copy).
+  6. After a restore, check it yourself: the file exists at the path above,
+     one copy only, then give the cd ... && claude --resume line it printed.
+
+ONE STEP AT A TIME
+  Give the user one command, wait for its result, then the next.
