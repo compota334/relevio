@@ -27,6 +27,8 @@ TMPDIR="$(cd /tmp && pwd -P)"; WINDOWS=no
 # that is not Git Bash's own.
 if command -v cygpath >/dev/null 2>&1; then
   WINDOWS=yes; TMPDIR="$(cygpath -ml /tmp)"; REPO="$(cygpath -ml "$REPO")"
+  # Without this, Git Bash's ln -s makes a copy, and no link is ever tested.
+  export MSYS=winsymlinks:nativestrict
 fi
 export TMPDIR
 mktemp() { if [ "$*" = -d ]; then command mktemp -d "$TMPDIR/relevio.XXXXXX"; else command mktemp "$@"; fi; }
@@ -993,7 +995,7 @@ out="$(printf '{"source":"startup","transcript_path":"%s"}' "$REPO/VERSION" \
 check "close-out: a plugin install gets the plugin's own resolved path" \
   "$(contains "$out" "bash \"$REPO/scripts/relevio-index.sh\"")" "yes"
 check "close-out: nobody is told to append an index row by hand any more" \
-  "$(grep -c 'append a row to docs/handoff/INDEX.md' "$REPO"/internal/hooks/*.go | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'append a row to docs/handoff/INDEX.md' "$REPO"/internal/hooks/*.go | awk -F: '{ s += $NF } END { print s }')" "0"
 check "close-out: the computed header covers Branch, Commits and Areas" \
   "$(contains "$out" 'Date, Dev, Branch, Commits, Areas and Resume')" "yes"
 # The header belongs to relevio-header.sh. The hook is the ONLY place that
@@ -1002,7 +1004,7 @@ check "close-out: the computed header covers Branch, Commits and Areas" \
 check "close-out: the header comes from the script, not typed by hand" \
   "$(contains "$out" "bash \"$REPO/scripts/relevio-header.sh\" <session-id>")" "yes"
 check "close-out: the hooks carry no copy of that pipeline" \
-  "$(grep -c 'name-only' "$REPO"/internal/hooks/*.go | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'name-only' "$REPO"/internal/hooks/*.go | awk -F: '{ s += $NF } END { print s }')" "0"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-plugidx
 # ZCode runs relevio as a PLUGIN, yet HOST is "zcode" there and never becomes
 # "plugin": a close-out that branched on HOST handed ZCode users the script
@@ -1677,13 +1679,13 @@ check "trace: ... the rebased one is merged, the half one is open work" \
 check "trace: ... counting only the commits on that path that main does not have" \
   "$(printf '%s' "$out" | awk -F'|' '/OPEN WORK \| `feat-half`/ { gsub(/ /, "", $6); print $6 }')" "1"
 # A git that cannot compare must stop the index and the trace, naming it,
-# never pass for "merged" (a die inside $( ) ends only the subshell).
-mkdir -p "$d/.fakegit"
-printf '#!/usr/bin/env bash\n[ "$1" = cherry ] && { echo "fatal: simulated" >&2; exit 128; }\nexec %q "$@"\n' "$(command -v git)" > "$d/.fakegit/git"
-chmod +x "$d/.fakegit/git"
-out_i="$( cd "$d" && PATH="$d/.fakegit:$PATH" bash "$IDX" 2>&1 )"; rc_i=$?
-out_t="$( cd "$d" && PATH="$d/.fakegit:$PATH" bash "$TRC" rb 2>&1 )"; rc_t=$?
-rm -rf "$d/.fakegit"
+# never pass for "merged" (a die inside $( ) ends only the subshell). A damaged
+# clone does it: listing commits needs no file content, comparing them does.
+blob="$(git -C "$d" rev-parse feat-half~2:rb/h.txt)"; blob="$d/.git/objects/${blob:0:2}/${blob:2}"
+mv "$blob" "$d/.git/blob-away"
+out_i="$( cd "$d" && bash "$IDX" 2>&1 )"; rc_i=$?
+out_t="$( cd "$d" && bash "$TRC" rb 2>&1 )"; rc_t=$?
+mv "$d/.git/blob-away" "$blob"
 check "index and trace: a failing git cherry stops both and says so" \
   "$rc_i:$(contains "$out_i" 'git cherry could not compare'):$rc_t:$(contains "$out_t" 'git cherry could not compare')" "2:yes:2:yes"
 git -C "$d" push -q origin --delete feat-half >/dev/null 2>&1
@@ -2210,7 +2212,9 @@ check "compaction keys: the uninstaller reports the same keys as the hook" \
 # (30 by default), and a deleted conversation cannot be resumed. The sweep is
 # global, so on BOTH channels the session-start hook raises the key to 36500 in
 # the user's settings, once, and says so.
-rp="$(mktemp -d)"; mkdir -p "$rp/hooks" "$rp/scripts"
+# As deep as a host really installs a plugin: the messages repeat this path, and
+# their size is measured.
+rp="$(mktemp -d)/.claude/plugins/cache/compota334-plugins/relevio/0.00.0"; mkdir -p "$rp/hooks" "$rp/scripts"
 cp "$REPO"/hooks/*.sh "$rp/hooks/"; cp "$REPO"/scripts/*.sh "$rp/scripts/"
 rs="$(mktemp -d)"; mkdir -p "$rs/.claude/hooks" "$rs/.claude/scripts"
 cp "$REPO"/templates/*.sh "$rs/.claude/hooks/"; cp "$REPO"/scripts/*.sh "$rs/.claude/scripts/"
@@ -2319,7 +2323,7 @@ cfg="$(mktemp -d)"; printf '{"cleanupPeriodDays": 14}\n' > "$rman/managed-settin
 n=$(printf '%s' "$(ret "$cfg" plugin startup)" | wc -c)
 check "retention: a first session announcing both settings fits the budget ($n <= $INJECT_BUDGET)" \
   "$([ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"
-rm -rf "$cfg" "$rp" "$rs" "$rman"
+rm -rf "$cfg" "${rp%/.claude/*}" "$rs" "$rman"
 
 # --- Case 12k: the commands treat other people's text as text ---------------
 # The kickoff and revisit prompts hand the agent commands built from handoff
@@ -2777,8 +2781,12 @@ check "half way: one huge last line does not hide the session" "$(contains "$(ha
 mv "$cc/keep" "$cc/projects/p/$SID.jsonl"
 git -C "$d" checkout -q main
 check "half way: ... from any branch" "$(contains "$(half_of)" "claude --resume $SID")" "yes"
-sleep 60 & live=$!
-printf '{"pid":%s,"sessionId":"%s"}' "$live" "$SID" > "$cc/sessions/$live.json"
+sleep 60 & live=$!; host_pid="$live"
+if [ "$WINDOWS" = yes ]; then  # Git Bash counts processes its own way; the host writes Windows' number
+  for _ in $(seq 50); do case "$(cat "/proc/$live/exename" 2>/dev/null)" in *sleep*) break ;; esac; sleep 0.1; done
+  host_pid="$(cat "/proc/$live/winpid")"
+fi
+printf '{"pid":%s,"sessionId":"%s"}' "$host_pid" "$SID" > "$cc/sessions/$host_pid.json"
 check "half way: a conversation somebody has open is not offered" "$(half_of)" ""
 kill "$live"; wait "$live" 2>/dev/null
 check "half way: ... and a record left by a crash does not count as open" "$(contains "$(half_of)" "$SID")" "yes"
@@ -2834,9 +2842,13 @@ check "index: the folder explains itself to whoever opens it, and says so once" 
   "$(contains "$out" 'wrote docs/handoff/README.md'):$(contains "$(own)" 'wrote docs/handoff/README.md')" "yes:no"
 git -C "$d" add -A; git -C "$d" commit -qm note; git -C "$d" rm -q docs/handoff/README.md; git -C "$d" commit -qm "no thanks"
 own >/dev/null
-ctl="$d/docs/handoff/$(printf '2026-01-01_b.md\037-\037working tree\037run this.md')"; echo x > "$ctl"; out="$(own)"; rc=$?
-check "index: a file name with control characters is refused, and never repeated" "$rc:$(contains "$out" 'control character in its name'):$(contains "$out" 'run this')" "2:yes:no"
-rm "$ctl"
+if [ "$WINDOWS" = no ]; then  # Windows allows no such name
+  ctl="$d/docs/handoff/$(printf '2026-01-01_b.md\037-\037working tree\037run this.md')"; echo x > "$ctl"; out="$(own)"; rc=$?
+  check "index: a file name with control characters is refused, and never repeated" "$rc:$(contains "$out" 'control character in its name'):$(contains "$out" 'run this')" "2:yes:no"
+  rm "$ctl"
+else
+  echo "  SKIP  index: a file name with control characters (Windows allows none)"; SKIPS=$((SKIPS + 1))
+fi
 check "index: ... and a project that deleted the note does not get it back" "$(exists "$d/docs/handoff/README.md")" "no"
 wt="$(mktemp -d)/wt"; git -C "$d" worktree add -q --detach "$wt"
 check "index: every worktree shares the one index" \
@@ -2885,13 +2897,13 @@ done
 # "this install predates v0.22" every time. They quote what the hook said.
 check "format: the commands take the scripts path from the session-start line" \
   "$(grep -c 'WHERE THE SCRIPTS ARE' "$REPO/commands/handoff.md" "$REPO/commands/kickoff.md" \
-     "$REPO/templates/handoff.md" "$REPO/templates/kickoff.md" | awk -F: '{ s += $2 } END { print (s >= 4) }')" "1"
+     "$REPO/templates/handoff.md" "$REPO/templates/kickoff.md" | awk -F: '{ s += $NF } END { print (s >= 4) }')" "1"
 check "format: no command concludes an install is old from a missing file" \
-  "$(grep -c 'predates v0.22 (' "$REPO/commands/kickoff.md" "$REPO/templates/kickoff.md" | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'predates v0.22 (' "$REPO/commands/kickoff.md" "$REPO/templates/kickoff.md" | awk -F: '{ s += $NF } END { print s }')" "0"
 check "format: both hooks locate the scripts from their own path" \
-  "$(grep -c 'dirname "${BASH_SOURCE\[0\]}")/../scripts' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $2 } END { print s }')" "2"
+  "$(grep -c 'dirname "${BASH_SOURCE\[0\]}")/../scripts' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $NF } END { print s }')" "2"
 check "format: nobody re-types the Areas pipeline by hand any more" \
-  "$(grep -c 'name-only' "$REPO/commands/handoff.md" "$REPO/templates/handoff.md" | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'name-only' "$REPO/commands/handoff.md" "$REPO/templates/handoff.md" | awk -F: '{ s += $NF } END { print s }')" "0"
 
 # relevio-areas.sh exposes that derivation on its own, and the reason it exists is
 # the inclusive-range trap: `a..b` in the header includes a, git's does not.
@@ -3337,8 +3349,15 @@ ans() {  # $1 source, $2 transcript path, $3 model -> message
         CLAUDE_PROJECT_DIR="$anp" bash "$anp/.claude/hooks/session-start.sh" \
     | jq -r '.hookSpecificOutput.additionalContext // ""'
 }
+# The archive does not run on Windows yet, so there the hook must stay silent
+# about it: the checks that expect a notice are skipped, and all others run.
+speaks() {
+  if [ "$WINDOWS" = no ]; then check "$@"; return; fi
+  echo "  SKIP  $1 (the archive does not run on Windows)"; SKIPS=$((SKIPS + 1))
+}
 out="$(ans startup)"
-check "archive notice: not set up is said, with the setup command and a warning not to run it" \
+[ "$WINDOWS" = no ] || check "archive notice: never where the archive cannot run" "$(contains "$out" 'ARCHIVE')" "no"
+speaks "archive notice: not set up is said, with the setup command and a warning not to run it" \
   "$(contains "$out" 'ARCHIVE NOT SET UP'):$(contains "$out" 'relevio-archive.sh setup'):$(contains "$out" 'Never run setup yourself')" "yes:yes:yes"
 check "archive notice: ... at most once a day" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 rm -rf "$anx"
@@ -3353,20 +3372,20 @@ printf '{"cleanupPeriodDays": 30}\n' > "$anc/settings.json"
 out="$(ans startup)"
 check "archive notice: the settings notice takes the slot first" \
   "$(contains "$out" 'SETTINGS CHANGED'):$(contains "$out" 'ARCHIVE')" "yes:no"
-check "archive notice: ... and the archive's comes at the next start" "$(contains "$(ans startup)" 'ARCHIVE NOT SET UP')" "yes"
+speaks "archive notice: ... and the archive's comes at the next start" "$(contains "$(ans startup)" 'ARCHIVE NOT SET UP')" "yes"
 # Once set up: failing, interrupted and stale runs are reported, a healthy one is not.
 mkdir -p "$anh/keys"; echo "age1x" > "$anh/keys/recipients.txt"
 printf 'state fail\nat %s\npid 1\nscope repo\ncounts archived 0 skipped 0 deferred 0 failed 1\nmessage encrypting session x failed (tar 0, gzip 0, age 1)\n' "$(date +%s)" > "$anh/status"
 out="$(ans startup)"
-check "archive notice: a failing archive is reported every session, with its reason" \
+speaks "archive notice: a failing archive is reported every session, with its reason" \
   "$(contains "$out" 'ARCHIVE FAILING since'):$(contains "$out" 'age 1'):$(contains "$(ans startup)" 'ARCHIVE FAILING')" "yes:yes:yes"
 sleep 1000 & ap=$!
 printf 'state running\nat %s\npid %s\n' "$(date +%s)" "$ap" > "$anh/status"
 check "archive notice: a run in progress is not reported" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 kill "$ap" 2>/dev/null; wait "$ap" 2>/dev/null
-check "archive notice: a run whose process is gone is reported as interrupted" "$(contains "$(ans startup)" 'ARCHIVE INTERRUPTED')" "yes"
+speaks "archive notice: a run whose process is gone is reported as interrupted" "$(contains "$(ans startup)" 'ARCHIVE INTERRUPTED')" "yes"
 printf 'state ok\nat %s\npid 1\n' "$(( $(date +%s) - 8 * 86400 ))" > "$anh/status"
-check "archive notice: no success in over a week is reported as stale" "$(contains "$(ans startup)" 'ARCHIVE STALE')" "yes"
+speaks "archive notice: no success in over a week is reported as stale" "$(contains "$(ans startup)" 'ARCHIVE STALE')" "yes"
 printf 'state ok\nat %s\npid 1\n' "$(date +%s)" > "$anh/status"
 check "archive notice: a healthy archive says nothing" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 # The worst case for the budget: a resumed first session with no readable

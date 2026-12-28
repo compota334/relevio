@@ -43,3 +43,18 @@ func TestQuotedKeepsOtherPeoplesTextInsideItsMarks(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestSafeKeepsOnlyTheColonOfADrive(t *testing.T) {
+	for in, want := range map[string]string{
+		"C:/Users/me/app": "C:/Users/me/app",
+		"C:/a:b":          "C:/a?b",
+		"ab:/c":           "ab?/c",
+		"C:x":             "C?x",
+		"1:/x":            "1?/x",
+		"a$(b)`c`":        "a??b??c?",
+	} {
+		if got := Safe(in); got != want {
+			t.Errorf("Safe(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

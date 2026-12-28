@@ -9,11 +9,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
 // Version is the one the VERSION file and every other stamp carry.
 const Version = "0.25.4"
+
+var drive = regexp.MustCompile(`^[A-Za-z]:/`)
 
 // None fills a field that has nothing to say, in every record printed.
 const None = "-"
@@ -88,13 +91,15 @@ func StateDir(dir string) (string, error) {
 }
 
 // Safe makes a path or branch name printable: every byte outside a plain
-// filename alphabet becomes "?".
+// filename alphabet becomes "?". The colon of a Windows drive (C:/) stays, or
+// the folder shown to the user would not be one they can open.
 func Safe(s string) string {
 	b := []byte(s)
 	for i, c := range b {
 		switch {
 		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9':
 		case c == '.', c == '_', c == '/', c == ' ', c == '-':
+		case c == ':' && drive.MatchString(s) && i == 1:
 		default:
 			b[i] = '?'
 		}
