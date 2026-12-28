@@ -140,7 +140,7 @@ func (r *repo) loadUnmerged(tips []tip) error {
 	}
 	ahead := map[string][]string{} // the parents of each commit main does not have
 	for line := range bytes.Lines(out) {
-		f := strings.Fields(string(line))
+		f := base.Words(string(line))
 		ahead[f[0]] = f[1:]
 	}
 	todo = slices.DeleteFunc(todo, func(t tip) bool {

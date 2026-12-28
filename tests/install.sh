@@ -2598,6 +2598,14 @@ check "open: a branch seen only on the remote is offered without vouching for it
   "$(contains "$out" '1. go on with not-mine: .*only the user can say it is theirs'):$(contains "$out" 'recommended')" "yes:no"
 git -C "$d" checkout -q -b future; echo f > "$d/f"; git -C "$d" add -A; later 99999999 "$d" "from the future"; git -C "$d" checkout -q main
 check "open: a branch dated in the future does not win for it" "$(contains "$(opn "$d")" 'go on with future')" "no"
+# git forbids only the ASCII space in a branch name. With another kind of blank,
+# the rest of the name must not pass for a commit, or for an option of git.
+nb="$(printf '\302\240')"; echo precious > "$d/app.py"
+git -C "$d" update-ref "refs/remotes/origin/main$nb--output=app.py" HEAD; git -C "$d" update-ref "refs/remotes/origin/main${nb}run-evil.sh" HEAD
+out="$(opn "$d")"; rc=$?
+check "open: a branch name with a strange blank changes no file and passes for no commit" \
+  "$rc:$(cat "$d/app.py"):$(contains "$out" '^ERROR.*evil'):$(has_block "$out" NEXT)" "0:precious:no:yes"
+git -C "$d" update-ref -d "refs/remotes/origin/main$nb--output=app.py"; git -C "$d" update-ref -d "refs/remotes/origin/main${nb}run-evil.sh"; rm "$d/app.py"
 git -C "$d" branch -qD future; git -C "$d" push -q origin --delete not-mine
 echo n > "$d/newer.txt"; git -C "$d" add -A; later 1800 "$d" "newer work on main"
 check "open: a branch older than the user's work on main was left behind, not a question" \

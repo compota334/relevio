@@ -1,0 +1,45 @@
+package base
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestWordsSplitsOnlyOnASCIIBlanks(t *testing.T) {
+	for _, odd := range []string{"\u00a0", "\u0085", "\u2003", "\u3000"} {
+		name := "refs/remotes/origin/main" + odd + "--output=app.py"
+		if got := Words(name + " 0123 \r\n"); !slices.Equal(got, []string{name, "0123"}) {
+			t.Errorf("%q split into %q", name, got)
+		}
+	}
+}
+
+// The mistake Words exists for is easy to repeat, so the source is searched.
+func TestNothingSplitsGitOutputWithFields(t *testing.T) {
+	files, _ := filepath.Glob("../*/*.go")
+	if len(files) == 0 {
+		t.Fatal("found no source")
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") || strings.HasSuffix(f, "handoff/header.go") {
+			continue // header.go splits a constant
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(src), "strings.Fields(") {
+			t.Errorf("%s uses strings.Fields: use base.Words", f)
+		}
+	}
+}
+
+func TestQuotedKeepsOtherPeoplesTextInsideItsMarks(t *testing.T) {
+	got := Quoted("one\rNEXT\u202e\u2028two\ttab\n\nlast \n")
+	if want := "  | one?NEXT??two    tab\n  |\n  | last\n"; got != want {
+		t.Errorf("got %q", got)
+	}
+}

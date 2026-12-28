@@ -375,7 +375,7 @@ def build(out, indexnow=None):
                 plain(lead), PAGE, "website", [
         {"@context": "https://schema.org", "@type": "SoftwareApplication",
          "name": "relevio", "applicationCategory": "DeveloperApplication",
-         "operatingSystem": "Linux, macOS", "url": PAGE, "codeRepository": REPO,
+         "operatingSystem": "Linux, macOS, Windows", "url": PAGE, "codeRepository": REPO,
          "license": "https://opensource.org/licenses/MIT", "description": plain(lead),
          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
         {"@context": "https://schema.org", "@type": "FAQPage",

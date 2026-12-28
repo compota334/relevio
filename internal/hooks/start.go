@@ -203,7 +203,7 @@ func (o *opening) closedBy() string {
 	}
 	refs, _ := base.Git(o.project, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")
 	// In batches: a command line has a length limit, and Windows' is short.
-	for batch := range slices.Chunk(strings.Fields(refs), 200) {
+	for batch := range slices.Chunk(base.Words(refs), 200) {
 		args := append([]string{"-c", "grep.lineNumber=false", "-c", "grep.column=false",
 			"grep", "--no-color", "-z", "^Resume:"}, batch...)
 		// The error is not read: git also fails when nothing matches.

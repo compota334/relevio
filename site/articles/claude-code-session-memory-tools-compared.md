@@ -75,13 +75,13 @@ Mine, so read this one with that in mind ([README](https://github.com/compota334
 
 It also changes two Claude Code defaults: it sets `cleanupPeriodDays` to 36500 so conversations are not deleted after 30 days, and it turns off the three automatic compactions. It tells the agent its context usage in tokens about every 10%, and the close-out checklist arrives at 80%. An optional archive keeps an age-encrypted copy of every conversation in `~/.relevio/`.
 
-To start, `/relevio:kickoff` reads the latest handoff of your branch and goes on from it, and asks which branch to continue only when your last work was left on another one. On a team each branch is its own lane ([teams](https://github.com/compota334/relevio/blob/main/docs/teams.md)). Needs Linux or macOS, a git repository and `jq`. MIT.
+To start, `/relevio:kickoff` reads the latest handoff of your branch and goes on from it, and asks which branch to continue only when your last work was left on another one. On a team each branch is its own lane ([teams](https://github.com/compota334/relevio/blob/main/docs/teams.md)). Runs on Linux, macOS and Windows; needs a git repository. MIT.
 
 ## When relevio is the wrong pick
 
 - You want to search past sessions. relevio has no semantic or full-text search; `/relevio:revisit` finds sessions through the handoff index. claude-mem has keyword and semantic search.
 - You want memory that writes itself. relevio writes a handoff only when a session ends, when you ask for it or its 80% warning prompts the agent. Auto memory, claude-mem and claude-remember record as you go.
-- You are on Windows, or not in a git repository. relevio needs both Linux or macOS and git.
+- You are not in a git repository. relevio keeps everything in git.
 - You want long sessions to keep going on their own. relevio turns compaction off on purpose, so a session that fills its window stops instead of being summarized ([why](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)).
 - You use agents other than Claude Code and ZCode. claude-mem covers Codex, Cursor, OpenCode and others.
 

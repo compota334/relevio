@@ -105,9 +105,13 @@ func (r *repo) loadRefs() error {
 	}
 	r.refs, r.ids = nil, map[string]string{}
 	for line := range strings.Lines(out) {
-		f := strings.Fields(line)
+		f := base.Words(line)
 		if len(f) < 2 {
 			continue
+		}
+		// Everything later treats an id as safe to hand to git as an argument.
+		if !isHash(f[1]) {
+			return base.Failf("git listed a branch whose commit is not a hash: %s", base.Safe(f[0]))
 		}
 		one := ref{name: f[0], id: f[1]}
 		if len(f) > 2 {

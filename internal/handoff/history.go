@@ -29,7 +29,7 @@ func loadHistory(dir string, tips []string) (*history, error) {
 	}
 	var lines [][]string
 	for line := range bytes.Lines(out) {
-		f := strings.Fields(string(line))
+		f := base.Words(string(line))
 		h.number[f[0]] = len(lines)
 		h.ids = append(h.ids, f[0])
 		lines = append(lines, f[1:])
@@ -122,7 +122,7 @@ func touching(tips []string, path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, base.Failf("git could not look for the commits that touched %s: %v", printable(path), err)
 	}
-	for _, id := range strings.Fields(string(out)) {
+	for _, id := range base.Words(string(out)) {
 		touched[id] = true
 	}
 	return touched, nil

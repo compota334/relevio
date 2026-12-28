@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/compota334/relevio/internal/base"
 )
 
 // object is one thing git stores. kind is empty when git has nothing by the
@@ -82,7 +84,7 @@ func (o *objects) answer() (object, error) {
 	if err != nil {
 		return object{}, err
 	}
-	f := strings.Fields(line)
+	f := base.Words(line)
 	// Anything else is "<name> missing" or "<name> ambiguous".
 	if len(f) != 3 || !isHash(f[0]) {
 		return object{}, nil
@@ -154,7 +156,7 @@ func (o object) signed(role string) stamp {
 		if !is || open < 0 || end < open {
 			continue
 		}
-		when := strings.Fields(rest[end+2:])
+		when := base.Words(rest[end+2:])
 		s := stamp{email: rest[open+1 : end]}
 		if len(when) == 2 {
 			s.at, _ = strconv.ParseInt(when[0], 10, 64)

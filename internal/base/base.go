@@ -48,9 +48,17 @@ func GitBytes(dir string, stdin []byte, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return out, fmt.Errorf("git %s: %s: %w", args[0], strings.TrimSpace(stderr.String()), err)
+		return out, fmt.Errorf("git %s: %w; it said:\n%s", args[0], err, strings.TrimRight(Quoted(stderr.String()), "\n"))
 	}
 	return out, nil
+}
+
+// Words splits what git prints on ASCII blanks. Never strings.Fields: it also
+// splits on U+00A0 and its like, which git allows in a branch name, so a pushed
+// branch called "main<U+00A0>--output=file" passed for another branch with that
+// text as its commit.
+func Words(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' })
 }
 
 // ExitCode is a finished process's code, or -1 when it never ran.

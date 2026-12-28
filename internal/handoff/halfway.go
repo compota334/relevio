@@ -165,7 +165,7 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 		if err != nil {
 			return nil, base.Failf("git could not read the handoffs of %s: %v", base.Safe(h.branch), err)
 		}
-		for _, field := range strings.Fields(out) {
+		for _, field := range base.Words(out) {
 			if at, _ := strconv.ParseInt(field, 10, 64); at > until {
 				return nil, nil
 			}

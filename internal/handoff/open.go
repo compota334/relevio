@@ -231,7 +231,7 @@ func (o *opening) remote() {
 		return
 	}
 	count, err := base.Git(o.top, "rev-list", "--left-right", "--count", up+"...HEAD")
-	behindAhead := strings.Fields(count)
+	behindAhead := base.Words(count)
 	switch {
 	case err != nil && o.head == "":
 		o.line("  remote: nothing is committed here yet to compare with it")

@@ -126,7 +126,7 @@ func (r *repo) uncommitted() ([]copied, error) {
 		paths.WriteString(c.path + "\n")
 	}
 	out, err := base.GitBytes(r.top, paths.Bytes(), "hash-object", "--stdin-paths")
-	ids := strings.Fields(string(out))
+	ids := base.Words(string(out))
 	if err != nil || len(ids) != len(list) {
 		return nil, base.Failf("git could not read the handoffs in this folder: %v", err)
 	}
@@ -320,7 +320,7 @@ func (r *repo) wasOnMain(p place) (bool, error) {
 		return false, base.Failf("git could not read the history of %s: %v", base.Safe(p.path), err)
 	}
 	for line := range strings.Lines(out) {
-		if f := strings.Fields(line); len(f) > 3 && (f[2] == p.blob || f[3] == p.blob) {
+		if f := base.Words(line); len(f) > 3 && (f[2] == p.blob || f[3] == p.blob) {
 			return true, nil
 		}
 	}
