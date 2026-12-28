@@ -1,5 +1,5 @@
 #!/bin/bash
-# relevio v0.25.4
+# relevio v0.26.0
 # relevio: the context meter, run after every tool call. This is only the door:
 # the work is done by the relevio program (internal/hooks/meter.go).
 rel="${BASH_SOURCE[0]%/*}/../scripts/relevio.sh"

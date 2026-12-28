@@ -1,5 +1,5 @@
 #!/bin/bash
-# relevio v0.25.4
+# relevio v0.26.0
 # relevio: archive this session as it ends. This is only the door: the work is
 # done by the relevio program (internal/hooks/end.go). Nobody reads its output.
 rel="$(dirname "${BASH_SOURCE[0]}")/../scripts/relevio.sh"
