@@ -24,7 +24,7 @@ func TestNothingSplitsGitOutputWithFields(t *testing.T) {
 		t.Fatal("found no source")
 	}
 	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || strings.HasSuffix(f, "handoff/header.go") {
+		if strings.HasSuffix(f, "_test.go") || filepath.Base(f) == "header.go" {
 			continue // header.go splits a constant
 		}
 		src, err := os.ReadFile(f)
