@@ -3716,15 +3716,15 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
     cpa push >/dev/null 2>&1
     cpn() { RELEVIO_HOME="$cp_t/new" CLAUDE_CONFIG_DIR="$cp_t/cc-new" RELEVIO_TEST_INSECURE_KEYS=1 RELEVIO_TEST_STABLE_WAIT=0 bash "$ARC" "$@"; }
     mkdir -p "$cp_t/cc-new/projects"
-    out="$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY' | cpn pull "$tport" "$tgt" --recovery 2>&1)"; rc=$?
+    out="$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY' | cpn pull "$tport" "$tgt" --only-recovery 2>&1)"; rc=$?
     check "copy ($kind): pull with a key that is not the archive's brings nothing back" \
       "$rc:$(contains "$out" "not one of this archive's keys"):$(find "$cp_t/new/archive" -name '*.age' 2>/dev/null | grep -c .)" "2:yes:0"
     f="$(find "$cp_t/cloud/machines" -path '*/b/*' -name '*.age' | head -1)"; cp "$f" "$cp_t/good.age"; echo tamper >> "$f"
-    out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --recovery 2>&1)"; rc=$?
+    out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --only-recovery 2>&1)"; rc=$?
     check "copy ($kind): pull stops on a bundle altered in the copy, and says how to resume" \
       "$rc:$(contains "$out" 'is not what was sent (sha256)')" "2:yes"
     cp "$cp_t/good.age" "$f"
-    out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --recovery 2>&1)"; rc=$?
+    out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --only-recovery 2>&1)"; rc=$?
     n_src="$(find "$cp_t/h/archive" -name '*.age' | grep -c .)"
     check "copy ($kind): rerunning pull resumes and brings every bundle back" \
       "$rc:$(find "$cp_t/new/archive" -name '*.age' | grep -c .)" "0:$n_src"
@@ -3737,7 +3737,7 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
     check "copy ($kind): ... the new machine continues the copy without sending anything again" \
       "$(contains "$(cpn push 2>&1)" '0 bundle(s) sent'):$(cpn verify >/dev/null 2>&1; echo $?)" "yes:0"
     check "copy ($kind): pull refuses a machine that already has an archive" \
-      "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --recovery 2>&1)" 'already has an archive')" "yes"
+      "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull "$tport" "$tgt" --only-recovery 2>&1)" 'already has an archive')" "yes"
     # A copy someone else can write to: age proves nothing about who wrote a
     # file, so a forged catalog opens with the owner's key. pull must refuse
     # every field it cannot trust, never run or follow it.
@@ -3755,41 +3755,41 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
       printf 'relevio-catalog 1\nseq a[$(touch %s/PWNED)]\nmachine %s\ncopy_salt %s\n' "$cp_t" "$mid" "$(printf x | sha256sum | cut -c1-64)" > "$cp_t/forge/META"
       head -1 "$cp_t/h/remote.tsv" > "$cp_t/forge/remote.tsv"
       forge "$cp_t/forge"; fresh
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec2.key" "$cp_t/rec.key" 2>/dev/null | sed 's/^[^:]*://' | head -1 | cpn pull folder "$cp_t/cloud" --recovery 2>&1)"
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec2.key" "$cp_t/rec.key" 2>/dev/null | sed 's/^[^:]*://' | head -1 | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)"
       cpn push >/dev/null 2>&1
       check "copy: a forged catalog with code in a number is refused, and nothing runs" \
         "$(contains "$out" 'header is malformed'):$(yesno "$([ -e "$cp_t/PWNED" ]; echo $?)")" "yes:no"
       printf 'relevio-catalog 1\nseq 5\nmachine %s\ncopy_salt %s\n' "$mid" "$(printf x | sha256sum | cut -c1-64)" > "$cp_t/forge/META"
       ln -s ../../../../.ssh/id_ed25519 "$cp_t/forge/folders.tsv"
       forge "$cp_t/forge"; fresh
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery 2>&1)"
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)"
       check "copy: a forged catalog holding a link is refused" "$(contains "$out" 'holds a link')" "yes"
       rm -f "$cp_t/forge/folders.tsv"
       printf 'zz\tx\n' >> "$cp_t/forge/remote.tsv"
       forge "$cp_t/forge"; fresh
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery 2>&1)"
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)"
       check "copy: a forged catalog with a malformed record is refused" "$(contains "$out" 'remote.tsv line 2 is malformed')" "yes"
       rm -rf "$cp_t/cloud"; cp -R "$cp_t/cloud.good" "$cp_t/cloud"
       age-keygen 2>/dev/null | age-keygen -y >> "$mb/keys/recipients.txt"; fresh
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery 2>&1)"
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)"
       check "copy: a key added to the copy's key list is caught by its seal, and nothing is brought back" \
         "$(contains "$out" 'does NOT match its seal'):$(find "$cp_t/new/archive" -name '*.age' 2>/dev/null | grep -c .)" "yes:0"
       rm -rf "$cp_t/cloud"; cp -R "$cp_t/cloud.good" "$cp_t/cloud"; rm -f "$mb/keys/recipients.mac"; fresh
       check "copy: a copy whose key list has no seal shows its keys and asks for the owner's decision" \
-        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery 2>&1)" 'need BOTH keys'):$(find "$cp_t/new/archive" -name '*.age' 2>/dev/null | grep -c .)" "yes:0"
+        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --only-recovery 2>&1)" 'need BOTH keys'):$(find "$cp_t/new/archive" -name '*.age' 2>/dev/null | grep -c .)" "yes:0"
       fresh_main
-      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery --accept-unsealed 2>&1)"; rc=$?
-      check "copy: ... and with --accept-unsealed and both keys it comes back, sealed with both" \
+      out="$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" 2>&1)"; rc=$?
+      check "copy: ... and with both keys it comes back, sealed with both" \
         "$rc:$(grep -c '^\(main\|recovery\) ' "$cp_t/new/keys/recipients.mac")" "0:2"
       rm -rf "$cp_t/cloud"; cp -R "$cp_t/cloud.good" "$cp_t/cloud"; rm -f "$mb/keys/recipients.mac"
       age-keygen 2>/dev/null | age-keygen -y >> "$mb/keys/recipients.txt"; fresh_main
-      check "copy: an unsealed copy with a third key is refused even with --accept-unsealed" \
-        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery --accept-unsealed 2>&1)" 'NOT exactly your two keys')" "yes"
+      check "copy: an unsealed copy with a third key is refused even with both keys" \
+        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" 2>&1)" 'NOT exactly your two keys')" "yes"
       rm -rf "$cp_t/cloud"; cp -R "$cp_t/cloud.good" "$cp_t/cloud"; rm -f "$mb/keys/recipients.mac"
       { grep '^age1' "$mb/keys/recipients.txt" | head -1; age-keygen 2>/dev/null | age-keygen -y; } > "$cp_t/swapped"; cp "$cp_t/swapped" "$mb/keys/recipients.txt"
       fresh_main
       check "copy: an unsealed copy whose second key was swapped for another is refused" \
-        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" --recovery --accept-unsealed 2>&1)" 'NOT exactly your two keys\|not one of this archive.s keys')" "yes"
+        "$(contains "$(grep '^AGE-SECRET-KEY' "$cp_t/rec.key" | cpn pull folder "$cp_t/cloud" 2>&1)" 'NOT exactly your two keys\|not one of this archive.s keys')" "yes"
       cp "$cp_t/h/keys/recipients.mac" "$cp_t/mac.bak"; rm -f "$cp_t/h/keys/recipients.mac"
       check "copy: push says a copy is not ok while the key list is not sealed with both keys" \
         "$(cpa push >/dev/null 2>&1; echo $?):$(contains "$(cpa remote status 2>&1)" 'not sealed with both keys')" "2:yes"
@@ -3925,7 +3925,7 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1 && [ 
   check "stamp: the copy holds no readable stamp file" \
     "$(find "$sp_t/cloud" -name '*.leaf*' -o -name 'stamps*' | grep -c .)" "0"
   mkdir -p "$sp_t/cc2/projects"
-  grep '^AGE-SECRET-KEY' "$sp_t/rec.key" | RELEVIO_HOME="$sp_t/h2" CLAUDE_CONFIG_DIR="$sp_t/cc2" RELEVIO_TEST_INSECURE_KEYS=1 bash "$ARC" pull folder "$sp_t/cloud" --recovery >/dev/null 2>&1
+  grep '^AGE-SECRET-KEY' "$sp_t/rec.key" | RELEVIO_HOME="$sp_t/h2" CLAUDE_CONFIG_DIR="$sp_t/cc2" RELEVIO_TEST_INSECURE_KEYS=1 bash "$ARC" pull folder "$sp_t/cloud" --only-recovery >/dev/null 2>&1
   check "stamp: after pull on a new machine, every proof is there" \
     "$(cmp -s "$sp_t/h/stamps.tsv" "$sp_t/h2/stamps.tsv" && echo same):$(ls "$sp_t/h2/stamps" | grep -c '\.ots$')" "same:4"
   kill "$sp_pid" 2>/dev/null; wait "$sp_pid" 2>/dev/null

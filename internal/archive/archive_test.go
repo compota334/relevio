@@ -169,7 +169,7 @@ func TestFromSetupToANewMachine(t *testing.T) {
 	}
 
 	other := newMachine(t)
-	other.must(m.key.String()+"\n", "pull", "folder", cloud, "--recovery")
+	other.must(m.key.String()+"\n", "pull", "folder", cloud, "--only-recovery")
 	if other.read("home/index.tsv") != m.read("home/index.tsv") {
 		t.Error("the new machine has another index")
 	}
@@ -293,7 +293,7 @@ func TestAPullThatDidNotFinishArchivesNothing(t *testing.T) {
 	os.WriteFile(list[0], append(content, stranger.Recipient().String()+"\n"...), 0o600)
 
 	other := newMachine(t)
-	other.refuses("does NOT match its seal", m.key.String()+"\n", "pull", "folder", cloud, "--recovery")
+	other.refuses("does NOT match its seal", m.key.String()+"\n", "pull", "folder", cloud, "--only-recovery")
 	other.transcript("-p", one, "{}\n")
 	other.must("", "sync", "--all")
 	if left, _ := os.ReadDir(other.dir + "/home/archive"); len(left) > 0 {

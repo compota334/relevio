@@ -83,7 +83,8 @@ both() {
     "$(find "$h/archive" -name '*.age' | while IFS= read -r f; do age -d -i "$t/rec.key" "$f" 2>/dev/null | tar -tzf - | head -1; done | sort | uniq -c | tr -s ' ')" " 3 MANIFEST"
 
   mkdir -p "$d/cc2/projects"
-  key | run "$b" "$d/home2" "$d/cc2" pull folder "$d/cloud" --recovery >/dev/null 2>&1
+  local one=--only-recovery; [ "$b" = "$NEW" ] || one=--recovery  # the bash one asked for one key
+  key | run "$b" "$d/home2" "$d/cc2" pull folder "$d/cloud" "$one" >/dev/null 2>&1
   check "$n: pull brings the whole copy to a new machine" \
     "$(find "$d/home2/archive" -name '*.age' | grep -c .):$(cmp -s "$h/index.tsv" "$d/home2/index.tsv" && echo same)" "3:same"
   key | run "$b" "$h" "$c" keys reset >/dev/null 2>&1

@@ -26,19 +26,21 @@ const nothingBack = " Nothing was brought back."
 // their hash.
 func (a *archive) cmdPull(args []string) error {
 	if len(args) < 2 {
-		return base.Failf("pull needs: folder <path>, or rclone <remote:path> [--machine <id>] [--recovery] [--accept-unsealed].")
+		return base.Failf("pull needs: folder <path>, or rclone <remote:path> [--machine <id>] [--only-passphrase | --only-recovery].")
 	}
 	t := &transport{kind: args[0], target: args[1], home: a.home}
-	machine, use, unsealed := "", mainKey, false
+	machine, only := "", ""
 	for i := 2; i < len(args); i++ {
 		switch {
 		case args[i] == "--machine" && i+1 < len(args):
 			i++
 			machine = args[i]
-		case args[i] == "--recovery":
-			use = recoveryKey
-		case args[i] == "--accept-unsealed":
-			unsealed = true
+		case args[i] == "--only-passphrase":
+			only = mainKey
+		case args[i] == "--only-recovery":
+			only = recoveryKey
+		case args[i] == "--recovery", args[i] == "--accept-unsealed":
+			return base.Failf("pull asks for both your keys now, so %s is gone. If one is lost, use --only-passphrase or --only-recovery.", args[i])
 		default:
 			return base.Failf("unknown pull option '%s'", base.Safe(args[i]))
 		}
@@ -99,8 +101,8 @@ func (a *archive) cmdPull(args []string) error {
 	if err := t.get("keys/recipients.txt", a.keyFile("recipients.txt")); err != nil {
 		return base.Failf("the copy has no keys/recipients.txt: %v", err)
 	}
-	if err := t.get("keys/main.age", a.keyFile("main.age")); err != nil && use != recoveryKey {
-		return base.Failf("the copy has no keys/main.age, so the passphrase cannot open it: rerun with --recovery and your %s.", nameRec)
+	if err := t.get("keys/main.age", a.keyFile("main.age")); err != nil && only != recoveryKey && !a.gate { // the test keys have no passphrase
+		return base.Failf("the copy has no keys/main.age, so the passphrase cannot open it: rerun with --only-recovery and your %s.", nameRec)
 	}
 	tmp, err := os.MkdirTemp(a.home, ".pull.")
 	if err != nil {
@@ -113,7 +115,7 @@ func (a *archive) cmdPull(args []string) error {
 	if err := a.writeConfig(); err != nil {
 		return err
 	}
-	key, err := a.provenKey(t, use, unsealed)
+	key, err := a.provenKeys(t, only)
 	if err != nil {
 		return err
 	}
@@ -157,52 +159,61 @@ func chooseMachine(t *transport, wanted string) (string, error) {
 	return wanted, nil
 }
 
-// provenKey asks for a key and proves with it that the copy's key list is the
-// user's: anyone who can write to the copy could have added a key of their own.
-func (a *archive) provenKey(t *transport, use string, unsealed bool) (*age.X25519Identity, error) {
-	key, err := a.identity(use, "Opening the copy's catalog (the list of what it holds).")
-	if err != nil {
-		return nil, err
-	}
+// provenKeys asks for BOTH keys and takes the copy's key list only when it is
+// exactly those two. The seal is not enough: it proves that the list was the
+// user's once, and whoever can write to the copy can put back the one from before
+// keys rotate-recovery, leaked key included. only is for when the other key is lost.
+func (a *archive) provenKeys(t *transport, only string) (*age.X25519Identity, error) {
 	list := publicKeys(a.keyFile("recipients.txt"))
-	if !slices.Contains(list, key.Recipient().String()) {
-		return nil, base.Failf("the copy's key list does not contain the key you typed: it is not this archive's." + nothingBack)
+	if only != "" {
+		return a.provenByOne(t, only, list)
 	}
-	err = t.get("keys/recipients.mac", a.keyFile("recipients.mac"))
-	if err == nil {
-		if state, err := a.checkSeal(use, key); err != nil || state != sealGood {
-			return nil, base.Failf("the copy's key list does NOT match its seal: someone may have added a key to it." + nothingBack + " Do not use this copy until you know why.")
-		}
-		return key, nil
-	}
-	if !errors.Is(err, errNotThere) {
-		return nil, base.Failf("the seal of the copy's key list could not be read: %v", err)
-	}
-	// No seal: a copy from before it existed, or one somebody touched. With the
-	// old machine gone this may be the only way back, so it is the user's decision,
-	// and it takes BOTH keys: with one, the other could have been swapped.
-	a.warn("The copy's key list has no seal: either it was made before relevio sealed key lists, or someone removed the seal. It holds %d key(s).", len(list))
-	if !unsealed {
-		return nil, base.Failf("to bring it back anyway you need BOTH keys (passphrase and recovery key): rerun with --accept-unsealed. Otherwise do not use this copy.")
-	}
-	otherUse := recoveryKey
-	if use == recoveryKey {
-		otherUse = mainKey
-	}
-	other, err := a.identity(otherUse, "The copy has no seal: its key list is checked against BOTH your keys.")
+	main, err := a.mainIdentity("Bringing the archive back takes BOTH your keys, to prove that the copy's key list is yours. First, the passphrase.")
 	if err != nil {
 		return nil, err
 	}
-	mine := []string{key.Recipient().String(), other.Recipient().String()}
+	recovery, err := a.typedRecoveryKey()
+	if err != nil {
+		return nil, err
+	}
+	mine := []string{main.Recipient().String(), recovery.Recipient().String()}
 	slices.Sort(mine)
 	slices.Sort(list)
 	if mine[0] == mine[1] || !slices.Equal(mine, list) {
-		return nil, base.Failf("the copy's key list is NOT exactly your two keys: someone may have changed it." + nothingBack)
+		return nil, base.Failf("the copy's key list is NOT exactly your two keys. Either one you typed is an old one, or someone changed the list, for example to put back a key you had replaced." + nothingBack)
 	}
 	if err := remove(a.keyFile("recipients.mac")); err != nil {
 		return nil, err
 	}
-	return key, errors.Join(a.writeSeal(use, key), a.writeSeal(otherUse, other))
+	return main, errors.Join(a.writeSeal(mainKey, main), a.writeSeal(recoveryKey, recovery))
+}
+
+// provenByOne trusts the seal, which one key can check, and says what that leaves
+// open.
+func (a *archive) provenByOne(t *transport, only string, list []string) (*age.X25519Identity, error) {
+	key, err := a.identity(only, "Opening the copy's catalog (the list of what it holds).")
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(list, key.Recipient().String()) {
+		return nil, base.Failf("the copy's key list does not contain the key you typed: it is not this archive's." + nothingBack)
+	}
+	err = t.get("keys/recipients.mac", a.keyFile("recipients.mac"))
+	if errors.Is(err, errNotThere) {
+		return nil, base.Failf("the copy's key list has no seal: either it was made before relevio sealed key lists, or someone removed the seal. Without it you need BOTH keys: rerun without --only-passphrase or --only-recovery.")
+	}
+	if err != nil {
+		return nil, base.Failf("the seal of the copy's key list could not be read: %v", err)
+	}
+	if state, err := a.checkSeal(only, key); err != nil || state != sealGood {
+		return nil, base.Failf("the copy's key list does NOT match its seal: someone may have added a key to it." + nothingBack + " Do not use this copy until you know why.")
+	}
+	replace := "keys rotate-recovery"
+	if only == recoveryKey {
+		replace = "keys reset"
+	}
+	a.caution("Only one of your keys was checked. If you ever replaced the other one because it leaked, whoever can write to this copy may have put it back. Replace it as soon as this ends, before you go on working: " + a.self + " " + replace)
+	return key, nil
 }
 
 // maxCatalog is far over any real one (a thousand sessions are 300 KB) and keeps

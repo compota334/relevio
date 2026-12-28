@@ -20,7 +20,8 @@ THE TWO KEYS (users mix them up: name them exactly like this)
     keys check.
   RECOVERY KEY (emergency key): one long code starting AGE-SECRET-KEY-1 (the
     prefix is only age's marker for a secret key). Used only with --recovery,
-    and by keys reset when the passphrase is lost.
+    by keys reset when the passphrase is lost, and by pull, which asks for
+    BOTH keys (--only-passphrase or --only-recovery when the other is lost).
   If a key is refused, ask which kind the user has and point them to the other
   flag: words with dashes = no --recovery; AGE-SECRET-KEY-1 = --recovery.
 

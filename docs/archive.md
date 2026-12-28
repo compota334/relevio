@@ -75,7 +75,7 @@ that terminal during `setup`, whose screen shows the keys.
 | `remote set folder <path>` / `remote set rclone <remote:path>` | Sets the copy off this machine (see below). `remote status` shows it; `remote off` stops updating it. |
 | `push` | Sends what is new to the copy. Runs by itself after every archiving run once a copy is set. |
 | `verify` | Checks the copy: every bundle by the provider's own checksum, md5 or sha1 (nothing downloaded), a random sample downloaded and checked by sha256, and the catalog. |
-| `pull folder <path>` / `pull rclone <remote:path>` | On a new computer: brings the whole archive back from the copy into an empty `~/.relevio` (your terminal: asks for a key). Interrupted, it resumes. |
+| `pull folder <path>` / `pull rclone <remote:path>` | On a new computer: brings the whole archive back from the copy into an empty `~/.relevio` (your terminal: asks for **both** keys; `--only-passphrase` or `--only-recovery` when the other is lost). Interrupted, it resumes. |
 | `stamp setup` / `status` / `now` / `backfill` / `off` | Timestamps (see below). |
 | `proof <id>` | Builds the folder you hand someone to prove a conversation existed at a date. |
 | `proof-check <folder>` | Checks a proof folder here, against two Bitcoin explorers. |
@@ -140,7 +140,7 @@ What can go wrong, and what happens:
 | a bundle altered or deleted in the copy | `verify` names it; the next `push` sends it again |
 | an older catalog put back in the copy | `verify` catches it; the next `push` writes the current one |
 | an emptied or damaged local index | nothing is deleted from the copy: only `forget` removes from it |
-| the computer is lost | `pull` on the new one, with the passphrase or `--recovery` |
+| the computer is lost | `pull` on the new one, with both keys |
 
 Measured on Google Drive (rclone 1.60.1): a cut upload leaves nothing behind,
 uploading the same name twice keeps one file, deletions go to Drive's trash,
@@ -154,7 +154,11 @@ age encrypts but does not sign, so anyone holding the public keys could make
 a file your key opens. So `pull` checks every record it brings back field by
 field and refuses links, and the key list is **sealed** with your keys
 (`keys/recipients.mac`, written wherever you type a key): a key someone adds
-to the copy is caught before anything is encrypted to it. Someone who can
+to the copy is caught before anything is encrypted to it. The seal does not say
+which list is the last one, so `pull` asks for both keys and accepts only a list of
+exactly those two: a recovery key you replaced cannot be put back. With
+`--only-passphrase` or `--only-recovery` that is not proven, and relevio tells you
+which key to replace right after. Someone who can
 write to your copy can still delete it or plant a fake conversation in it;
 they cannot read yours. An archive set up before the seal existed gets it the
 first time you run `keys check` and `keys check --recovery`.

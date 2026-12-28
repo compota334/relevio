@@ -103,6 +103,7 @@ Your two keys, and when each one is used:
   %sPASSPHRASE%s    everyday: restore, keys check. Words or text, as saved in step 1.
   %sRECOVERY KEY%s  emergency only, with --recovery (and keys reset, to choose a
                 new passphrase when the old one is lost). Starts AGE-SECRET-KEY-1.
+A new computer needs BOTH to bring the archive back from its copy.
 Setup did not ask your passphrase a third time, so it has not tested it
 yet. Test both keys once now (nothing is opened or changed):
   %s keys check

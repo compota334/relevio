@@ -34,9 +34,11 @@ Usage: relevio-archive.sh <command>
             every archiving run once a copy is set)
   verify [--sample n]  check the copy: every bundle by the provider's checksum,
             a random sample downloaded, and the catalog
-  pull folder <path> | rclone <remote:path> [--machine id] [--recovery]
+  pull folder <path> | rclone <remote:path> [--machine id]
+            [--only-passphrase | --only-recovery]
             a new computer: bring the whole archive back from the copy
-            into an empty home (your terminal only: asks for a key)
+            into an empty home (your terminal only: asks for BOTH keys,
+            or for the one you have left when the other is lost)
   stamp setup | status | now | backfill | off
             OpenTimestamps: prove each archived conversation existed no
             later than a Bitcoin block (stamped in daily batches)

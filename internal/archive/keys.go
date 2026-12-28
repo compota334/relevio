@@ -187,6 +187,18 @@ func (a *archive) typedKey() (typed string, key *age.X25519Identity, err error) 
 }
 
 func (a *archive) recoveryIdentity() (*age.X25519Identity, error) {
+	key, err := a.typedRecoveryKey()
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(publicKeys(a.keyFile("recipients.txt")), key.Recipient().String()) {
+		return nil, base.Failf("that key is not one of this archive's keys (it is an age key, but from another archive or an old setup).")
+	}
+	return key, nil
+}
+
+// typedRecoveryKey is a recovery key, of this archive or not.
+func (a *archive) typedRecoveryKey() (*age.X25519Identity, error) {
 	a.warn("\nThis step wants your %s:\n  %s.\n  Not the passphrase.", nameRec, lookRec)
 	a.pasteHint()
 	fmt.Fprint(a.err, "Recovery key (hidden): ")
@@ -196,9 +208,6 @@ func (a *archive) recoveryIdentity() (*age.X25519Identity, error) {
 	}
 	if key == nil {
 		return nil, base.Failf("that is not a recovery key: a recovery key is one long code that starts with AGE-SECRET-KEY-1. If what you have is words joined by dashes, that is your passphrase: rerun the same command WITHOUT --recovery.")
-	}
-	if !slices.Contains(publicKeys(a.keyFile("recipients.txt")), key.Recipient().String()) {
-		return nil, base.Failf("that key is not one of this archive's keys (it is an age key, but from another archive or an old setup).")
 	}
 	return key, nil
 }

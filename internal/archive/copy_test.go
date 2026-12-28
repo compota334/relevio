@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/age"
+
 	"github.com/compota334/relevio/internal/base"
 )
 
@@ -92,7 +94,7 @@ func TestAPullKeepsAWholePath(t *testing.T) {
 	m, cloud := withCopy(t)
 	other := newMachine(t)
 	t.Chdir(filepath.Dir(cloud))
-	other.must(m.key.String()+"\n", "pull", "folder", "./cloud", "--recovery")
+	other.must(m.key.String()+"\n", "pull", "folder", "./cloud", "--only-recovery")
 	t.Chdir(t.TempDir())
 	other.must("", "push")
 }
@@ -240,4 +242,52 @@ func TestAPlantedFolderMakesNoCommand(t *testing.T) {
 	if strings.Contains(screen.String(), "cd ") || !strings.Contains(screen.String(), "claude --resume "+one) {
 		t.Error(screen.String())
 	}
+}
+
+// A leaked recovery key is replaced, and whoever has it puts the old key list, with
+// its good seal, back in the copy.
+func TestAReplacedKeyCannotComeBack(t *testing.T) {
+	m, cloud := withCopy(t)
+	keys := m.only(cloud + "/machines/*/keys")
+	old := map[string][]byte{}
+	for _, name := range []string{"recipients.txt", "recipients.mac"} {
+		old[name], _ = os.ReadFile(keys + "/" + name)
+	}
+	leaked := m.key.String()
+	fresh, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.key = fresh
+	m.write("rec.key", fresh.String()+"\n")
+	m.must(fresh.String()+"\n", "keys", "rotate-recovery")
+
+	// The test gate keeps the main key in a file: having it stands for typing it.
+	computer := func() *machine {
+		other := newMachine(t)
+		other.write("home/keys/main.key", m.read("home/keys/main.key"))
+		return other
+	}
+	good := computer()
+	good.must(fresh.String()+"\n", "pull", "folder", cloud)
+	if len(publicKeys(good.dir+"/home/keys/recipients.txt")) != 2 {
+		t.Error("the key list did not come")
+	}
+	for name, content := range old {
+		os.WriteFile(keys+"/"+name, content, 0o600)
+	}
+	other := computer()
+	other.refuses("NOT exactly your two keys", fresh.String()+"\n", "pull", "folder", cloud)
+	other.transcript("-p", two, "{}\n")
+	other.must("", "sync", "--all")
+	if exists(other.dir + "/home/archive/-p") {
+		t.Error("something was encrypted to the leaked key")
+	}
+	// With one key it cannot be known, and that is said, with what to do.
+	alone := computer()
+	alone.must("", "pull", "folder", cloud, "--only-passphrase")
+	if !strings.Contains(alone.screen, "keys rotate-recovery") {
+		t.Error("nobody is told: ", alone.screen)
+	}
+	alone.refuses("both your keys", leaked, "pull", "folder", cloud, "--recovery")
 }
