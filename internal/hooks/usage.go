@@ -81,8 +81,9 @@ func answer(line []byte) (used int64, model string, ok bool) {
 // zcodeUsage reads the last count ZCode recorded for a session: the input and
 // output of its last model call, which is what the context holds now. 0 means no
 // call is recorded yet. A call that failed or was cancelled leaves a row with 0
-// tokens, which says nothing about the context: the last real count still holds. The transcript ZCode names is a throwaway file with no
-// usage in it (docs/2026-08-26_zcode-investigation.md).
+// tokens, which says nothing about the context: the last real count still holds.
+// The transcript ZCode names is a throwaway file with no usage in it
+// (docs/2026-08-26_zcode-investigation.md).
 func zcodeUsage(db, session string) (int64, error) {
 	out, err := python(openZCodeDB+`row = con.execute(
     'SELECT computed_total_tokens FROM model_usage'
