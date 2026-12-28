@@ -1,0 +1,20 @@
+How to check this proof (no trust in the sender needed)
+=======================================================
+
+It proves: conversation.jsonl, byte for byte, existed no later than Bitcoin
+block $BLOCK. It does not prove who wrote it, nor that what it says is true.
+
+1. The conversation matches the stamped leaf. In a terminal, in this folder:
+
+     (printf '%s\n' "$(cat salt.txt)"; cat conversation.jsonl) | sha256sum
+
+   The result must equal the hex after "salted-sha256" in leaf.txt.
+   (One byte changed in the conversation gives a completely different hash.)
+
+2. The leaf is in Bitcoin. Either:
+   - open https://opentimestamps.org, choose "Verify", and drop leaf.txt.ots
+     and leaf.txt; or
+   - with a Bitcoin node: ots verify leaf.txt.ots
+
+   It answers with the block and its time: the latest moment the
+   conversation can have been written.

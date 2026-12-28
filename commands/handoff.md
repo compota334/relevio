@@ -8,6 +8,26 @@ reasons. If you reached this on your own initiative, stop and ask the user
 first: a session with window left is worth keeping, and a handoff nobody
 wanted costs them the rest of it.
 
+Before writing anything, close this session's agents. One that already finished
+needs nothing. For each one still running:
+
+1. Tell it to save its work and to stop its own background tasks. In a folder of
+   its own, that is a commit, and a push if the project has a remote. In THIS
+   session's folder it commits nothing: it tells you which files it changed, and
+   you commit them with your own work.
+2. Check it yourself, do not take its word: in its own folder,
+   `git status --short` prints nothing and no commit is left unpushed; in yours,
+   the files it named are there.
+3. Stop it.
+
+Then stop this session's own timers (wake-ups, loops, scheduled prompts) and
+background tasks, except a job the user wants left running: that one goes in the
+handoff, with how to check on it. What an agent left half done goes in the
+handoff, with its branch. If one will not save or stop, tell the user which one
+and what is at risk, and wait. If nobody is there to answer, write the handoff
+anyway, with that agent, its branch and the risk first under "Pending". Never
+give the close-out commands while an agent is running.
+
 Write a handoff for the next agent: you are passing the baton. Sessions close
 BEFORE auto-compact so the conversation keeps its full context and stays
 reopenable; the handoff is the written memory the next session starts from.
@@ -61,13 +81,20 @@ conversation later, from this project's root, with its full context intact.
 
 When the script stops, it says what is missing, and the answer comes from the
 user, not from a guess:
-- no dev name: ask the user for their short name and record it once for this
-  clone with the `git config relevio.dev <NAME>` line the script prints;
+- no dev name anywhere: ask the user for their short name and record it once for
+  this clone with the `git config relevio.dev <NAME>` line the script prints;
 - no "SESSION ID" line in your context, or no record of when the session
   began (both mean it started before relevio v0.24.5): ask the user when the
   session started and rerun with `--since "<date>"`, adding
   `--no-session-id` if there is no id;
 - a detached HEAD: switch to the branch the work lives on first.
+
+When the script says it took `Dev` from somewhere, tell the user in one line.
+
+If nobody is there to answer (an unattended run), a handoff with a stated doubt
+is worth more than none: for a missing start, give `--since` the time your
+conversation began, as well as you can tell, and write under `## Not verified`
+that it is an estimate. Never invent the `Dev` name.
 
 `Session` is the exact name this conversation will get with `/rename`: `DD-MM-YY`
 plus the same title words as the filename. It ties the handoff to

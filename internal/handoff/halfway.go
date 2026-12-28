@@ -92,7 +92,7 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 	if err != nil {
 		return nil, nil
 	}
-	start, _, ok := startRecord(string(content))
+	start, _, _, ok := startRecord(string(content))
 	if !ok {
 		return nil, nil
 	}
@@ -274,7 +274,7 @@ func openSessions(claude string) map[string]bool {
 	for _, f := range files {
 		name, is := strings.CutSuffix(f.Name(), ".json")
 		pid, err := strconv.Atoi(name)
-		if !is || err != nil || pid <= 0 || !alive(pid) {
+		if !is || err != nil || !base.Alive(pid) {
 			continue
 		}
 		if content, err := os.ReadFile(filepath.Join(claude, "sessions", f.Name())); err == nil {

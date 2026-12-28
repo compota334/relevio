@@ -87,7 +87,7 @@ func (m *meter) say(message string) error {
 	return say(m.out, "PostToolUse", message)
 }
 
-// unreadable reads the usage and the model, and returns the notice to give when
+// unreadable reads the usage, the model and its window, and returns the notice to give when
 // this host can never be read. A count that is only not there yet leaves used
 // at 0 and says nothing: the next tool call tries again.
 func (m *meter) unreadable(p payload, session string) string {
@@ -106,11 +106,17 @@ func (m *meter) unreadable(p payload, session string) string {
 			return m.off("this is a ZCode session, but reading ZCode's usage database failed (" + db + "), so context-window usage cannot be measured.")
 		}
 		m.used, m.model = used, zcodeModel(p.text("model"))
+		m.limit = zcodeWindowOf(m.model)
 	case transcript != "":
 		// A path that leads to no file, or to one that cannot be read now, is
 		// a passing state, not a foreign host.
 		if isFile(transcript) {
-			m.used, m.model, _ = lastAnswer(transcript)
+			if m.host == codex {
+				m.used, m.limit, _ = codexUsage(transcript)
+			} else {
+				m.used, m.model, _ = lastAnswer(transcript)
+				m.limit = windowOf(m.model)
+			}
 		}
 	default:
 		// Devin, for one, loads .claude/ hooks but sends no transcript.
@@ -139,17 +145,13 @@ func (m *meter) onceSaid(mark, message string) string {
 // report is what to say about a usage that was read, or nothing.
 func (m *meter) report(p payload) string {
 	explicit := os.Getenv("CLAUDE_CONTEXT_LIMIT")
-	m.limit = windowOf(m.model)
-	if m.host == zcode {
-		m.limit = zcodeWindowOf(m.model)
-	}
 	if explicit != "" {
 		var ok bool
 		if m.limit, ok = wholeNumber(explicit); !ok || explicit[0] == '0' {
 			return m.onceSaid("config", "relevio: CLAUDE_CONTEXT_LIMIT is invalid: it must be a whole number of tokens, such as 1000000. Context warnings are DISABLED until it is fixed; tell the user.")
 		}
 	}
-	if m.host != zcode {
+	if isClaude(m.host) {
 		m.compactionNote(projectDir(p.text("cwd")))
 	}
 	m.debug(p.text("model"))
@@ -175,8 +177,9 @@ func (m *meter) report(p payload) string {
 	}
 
 	// More used than the window holds proves the window wrong, even one that was
-	// set by hand: correct it and say so instead of crying STOP.
-	if m.used > m.limit {
+	// set by hand: correct it and say so instead of crying STOP. Not on Codex, which
+	// writes its own size down and keeps a margin above it.
+	if m.used > m.limit && m.host != codex {
 		if m.used > 1_000_000 {
 			return m.onceSaid("config", "relevio: measured usage ("+used+" tokens) exceeds even a 1M window. The context math is broken in this environment; warnings are DISABLED for this session. Tell the user.")
 		}
@@ -220,7 +223,7 @@ func (m *meter) report(p payload) string {
 }
 
 func (m *meter) band(name string, pct int64, soft, hard string) string {
-	free := num(m.limit - m.used)
+	free := num(max(m.limit-m.used, 0))
 	count := num(pct) + "% of your context window used: " + num(m.used) + " of " + num(m.limit) + " tokens, "
 	still := "CONTEXT: " + count + free + " still free"
 	switch name {
@@ -236,12 +239,13 @@ func (m *meter) band(name string, pct int64, soft, hard string) string {
 Nothing needs to be written down yet: a later message will tell you when to write the handoff, with complete instructions. Until then, keep working.`
 	case "hard":
 		return still + "; you passed the " + hard + "% mark. Time to close the session, and " + free + ` tokens is enough room to do it well: no rushing, no skipped steps.
-1. Bring the work in progress to a coherent, safe stopping point at full quality (do not abandon anything mid-change). Start nothing new after this.
-2. Then write the handoff, while this session's understanding is still fully loaded. Commit the finished work first, then start docs/handoff/YYYY-MM-DD_<short-title>.md with the output of '` + m.header + ` <session-id>' (the id is on relevio's "SESSION ID" line): it computes Date, Dev, Branch, Commits, Areas and Resume, and you fill in only Session, Topics and Summary. Never type those six fields by hand or copy them from an earlier handoff. Below the header it prints five headings and "Detail". The next session is shown those five whole, so fill them first: where it stands; pending, in priority order; what the user decided, quoted; what not to try again and WHY (approaches you ruled out, why the obvious fix does not work: the next session can re-read files cheaply, but cannot cheaply re-derive your conclusions); what was not verified. Under Detail goes the rest: what was done (cite the commit hashes) and the lessons learned (only real problems that took several attempts to solve; never invent one). Then run ` + m.index + `: it rebuilds the library index (generated, never hand-edited) and names the file and field if a header is malformed.
-3. Run the project's checks (type-check, linter, tests: see CLAUDE.md), then commit everything, work and handoff included, and push.
-` + m.goodbye()
+1. Close your agents first: the ones still running, since one that already finished needs nothing. Tell each to save its work and stop its own background tasks; one that works in THIS session's folder commits nothing, it tells you which files it changed and you commit them with your own work. Then check it yourself: in a folder of its own, nothing uncommitted, and nothing unpushed if the project has a remote. Only then stop it. When none is left, stop this session's own timers (wake-ups, loops, scheduled prompts) and background tasks, except a job the user wants left running, which goes in the handoff. If an agent will not save or stop, tell the user which one and what is at risk; if nobody is there to answer, write the handoff anyway, with that agent and the risk first under pending. Never give the close-out commands while an agent is running.
+2. Bring the work in progress to a coherent, safe stopping point at full quality (do not abandon anything mid-change). Start nothing new after this.
+3. Then write the handoff, while this session's understanding is still fully loaded. Commit the finished work first, then start docs/handoff/YYYY-MM-DD_<short-title>.md with the output of '` + m.header + ` <session-id>' (the id is on relevio's "SESSION ID" line): it computes Date, Dev, Branch, Commits, Areas and Resume, and you fill in only Session, Topics and Summary. Never type those six fields by hand or copy them from an earlier handoff. Below the header it prints five headings and "Detail". The next session is shown those five whole, so fill them first: where it stands; pending, in priority order; what the user decided, quoted; what not to try again and WHY (approaches you ruled out, why the obvious fix does not work: the next session can re-read files cheaply, but cannot cheaply re-derive your conclusions); what was not verified. Under Detail goes the rest: what was done (cite the commit hashes) and the lessons learned (only real problems that took several attempts to solve; never invent one). Then run ` + m.index + `: it rebuilds the library index (generated, never hand-edited) and names the file and field if a header is malformed.
+4. Run the project's checks (type-check, linter, tests: see CLAUDE.md), then commit everything, work and handoff included, and push.
+5. ` + m.goodbye()
 	case "g85":
-		return still + ". If a handoff has already been written for this session, keep answers short and do no new work: the window is nearly full. If NO handoff exists yet, write it NOW: docs/handoff/YYYY-MM-DD_<short-title>.md, its header printed by '" + m.header + " <session-id>', with what was done (commit hashes), lessons that cost real effort, pending work in order and the reasoning behind anything left open; then regenerate the index with " + m.index + "; commit and push."
+		return still + ". If any agent is still running, close it before anything else: have it save its work and stop its background tasks (in THIS session's folder it commits nothing: you commit the files it names), check that a folder of its own has nothing uncommitted or unpushed, stop it, and then stop this session's timers and background tasks, except a job the user wants left running, which goes in the handoff. If an agent will not stop and nobody is there to answer, write the handoff anyway and name it there. Never give the close-out commands while an agent is running. If a handoff has already been written for this session, keep answers short and do no new work: the window is nearly full. If NO handoff exists yet, write it NOW: docs/handoff/YYYY-MM-DD_<short-title>.md, its header printed by '" + m.header + " <session-id>', with what was done (commit hashes), lessons that cost real effort, pending work in order and the reasoning behind anything left open; then regenerate the index with " + m.index + "; commit and push."
 	case "g90":
 		return still + ". The window is nearly full. Answer briefly, do not read files or start anything new, and remind the user in your reply that this conversation is nearly full and new work belongs in a fresh session."
 	case "g95":
@@ -256,9 +260,12 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 // its database takes the new title (verified live, 2026-08-26).
 func (m *meter) goodbye() string {
 	if m.host == zcode {
-		return "4. Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename."
+		return "Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename."
 	}
-	return "4. Give the user the close-out, two commands, EACH in its own fenced code block so they copy it in one click: '/rename DD-MM-YY <short-title>' to rename this session, and '" + m.kickoff + "' as the first message of a NEW session. State the branch you worked on and the handoff filename."
+	if m.host == codex {
+		return "Give the user the close-out: tell them to open a NEW Codex session and start it with " + m.kickoff + " (or simply by asking to go on from the last handoff). State the branch you worked on and the handoff filename."
+	}
+	return "Give the user the close-out, two commands, EACH in its own fenced code block so they copy it in one click: '/rename DD-MM-YY <short-title>' to rename this session, and '" + m.kickoff + "' as the first message of a NEW session. State the branch you worked on and the handoff filename."
 }
 
 // debug writes what was resolved, once per session, with RELEVIO_DEBUG set: a

@@ -41,10 +41,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           go build -o "$RUNNER_TEMP/bin/relevio$(go env GOEXE)" ./cmd/relevio
           echo "RELEVIO_BIN=$RUNNER_TEMP/bin/relevio$(go env GOEXE)" >> "$GITHUB_ENV"
-      # macOS ships bash 3.2, and that is the one relevio has to work with; the
-      # archive alone needs a newer one, and finds it by itself.
-      - if: runner.os == 'macOS'
-        run: brew install bash
+      # The archive needs neither; the battery does, to look inside it from outside.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq age rclone
+      # macOS ships bash 3.2, and that is the one relevio has to work with.
       - name: Battery
         run: |
           [ "$RUNNER_OS" != macOS ] || export PATH="/bin:$PATH"

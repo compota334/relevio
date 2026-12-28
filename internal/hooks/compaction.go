@@ -217,7 +217,7 @@ func truthy(variable string) bool {
 // is nothing to do; with one it runs on every call, because /autocompact in the
 // middle of a session must move the marks at once.
 func (m *meter) compactionNote(project string) {
-	if m.host == zcode || truthy("DISABLE_COMPACT") || truthy("DISABLE_AUTO_COMPACT") ||
+	if !isClaude(m.host) || truthy("DISABLE_COMPACT") || truthy("DISABLE_AUTO_COMPACT") ||
 		m.limit == 0 && m.marks.said("compact") {
 		return
 	}

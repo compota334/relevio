@@ -12,13 +12,15 @@
 # leftovers so you are not left running two copies of the rules.
 set -euo pipefail
 
-VERSION="0.27.0"
+VERSION="0.28.0"
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
 TEMPLATES=(context-warn.sh session-start.sh session-end.sh handoff.md kickoff.md revisit.md)
 # Since v0.22 the library index is generated rather than hand-edited, so the
 # commands need the generator next to them. These live in scripts/, not
 # templates/: both install channels ship the same copy.
-SCRIPTS=(relevio.sh relevio-checksums.txt relevio-handoffs-lib.sh relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
+SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh)
+# What earlier versions installed there and this one does not have.
+OLD_SCRIPTS=(relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
 STAMPED=(context-warn.sh session-start.sh session-end.sh)
 # Legacy markers: only ever used to REMOVE the pre-v0.18 block from CLAUDE.md.
 MARK_START="<!-- relevio:start -->"
@@ -213,9 +215,13 @@ install_file "$TPL/kickoff.md" .claude/commands/kickoff.md 644
 install_file "$TPL/revisit.md" .claude/commands/revisit.md 644
 mkdir -p .claude/scripts
 for f in "${SCRIPTS[@]}"; do
-  # The library is sourced, never executed; the rest are entry points.
-  mode=755; case "$f" in relevio-checksums.txt|relevio-handoffs-lib.sh|relevio-archive-remote.sh|relevio-archive-stamps.sh|relevio-ots-helper.py) mode=644 ;; esac
+  mode=755; [ "$f" != relevio-checksums.txt ] || mode=644
   install_file "$SCR/$f" ".claude/scripts/$f" "$mode"
+done
+for f in "${OLD_SCRIPTS[@]}"; do
+  [ -f ".claude/scripts/$f" ] || continue
+  rm ".claude/scripts/$f"
+  info "removed: .claude/scripts/$f (the relevio program does its work now)"
 done
 # Git for Windows often rewrites line endings on checkout, and bash cannot run the
 # result: a teammate who cloned the project there would have relevio off in
@@ -469,6 +475,8 @@ Done. Next steps:
      so Claude Code's own cleanup cannot lose them), run once, in your own
      terminal, never through the agent:
        bash .claude/scripts/relevio-archive.sh setup
+     On Windows run it with 'status' instead: it prints the setup command for
+     PowerShell, which is where a key can be typed.
 
 Daily cycle: start every session with /kickoff, close it with /handoff when
 you decide the session ends (the context hook tells the agent when the window

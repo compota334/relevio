@@ -95,28 +95,47 @@ const (
 	script = "script" // Claude Code, relevio installed by install.sh
 	plugin = "plugin" // Claude Code, relevio installed as a plugin
 	zcode  = "zcode"  // ZCode, always as a plugin
+	codex  = "codex"  // OpenAI's Codex CLI, which installs Claude Code plugins as they are
 )
 
 // hostOf tells the hosts apart. ZCode is known by its builtin:* model or by its
 // throwaway transcript path (measured on ZCode 3.9.1, 2026-08-26); either is
 // enough, so it still works if a future ZCode drops one. ZCode sets
-// CLAUDE_PLUGIN_ROOT too, which is why its checks come first.
+// CLAUDE_PLUGIN_ROOT too, which is why its checks come first. So does Codex, for
+// compatibility: its own variable is PLUGIN_ROOT, and its transcripts are called
+// rollout-<date>-<id>.jsonl (learn.chatgpt.com/docs/hooks, read 2026-12-28).
 func hostOf(p payload) string {
 	switch {
 	case strings.Contains(base.Slash(p.text("transcript_path")), "/zcode-claude-hook-"),
 		strings.HasPrefix(p.text("model"), "builtin:"):
 		return zcode
+	case fromCodex(), strings.HasPrefix(path.Base(base.Slash(p.text("transcript_path"))), "rollout-"):
+		return codex
 	case os.Getenv("CLAUDE_PLUGIN_ROOT") != "":
 		return plugin
 	}
 	return script
 }
 
+// fromCodex: PLUGIN_ROOT alone proves nothing, any shell may export one. Codex sets
+// it and CLAUDE_PLUGIN_ROOT to the same folder.
+func fromCodex() bool {
+	root := os.Getenv("PLUGIN_ROOT")
+	return root != "" && root == os.Getenv("CLAUDE_PLUGIN_ROOT")
+}
+
+// isClaude: only Claude Code has the settings relevio changes and the transcripts
+// its archive reads.
+func isClaude(host string) bool { return host == script || host == plugin }
+
 // kickoffOf is the name of the kickoff command: Claude Code puts a prefix on a
 // plugin's commands, ZCode does not.
 func kickoffOf(host string) string {
-	if host == plugin {
+	switch host {
+	case plugin:
 		return "/relevio:kickoff"
+	case codex:
+		return "relevio's kickoff"
 	}
 	return "/kickoff"
 }
@@ -203,19 +222,10 @@ from urllib.parse import quote
 con = sqlite3.connect('file:%s?mode=ro' % quote(sys.argv[1]), uri=True)
 `
 
-// archiveScript is relevio-archive.sh, or "" where it cannot run. It is still a
-// bash program, and Windows is not offered it yet. It reads only Claude Code's
-// transcripts: not ZCode's, nor a host that names none.
-func archiveScript(host, transcript, scripts string) string {
-	file := scripts + "/relevio-archive.sh"
-	if base.OnWindows || host == zcode || transcript == "" || scripts == "" || !readable(file) {
-		return ""
-	}
-	if _, err := exec.LookPath("bash"); err != nil {
-		return ""
-	}
-	return file
-}
+// archives says whether the encrypted archive has anything to do with this
+// session: it keeps only Claude Code's transcripts, not ZCode's or Codex's, nor
+// those of a host that names none.
+func archives(host, transcript string) bool { return isClaude(host) && transcript != "" }
 
 // commandsDir is beside the scripts in both ways of installing relevio.
 func commandsDir(scripts string) string { return path.Dir(scripts) + "/commands" }

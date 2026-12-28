@@ -216,12 +216,12 @@ func TestWindowsPaths(t *testing.T) {
 	}
 }
 
-func TestNoArchiveOnWindows(t *testing.T) {
-	dir := sandbox(t)
-	write(t, dir+"/scripts/relevio-archive.sh", "exit 0\n")
-	asWindows(t)
-	if got := archiveScript(script, "/t.jsonl", dir+"/scripts"); got != "" {
-		t.Errorf("the archive is offered on Windows: %s", got)
+func TestWhatIsArchived(t *testing.T) {
+	if !archives(script, "/t.jsonl") || !archives(plugin, "/t.jsonl") {
+		t.Error("a Claude Code session is left out")
+	}
+	if archives(zcode, "/t.jsonl") || archives(codex, "/t.jsonl") || archives(script, "") {
+		t.Error("a session that is not Claude Code's is archived")
 	}
 }
 
@@ -289,5 +289,58 @@ func TestMeterSpeaksOncePerBand(t *testing.T) {
 	}
 	if !strings.Contains(first.String(), "Time to close the session") || second.Len() != 0 {
 		t.Errorf("first %q, second %q", first.String(), second.String())
+	}
+}
+
+func TestCodexIsReadFromItsOwnRecords(t *testing.T) {
+	dir := sandbox(t)
+	t.Setenv("PLUGIN_ROOT", "")
+	t.Setenv("CLAUDE_PLUGIN_ROOT", dir)
+	file := dir + "/rollout-2026-12-28T10-00-00-0199.jsonl"
+	count := func(info string) string {
+		return `{"timestamp":"x","type":"event_msg","payload":{"type":"token_count","info":` + info + `}}` + "\n"
+	}
+	write(t, file, count(`{"total_token_usage":{"total_tokens":900000},"last_token_usage":{"total_tokens":210000},"model_context_window":258400}`)+
+		`{"type":"response_item","payload":{"type":"function_call_output","output":"{\"type\":\"token_count\"}"}}`+"\n"+count("null"))
+	used, window, err := codexUsage(file)
+	if err != nil || used != 210000 || window != 258400 {
+		t.Errorf("used %d of %d, %v", used, window, err)
+	}
+	p := payload{"session_id": json.RawMessage(`"cx1"`), "transcript_path": json.RawMessage(`"` + file + `"`), "model": json.RawMessage(`"gpt-5.5"`)}
+	if got := hostOf(p); got != codex {
+		t.Fatalf("host %q", got)
+	}
+	var out strings.Builder
+	if err := contextWarn(p, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.Contains(got, "81% of your context window used: 210000 of 258400") || !strings.Contains(got, "NEW Codex session") || strings.Contains(got, "/rename") {
+		t.Errorf("got %s", got)
+	}
+	out.Reset()
+	if err := sessionStart(p, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); strings.Contains(got, "SETTINGS") || strings.Contains(got, "ARCHIVE") || strings.Contains(got, "/relevio:kickoff") {
+		t.Errorf("a Codex session got Claude Code's words: %s", got)
+	}
+	if _, err := os.Stat(dir + "/settings.json"); err == nil {
+		t.Error("Claude Code's settings were written from Codex")
+	}
+	// Past the size Codex gives, which keeps a margin: no 1M window is made up.
+	write(t, file, count(`{"last_token_usage":{"total_tokens":262000},"model_context_window":258400}`))
+	p["session_id"] = json.RawMessage(`"cx2"`)
+	out.Reset()
+	if err := contextWarn(p, &out); err != nil || !strings.Contains(out.String(), "STOP: 101%") {
+		t.Errorf("%v: %s", err, out.String())
+	}
+	other := payload{"transcript_path": json.RawMessage(`"/x/abc.jsonl"`)}
+	t.Setenv("PLUGIN_ROOT", "/somebody/elses/variable")
+	if got := hostOf(other); got != plugin {
+		t.Errorf("a PLUGIN_ROOT of the user's makes the host %q", got)
+	}
+	t.Setenv("PLUGIN_ROOT", dir)
+	if got := hostOf(other); got != codex {
+		t.Errorf("Codex's own variables give host %q", got)
 	}
 }

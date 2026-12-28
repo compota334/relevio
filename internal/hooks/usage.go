@@ -20,31 +20,72 @@ const firstPiece = 256 << 10
 // a transcript reaches tens of MB, so it is read from its end, in growing
 // pieces, until one holds an answer.
 func lastAnswer(transcript string) (used int64, model string, err error) {
-	f, err := os.Open(transcript)
+	err = fromTheEnd(transcript, func(line []byte) (found bool) {
+		used, model, found = answer(line)
+		return found
+	})
+	return used, model, err
+}
+
+// fromTheEnd gives the lines of a file to read, the last one first, until it says
+// it has found what it wanted.
+func fromTheEnd(file string, read func(line []byte) bool) error {
+	f, err := os.Open(file)
 	if err != nil {
-		return 0, "", err
+		return err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return 0, "", err
+		return err
 	}
 	for piece := int64(firstPiece); ; piece *= 4 {
 		start := max(info.Size()-piece, 0)
 		data := make([]byte, info.Size()-start)
 		n, err := f.ReadAt(data, start)
 		if err != nil && err != io.EOF {
-			return 0, "", err
+			return err
 		}
 		for _, line := range slices.Backward(bytes.Split(data[:n], []byte("\n"))) {
-			if used, model, ok := answer(line); ok {
-				return used, model, nil
+			if read(line) {
+				return nil
 			}
 		}
 		if start == 0 {
-			return 0, "", nil
+			return nil
 		}
 	}
+}
+
+// codexUsage reads what a Codex session holds in its context and the size of its
+// window. Codex writes both after each answer of the model, so no table of models
+// is needed (codex-rs/protocol, TokenUsageInfo, rust-v0.180.0). last_token_usage
+// is the last call, which is the context; total_token_usage adds up every call.
+func codexUsage(transcript string) (used, window int64, err error) {
+	err = fromTheEnd(transcript, func(line []byte) bool {
+		if !bytes.Contains(line, []byte(`"token_count"`)) {
+			return false
+		}
+		var record struct {
+			Type    string
+			Payload struct {
+				Type string
+				Info *struct {
+					Last struct {
+						Total int64 `json:"total_tokens"`
+					} `json:"last_token_usage"`
+					Window int64 `json:"model_context_window"`
+				}
+			}
+		}
+		if json.Unmarshal(line, &record) != nil || record.Type != "event_msg" || record.Payload.Type != "token_count" ||
+			record.Payload.Info == nil || record.Payload.Info.Last.Total <= 0 {
+			return false
+		}
+		used, window = record.Payload.Info.Last.Total, max(record.Payload.Info.Window, 0)
+		return true
+	})
+	return used, window, err
 }
 
 // answer reads one line of a transcript. Skipped: anything that is not an

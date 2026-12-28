@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/compota334/relevio/internal/archive"
 	"github.com/compota334/relevio/internal/base"
 )
 
@@ -114,7 +114,7 @@ func (o *opening) core(first, where, subagent string) error {
 
 	// One notice slot: the settings notice first, else the archive's.
 	settings := ""
-	if o.host != zcode && o.transcript != "" {
+	if isClaude(o.host) && o.transcript != "" {
 		settings = ensureSettings(isPlugin)
 	}
 	archive := o.archive(settings == "")
@@ -156,20 +156,11 @@ func (o *opening) canMeasure() bool {
 
 // archive sweeps this repository's sessions into the encrypted archive, in the
 // background, and returns its notice: a background run cannot speak for itself.
-// relevio-archive.sh does all of it. Its exit code is not read, as its status
-// file already tells of a failure.
 func (o *opening) archive(notice bool) string {
-	file := archiveScript(o.host, o.transcript, o.scripts)
-	if file == "" {
+	if !archives(o.host, o.transcript) {
 		return ""
 	}
-	args := []string{file, "session-start", "--project", o.project, "--transcript", o.transcript}
-	if !notice {
-		args = append(args, "--no-notice")
-	}
-	out, _ := exec.Command("bash", args...).Output()
-	line, _, _ := strings.Cut(string(out), "\n")
-	return line
+	return archive.SessionStart(o.project, o.transcript, notice)
 }
 
 // closedBy is the newest handoff whose Resume field names this session, made
@@ -265,12 +256,22 @@ func (o *opening) recordStart() string {
 	}
 	err = os.MkdirAll(dir, 0o777)
 	if err == nil {
-		err = os.WriteFile(dir+"/"+o.session, []byte(num(start)+" "+at+"\n"), 0o666)
+		err = os.WriteFile(dir+"/"+o.session, []byte(strings.TrimRight(num(start)+" "+at, " ")+hostMark(o.host)+"\n"), 0o666)
 	}
 	if err != nil {
 		line += " relevio could not record when this session started (in " + dir + "), so a handoff will have to be given the start by hand; mention it to the user if a handoff comes up."
 	}
 	return line
+}
+
+// hostMark goes at the end of a Codex session's start record. The script that writes
+// the handoff cannot see the host, and a Codex id has the form of a Claude Code one
+// (ZCode's sess_ ids tell themselves apart).
+func hostMark(host string) string {
+	if host == codex {
+		return " " + codex
+	}
+	return ""
 }
 
 // transcriptStart is the earliest time in a transcript, in seconds, or 0. Its

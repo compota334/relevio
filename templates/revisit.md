@@ -23,6 +23,9 @@ session title; if empty, ask what the user is looking for).
 
    (run from this project's root; in the Claude Code UI the user can instead
    just click the conversation with that name in the session list).
+   When the `Resume:` line begins with `codex resume`, the session ran in Codex:
+   give `codex resume <session-id>` instead, built from the id alone. The
+   encrypted archive below never holds it.
    If `claude --resume` answers that the session is not found (Claude Code
    deletes old conversations), look it up in relevio's encrypted archive.
    `$S` is the path on relevio's "WHERE THE SCRIPTS ARE" line, used verbatim:
@@ -31,10 +34,12 @@ session title; if empty, ask what the user is looking for).
 
    If it is listed, read the archive's guide first
    (`bash "$S/relevio-archive.sh" guide`): it says how to tell the user which
-   key to use and how to paste it. Then have the user run this in THEIR
-   terminal (it asks for their passphrase); never type the key for them:
+   key to use and how to paste it. Then have the user run its `restore` in
+   THEIR terminal (it asks for their passphrase); never type the key for them.
+   The command starts as the guide's `Script:` line does, which is not the same
+   on Windows:
 
-       bash "$S/relevio-archive.sh" restore <session-id>
+       <the guide's Script line> restore <session-id>
 
    It prints the exact `cd ... && claude --resume` line to use next. If it is
    not listed, say the conversation is gone and the handoff is what remains.

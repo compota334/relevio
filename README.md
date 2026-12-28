@@ -76,8 +76,6 @@ it says so.
 - Your sessions are short and unrelated: there is no baton to pass.
 - You want search over everything you ever did: a memory tool such as
   claude-mem does that.
-- You are on Windows and need the encrypted archive: it does not run there yet.
-  Everything else does.
 - You want sessions to go on by themselves past the window: relevio turns the
   automatic summary off on purpose.
 
@@ -121,11 +119,7 @@ every handoff on every branch:
 | `.claude/scripts/relevio-areas.sh` | Derives a handoff's `Areas:` value from a commit range, for fixing a header by hand. At close-out `relevio-header.sh` computes it with the same code, so the inclusive-range subtlety is handled in one place. |
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
 | `.claude/scripts/relevio-migrate.sh` | One-time conversion of pre-v0.22 handoff headers. Run once per repo when upgrading. |
-| `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget. See [Archiving every conversation](#archiving-every-conversation). |
-| `.claude/scripts/relevio-archive-remote.sh` | Part of the archive: the encrypted copy off this machine (remote, push, verify, pull). Sourced, never run on its own. |
-| `.claude/scripts/relevio-archive-stamps.sh` | Part of the archive: timestamps (stamp, proof, proof-check). Sourced, never run on its own. |
-| `.claude/scripts/relevio-ots-helper.py` | Reads an OpenTimestamps proof without a Bitcoin node; run only with the archive's own Python. |
-| `.claude/scripts/relevio-handoffs-lib.sh` | Helpers shared by the archive scripts (sourced, not run). |
+| `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget, the copy off this machine and the timestamps. See [Archiving every conversation](#archiving-every-conversation). |
 | `docs/handoff/README.md` | A short note for whoever opens the folder without knowing relevio. Written once, with the first handoff. |
 
 > **About `docs/handoff/` in this repository:** relevio is developed with
@@ -149,11 +143,11 @@ every handoff on every branch:
   new user requests stay welcome at any size. Writing the handoff is
   explicitly NOT asked for yet.
 - **Close before the wall.** At 80% the full close-out checklist arrives (its
-  first appearance: nothing before it teaches the close-out): bring the work
-  to a coherent stopping point, then a dated handoff with commit hashes,
-  lessons and pending work in order, the regenerated index, the commit and
-  push (after the handoff, never cutting work mid-change), and literal
-  copy-paste instructions for the human.
+  first appearance: nothing before it teaches the close-out): close the agents
+  still running, bring the work to a coherent stopping point, then a dated
+  handoff with commit hashes, lessons and pending work in order, the
+  regenerated index, the commit and push (after the handoff, never cutting work
+  mid-change), and literal copy-paste instructions for the human.
 - **Never work in an archived session.** A conversation closed with a handoff
   is an archive to ask questions of. One that was merely interrupted (the app
   or the computer restarted mid-work) is not: the agent carries on where it
@@ -387,7 +381,8 @@ new session, first message: /kickoff, with your task if you have one
   -> hook at 70%: the sweet spot. Max understanding loaded + plenty of free
      window: finish and polish what is open, new requests welcome at any
      size; the handoff is explicitly NOT asked for yet
-  -> hook at 80%: the full close-out checklist arrives, its first appearance;
+  -> hook at 80%: the full close-out checklist arrives, its first appearance,
+     starting with closing the agents still running;
      there are still ~200k free tokens, so it says no rushing, and the
      commit comes AFTER the handoff, never cutting work mid-change
   -> agent writes docs/handoff/YYYY-MM-DD_<short-title>.md (same title as the
@@ -480,6 +475,24 @@ recognized by the same window table, with no extra setup.
 The measurements behind the port are in
 [docs/2026-08-26_zcode-investigation.md](docs/2026-08-26_zcode-investigation.md).
 
+### Codex (experimental)
+
+OpenAI's Codex CLI installs Claude Code plugins as they are: `/plugins`, add the
+`compota334/relevio` marketplace, install relevio, and approve its hooks when Codex
+asks (it runs none before that). Codex writes down the exact size of its window, so
+the percentages need no table of models. What differs there:
+
+- The close-out names no `/rename`, and the handoff's `Resume` line is
+  `codex resume <id>`.
+- Codex summarizes a conversation at 90% of its window and has no switch to turn
+  that off. The handoff is asked for at 80%, before that.
+- relevio changes no setting of Codex, and the encrypted archive does not keep its
+  conversations.
+
+It was written from Codex's source and documentation (0.180.0) and checked against
+real session files, not yet inside a running Codex. On Windows, Codex runs hooks
+through `cmd.exe`, where relevio's are not expected to start.
+
 ## Archiving every conversation
 
 relevio keeps an **encrypted copy of every conversation** in `~/.relevio/`,
@@ -495,8 +508,8 @@ opens it again.
 - Optional: an encrypted copy off this machine (a synced folder, Google Drive,
   or an S3 bucket such as Backblaze B2), and timestamps in Bitcoin that prove a
   conversation existed by a given date.
-- It needs `age` (Linux: `sudo apt install age`, macOS: `brew install age bash`),
-  and does not run on Windows yet.
+- It runs on Linux, macOS and Windows with nothing else to install; only a
+  copy in the cloud needs `rclone`.
   Set it up once from your own terminal: `relevio-archive.sh setup` (your AI
   assistant can open the terminal with the command ready; you type only the
   passphrase).
