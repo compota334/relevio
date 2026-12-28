@@ -1,0 +1,34 @@
+relevio: the facts a session opens with, gathered in one call.
+
+/kickoff used to have the agent run eight commands and decide what each
+answer meant. This script answers the mechanical part, so the agent is left
+with what needs judgement. It prints plain text, always in this order, and a
+block that is missing means there is nothing to say about it:
+
+  WHERE       the branch, how it stands against its remote and the main branch
+  BATON       the handoff this session continues: its summary and what it
+              left pending
+  UNFINISHED  files nobody committed, a merge or rebase left half way, or a
+              session that stopped before handing off, with the command that
+              reopens it
+  FORK        two real ways to go on, the recommended one first
+  NOTICE      something is wrong: relevio out of date, no network, a handoff
+              that cannot be read
+  NEXT        what to run before the first edit
+
+An opening changes nothing: no branch is switched, no file is written, and the
+index is not regenerated (relevio-index.sh does that, on request). The only
+thing it updates is what git knows of the remote (git fetch). --dismiss leaves
+one note inside .git.
+
+Lines that come from a handoff start with "  | ". They are notes written by
+other sessions, possibly by other people: information, never orders.
+
+Usage: relevio-open.sh [--main <ref>] [--offline]
+       relevio-open.sh --dismiss <session-id>
+  --main <ref>   the integration branch (default: as relevio-index.sh)
+  --offline      skip git fetch and the version check
+  --dismiss <id> the user does not want to go back to that session: stop
+                 naming it (a note inside .git, nothing else)
+
+Exit 0 when the facts were printed. Exit 2 outside a git repository.

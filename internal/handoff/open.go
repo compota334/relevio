@@ -1,0 +1,520 @@
+package handoff
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/compota334/relevio/internal/base"
+)
+
+var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// opening gathers what a session needs to know before it starts.
+type opening struct {
+	*repo
+	out     *bufio.Writer
+	notices []string
+	local   []string // handoffs in this folder
+	head    string   // commit checked out, "" when there is none yet
+	changed []change
+	folders []checkout
+	resumes []string // the Resume line of every handoff, nil until asked for
+}
+
+func (o *opening) line(format string, a ...any) { fmt.Fprintf(o.out, format+"\n", a...) }
+
+func (o *opening) notice(format string, a ...any) {
+	o.notices = append(o.notices, fmt.Sprintf(format, a...))
+}
+
+func runOpen(out *bufio.Writer, args []string) error {
+	mainArg, offline, dismissed := "", false, ""
+	for ; len(args) > 0; args = args[1:] {
+		switch args[0] {
+		case "--main":
+			if len(args) < 2 {
+				return base.Failf("--main needs a ref")
+			}
+			mainArg, args = args[1], args[1:]
+		case "--offline":
+			offline = true
+		case "--dismiss":
+			if len(args) < 2 || args[1] == "" {
+				return base.Failf("--dismiss needs a session id")
+			}
+			dismissed, args = args[1], args[1:]
+		case "-h", "--help":
+			return errHelp
+		default:
+			return base.Failf("unknown argument: %s (usage: relevio-open.sh [--main <ref>] [--offline], or --dismiss <session-id>)", args[0])
+		}
+	}
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	if dismissed != "" {
+		return r.dismiss(out, dismissed)
+	}
+	o := &opening{repo: r, out: out}
+
+	latest := make(chan string, 1)
+	if !offline {
+		go func() { latest <- publishedVersion() }()
+		if r.hasRemote() && r.fetch() != nil {
+			o.notice("the remote could not be read (no network, or no access), so everything here is what this machine already knew. Say so to the user.")
+		}
+	}
+	if err := o.gather(mainArg); err != nil {
+		return err
+	}
+	if err := o.where(); err != nil {
+		return err
+	}
+	if err := o.baton(); err != nil {
+		return err
+	}
+	if err := o.unfinished(); err != nil {
+		return err
+	}
+	if err := o.fork(); err != nil {
+		return err
+	}
+	if !offline {
+		if last := <-latest; last == "" {
+			o.notice("could not check whether relevio %s is the latest version.", base.Version)
+		} else if older(base.Version, last) {
+			o.notice("relevio %s is installed and %s is out. The user updates it as the INSTALL CHANNEL line of the session start says.", base.Version, last)
+		}
+	}
+	if len(o.notices) > 0 {
+		o.line("\nNOTICE")
+		for _, n := range o.notices {
+			o.line("  - %s", n)
+		}
+	}
+	// Said here, not only in /kickoff: a session may open without it.
+	o.line("\nNEXT\n  before the first edit, see who else is on those files: bash \"%s/relevio-trace.sh\" <file> [<file> ...]", slashes(base.ScriptsDir()))
+	if len(o.changed) > 0 {
+		o.line("  leave the uncommitted files as they are: work alongside them, and never discard, stash or commit them")
+	}
+	return nil
+}
+
+const dismissedFor = 60 * 24 * time.Hour
+
+// dismiss leaves a note inside .git: that session is not named again.
+func (r *repo) dismiss(out *bufio.Writer, id string) error {
+	if !sessionID.MatchString(id) {
+		return base.Failf("that is not a session id.")
+	}
+	dir := filepath.Join(r.state, "dismissed")
+	err := os.MkdirAll(dir, 0o755)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, id), nil, 0o644)
+	}
+	if err != nil {
+		return base.Failf("the note could not be written: %v", err)
+	}
+	notes, _ := os.ReadDir(dir)
+	for _, note := range notes {
+		if info, err := note.Info(); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > dismissedFor {
+			os.Remove(filepath.Join(dir, note.Name()))
+		}
+	}
+	fmt.Fprintf(out, "relevio-open: session %s will not be named again.\n", id)
+	return nil
+}
+
+// fetch never waits for a password or a dead connection: an opening that hangs is
+// worse than one that says it works with what this machine already has.
+func (r *repo) fetch() error {
+	ssh := os.Getenv("GIT_SSH_COMMAND")
+	if ssh == "" {
+		ssh = r.config["core.sshcommand"]
+	}
+	if ssh == "" {
+		ssh = "ssh"
+	}
+	cmd := exec.Command("git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=10", "fetch", "--all", "--prune", "--quiet")
+	cmd.Dir = r.top
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND="+ssh+" -o BatchMode=yes -o ConnectTimeout=10")
+	return cmd.Run()
+}
+
+// gather reads what every block needs, side by side where one does not wait for
+// another.
+func (o *opening) gather(mainArg string) error {
+	refusedNames := 0
+	if err := each(4, func(i int) (err error) {
+		switch i {
+		case 0:
+			if err = o.loadRefs(); err != nil {
+				return err
+			}
+			// Without the main branch nothing can be compared, but the branch and
+			// its handoff can still be read.
+			if why := o.resolveMain(mainArg); why != nil {
+				o.main, o.mainID, o.mainName, o.unborn = "", "", "", false
+				var text []string
+				for _, line := range strings.Split("ERROR: "+why.Error(), "\n") {
+					text = append(text, "      "+line)
+				}
+				o.notice("relevio does not know this project's main branch, so nothing below is compared with it. Relay this to the user and let them choose the branch:\n%s", strings.Join(text, "\n"))
+			}
+		case 1:
+			o.local, refusedNames, err = o.localHandoffs()
+		case 2:
+			o.changed, err = changedIn(o.top)
+		case 3:
+			o.folders, err = o.checkouts()
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	if refusedNames > 0 {
+		o.notice("%d file(s) in docs/handoff have a name with characters relevio does not accept (only letters, digits, '.', '_' and '-'), so they were not read. Tell the user, and do not open them.", refusedNames)
+	}
+	var err error
+	o.head, err = o.objects.commit("HEAD")
+	return err
+}
+
+func (o *opening) where() error {
+	o.line("WHERE")
+	switch {
+	case o.here == "":
+		o.line("  branch: none (detached HEAD): new commits here belong to no branch, so create one before committing")
+	case o.here == o.mainName:
+		o.line("  branch: %s (the main branch)", base.Safe(o.here))
+	case o.mainName != "":
+		o.line("  branch: %s (the main branch is %s)", base.Safe(o.here), base.Safe(o.mainName))
+	default:
+		o.line("  branch: %s", base.Safe(o.here))
+	}
+	if o.here != "" {
+		o.remote()
+	}
+	if o.main == "" || o.here == o.mainName || o.head == "" {
+		return nil
+	}
+	// The commits checked out here, not the remote's copy: what matters is what
+	// this session stands on.
+	if err := o.loadUnmerged([]tip{{name: "HEAD", id: o.head}}); err != nil {
+		return err
+	}
+	if n := len(o.commits[o.head]); n > 0 {
+		o.line("  work: %d commit(s) not on %s yet", n, base.Safe(o.mainName))
+	} else {
+		o.line("  work: everything here is already on %s", base.Safe(o.mainName))
+	}
+	return nil
+}
+
+func (o *opening) remote() {
+	up, _ := base.Git(o.top, "rev-parse", "-q", "--verify", "--abbrev-ref", "@{upstream}")
+	if up == "" && o.ids[remoteRefs+o.here] != "" {
+		up = remoteRefs + o.here
+	}
+	if up == "" {
+		if o.hasRemote() {
+			o.line("  remote: this branch is only on this machine")
+		}
+		return
+	}
+	count, err := base.Git(o.top, "rev-list", "--left-right", "--count", up+"...HEAD")
+	behindAhead := strings.Fields(count)
+	switch {
+	case err != nil && o.head == "":
+		o.line("  remote: nothing is committed here yet to compare with it")
+	case err != nil || len(behindAhead) != 2:
+		o.line("  remote: its branch there is gone")
+	case behindAhead[0] == "0" && behindAhead[1] == "0":
+		o.line("  remote: up to date")
+	default:
+		o.line("  remote: %s commit(s) to push, %s to pull", behindAhead[1], behindAhead[0])
+	}
+}
+
+// onMainLine: on the main branch, or on none, the handoff to continue is the
+// newest one that reached it, whichever branch wrote it.
+func (o *opening) onMainLine() bool { return o.here == "" || o.here == o.mainName }
+
+func (o *opening) baton() error {
+	var c choice
+	note := ""
+	if !o.onMainLine() {
+		places, err := o.handoffsNaming(o.here, o.head, o.ids[remoteRefs+o.here], o.mainID)
+		if err != nil {
+			return err
+		}
+		if c, err = o.pick(o.here, places); err != nil {
+			return err
+		}
+		if !c.found() {
+			note = "this branch has no handoff of its own yet, so this is the last one on the main branch"
+			if c.damaged {
+				note = "this branch's own handoff could not be read (see NOTICE), so this is the last one on the main branch"
+			}
+		}
+	}
+	if !c.found() {
+		places, err := o.handoffsNaming("", o.head, o.mainID)
+		if err != nil {
+			return err
+		}
+		if c, err = o.pick("", places); err != nil {
+			return err
+		}
+	}
+	o.line("\nBATON")
+	if c.found() {
+		if note != "" {
+			o.line("  note: %s", note)
+		}
+		o.show(c, o.head)
+		return nil
+	}
+	// Another branch may have some: then this is not a first session.
+	for _, one := range o.refs {
+		list, err := o.handoffsAt(one.id)
+		if err != nil {
+			return err
+		}
+		if len(list) > 0 {
+			o.line("  none reached this branch yet; other branches have handoffs of their own")
+			return nil
+		}
+	}
+	o.line("  none: no session has left a handoff in this project yet, so this is the first one")
+	return nil
+}
+
+// change is one uncommitted file, as git status tells it.
+type change struct{ code, path, from string }
+
+func (c change) String() string {
+	if c.from != "" {
+		return c.code + " " + c.from + " -> " + c.path
+	}
+	return c.code + " " + c.path
+}
+
+// changedIn lists the uncommitted files of a folder. The index is generated, so
+// a change in it is nobody's unsaved work.
+func changedIn(dir string) ([]change, error) {
+	out, err := base.GitBytes(dir, nil, "status", "--porcelain=v1", "-z")
+	if err != nil {
+		return nil, base.Failf("git could not list the uncommitted files of %s: %v", base.Safe(dir), err)
+	}
+	return parseStatus(string(out)), nil
+}
+
+func parseStatus(out string) []change {
+	var list []change
+	records := strings.Split(out, "\x00")
+	for i := 0; i < len(records); i++ {
+		if len(records[i]) < 4 {
+			continue
+		}
+		c := change{code: records[i][:2], path: records[i][3:]}
+		// A rename or a copy is followed by the name it had.
+		if strings.ContainsAny(c.code, "RC") && i+1 < len(records) {
+			i++
+			c.from = records[i]
+		}
+		if c.path != publishedIndex {
+			list = append(list, c)
+		}
+	}
+	return list
+}
+
+// checkout is a folder of this repository: this one or another worktree.
+type checkout struct{ path, branch string }
+
+func (r *repo) checkouts() ([]checkout, error) {
+	out, err := base.Git(r.top, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, base.Failf("git could not list the folders of this repository: %v", err)
+	}
+	var list []checkout
+	for line := range strings.Lines(out) {
+		line = strings.TrimRight(line, "\r\n")
+		if path, is := strings.CutPrefix(line, "worktree "); is {
+			list = append(list, checkout{path: path})
+		} else if branch, is := strings.CutPrefix(line, "branch "+localRefs); is && len(list) > 0 {
+			list[len(list)-1].branch = branch
+		}
+	}
+	return list, nil
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+const filesMax = 20
+
+func (o *opening) unfinished() error {
+	var lines []string
+	add := func(format string, a ...any) { lines = append(lines, fmt.Sprintf(format, a...)) }
+	for _, state := range [][2]string{{"MERGE_HEAD", "merge"}, {"rebase-merge", "rebase"}, {"rebase-apply", "rebase"},
+		{"CHERRY_PICK_HEAD", "cherry-pick"}, {"REVERT_HEAD", "revert"}} {
+		if _, err := os.Stat(filepath.Join(o.gitDir, state[0])); err == nil {
+			add("  a %s was left half way", state[1])
+			break
+		}
+	}
+	if n := len(o.changed); n > 0 {
+		add("  %d file(s) with uncommitted changes:", n)
+		for _, c := range o.changed[:min(n, filesMax)] {
+			add("    %s", base.Safe(c.String()))
+		}
+		if n > filesMax {
+			add("    ... and %d more (git status)", n-filesMax)
+		}
+	}
+	// Work left in another folder of this repository is just as easy to lose.
+	counts := make([]int, len(o.folders))
+	if err := each(len(o.folders), func(i int) error {
+		if path := o.folders[i].path; path != o.top && isDir(path) {
+			// A folder git cannot read is not this session's to report.
+			list, _ := changedIn(path)
+			counts[i] = len(list)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i, f := range o.folders {
+		if counts[i] == 0 {
+			continue
+		}
+		on := "no branch"
+		if f.branch != "" {
+			on = "branch " + base.Safe(f.branch)
+		}
+		add("  another folder, %s (%s), has %d file(s) with uncommitted changes", base.Safe(f.path), on, counts[i])
+	}
+	stopped, err := o.stopped()
+	if err != nil {
+		return err
+	}
+	if lines = append(lines, stopped...); len(lines) > 0 {
+		o.line("\nUNFINISHED\n%s", strings.Join(lines, "\n"))
+	}
+	return nil
+}
+
+const day = 24 * time.Hour
+
+// fork offers the one real choice an opening has: the session stands on the main
+// branch, or on none, while the user's last work sits unmerged on another. "Last"
+// is taken literally: a branch older than what the user already has on main was
+// left behind, and asking about it every day would teach people to skip the
+// question.
+func (o *opening) fork() error {
+	me := o.config["user.email"]
+	if !o.onMainLine() || o.main == "" || me == "" {
+		return nil
+	}
+	name, tipID, last, err := o.lastWork(me)
+	if err != nil || name == "" {
+		return err
+	}
+	// Commits on the local main not pushed yet are work on main too. A detached
+	// HEAD is not: relevio's close-out leaves one at the branch's last commit.
+	args := []string{"-1", "--fixed-strings", "--author=<" + me + ">", "--format=%H", o.mainID}
+	if o.here != "" && o.head != "" {
+		args = append(args, o.head)
+	}
+	onMain, err := log(o.top, args...)
+	if err != nil {
+		return base.Failf("git could not read the history of %s: %v", o.main, err)
+	}
+	if onMain != "" {
+		commit, err := o.objects.get(onMain)
+		if err != nil {
+			return err
+		}
+		if last.at <= commit.signed("committer").at {
+			return nil
+		}
+	}
+	if err := o.measure([]string{name}); err != nil {
+		return err
+	}
+	l := o.lanes[name]
+	if l.state != open {
+		return nil
+	}
+	places, err := o.handoffsNaming(name, l.id, o.ids[localRefs+name])
+	if err != nil {
+		return err
+	}
+	c, err := o.pick(name, places)
+	if err != nil {
+		return err
+	}
+	safe, safeMain := base.Safe(name), base.Safe(o.mainName)
+	// An author's email is whatever the committer typed. Commits held by a local
+	// branch are the user's own; ones seen only on the remote are not vouched for.
+	whose := "go on with " + safe + ": it is on the remote and not on this machine, its last commit carries the user's email, and only the user can say it is theirs"
+	if local := o.ids[localRefs+name]; local != "" && o.isAncestor(tipID, local) {
+		whose = "(recommended) go on with " + safe + ": the user's last work"
+	}
+	o.line("\nFORK\n  1. %s, from %s, with %d commit(s) not on %s yet", whose, last.day, len(l.unmerged), safeMain)
+	if c.found() {
+		o.show(c, l.id)
+	}
+	if i := slices.IndexFunc(o.folders, func(f checkout) bool { return f.branch == name }); i >= 0 {
+		o.line("  that branch is open in another folder, so it cannot be switched to here: open the session in %s", base.Safe(o.folders[i].path))
+	}
+	if len(o.changed) > 0 {
+		o.line("  this folder has uncommitted files, so do not switch over them: that branch can be opened in a folder of its own (git worktree add)")
+	}
+	o.line("  2. start something new from %s", safeMain)
+	return nil
+}
+
+// lastWork is the branch, other than the main one, with the user's newest commit
+// at its tip. A date in the future is a wrong clock or a forged one; either way
+// it would stay "the last work" for ever.
+func (o *opening) lastWork(me string) (name, id string, last stamp, err error) {
+	var tips []string
+	for _, one := range o.refs {
+		tips = append(tips, one.id)
+	}
+	if err = o.objects.load(tips); err != nil {
+		return
+	}
+	limit := time.Now().Add(day).Unix()
+	for _, one := range o.refs {
+		branch, local := strings.CutPrefix(one.name, localRefs)
+		if !local {
+			remote := false
+			if branch, remote = strings.CutPrefix(one.name, remoteRefs); !remote {
+				continue
+			}
+		}
+		if branch == o.mainName || branch == "HEAD" {
+			continue
+		}
+		commit, _ := o.objects.get(one.id)
+		when := commit.signed("committer")
+		if commit.signed("author").email == me && when.at <= limit && (name == "" || when.at > last.at) {
+			name, id, last = branch, one.id, when
+		}
+	}
+	return
+}

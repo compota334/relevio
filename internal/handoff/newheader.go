@@ -1,0 +1,192 @@
+package handoff
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/compota334/relevio/internal/base"
+)
+
+var (
+	claudeID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	zcodeID  = regexp.MustCompile(`^sess_[A-Za-z0-9_-]+$`)
+	devName  = regexp.MustCompile(`^[A-Z][A-Z0-9_-]*$`)
+	digits   = regexp.MustCompile(`^[0-9]+$`)
+)
+
+// runHeader prints the header of this session's handoff with everything git and
+// the host already know, and leaves the agent only what needs judgement: written
+// by hand, those fields came from the previous handoff or from a guess.
+func runHeader(out *bufio.Writer, args []string) error {
+	id, noID, since := "", false, ""
+	for ; len(args) > 0; args = args[1:] {
+		switch a := args[0]; {
+		case a == "--since":
+			if len(args) < 2 || args[1] == "" {
+				return base.Failf("--since needs a date")
+			}
+			since, args = args[1], args[1:]
+		case a == "--no-session-id":
+			noID = true
+		case a == "-h" || a == "--help":
+			return errHelp
+		case strings.HasPrefix(a, "-"):
+			return base.Failf("unknown argument: %s (usage: relevio-header.sh <session-id> [--since <date>])", a)
+		case id != "":
+			return base.Failf("more than one session id given")
+		default:
+			id = a
+		}
+	}
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	resume, err := resumeLine(id, noID)
+	if err != nil {
+		return err
+	}
+	dev := r.config["relevio.dev"]
+	if dev == "" {
+		return base.Failf(`relevio does not know this developer's short name, which the Dev field needs, and it will not guess one (a name spelled two ways splits one person's sessions in two). Ask the user for it, then record it once for this clone:
+
+    git config relevio.dev NICO
+
+(their own short name, in capitals).`)
+	}
+	if !devName.MatchString(dev) {
+		return base.Failf(`git config relevio.dev holds "%s", which is not a short name in capitals (letters, digits, '_' or '-', such as NICO or ANA_B). Ask the user for the right one and record it with: git config relevio.dev <NAME>`, base.Safe(dev))
+	}
+	if r.here == "" {
+		return base.Failf("this checkout is on a detached HEAD, so there is no branch to record. A handoff names the branch its work lives on: switch to that branch first (the close-out detaches only AFTER the handoff is pushed).")
+	}
+	start, startedOn, err := r.sessionStart(id, noID, since)
+	if err != nil {
+		return err
+	}
+	// Said out loud, because a mistyped --since is still a date git accepts.
+	fmt.Fprintf(os.Stderr, "relevio-header: counting your commits since %s\n", time.Unix(start, 0).Format("2006-01-02 15:04"))
+	ours, err := r.ownCommits(start, startedOn)
+	if err != nil {
+		return err
+	}
+	commits := "none"
+	if len(ours) > 0 {
+		commits = ours[0] + ".." + ours[len(ours)-1]
+	}
+	// From the session's own commits: the range may hold a teammate's.
+	areas, err := r.areasOfCommits(ours)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, `Session: <fill in: DD-MM-YY short title, the name /rename will give this conversation>
+Date: %s
+Dev: %s
+Branch: %s
+Commits: %s
+Areas: %s
+Resume: %s
+Topics: <fill in: comma-separated lowercase tags>
+Summary: <fill in: one line, and no vertical bar character>
+
+%s`, time.Now().Format(time.DateOnly), dev, r.here, commits, areas, resume, text("outline.md"))
+	return nil
+}
+
+func resumeLine(id string, noID bool) (string, error) {
+	switch {
+	case noID && id != "":
+		return "", base.Failf("give a session id or --no-session-id, not both")
+	case noID:
+		return "unknown (this session had no id to record)", nil
+	case id == "":
+		return "", base.Failf(`no session id given. relevio states it at session start, on the line beginning "SESSION ID". If that line is not in your context, the session began before relevio v0.24.5: rerun with --no-session-id, and say so to the user.`)
+	case claudeID.MatchString(id):
+		return "claude --resume " + id, nil
+	case zcodeID.MatchString(id):
+		return id + " (reopen it from ZCode's session list)", nil
+	}
+	return "", base.Failf(`"%s" is not a session id: a Claude Code id is a UUID, a ZCode id is sess_ followed by letters, digits, '-' and '_'. Use the exact id from the line beginning "SESSION ID".`, base.Safe(id))
+}
+
+// sessionStart is when the session began and, when relevio recorded it, the
+// commit it began on.
+func (r *repo) sessionStart(id string, noID bool, since string) (int64, string, error) {
+	fail := func(format string, a ...any) (int64, string, error) { return 0, "", base.Failf(format, a...) }
+	if since != "" {
+		out, _ := base.Git(r.top, "rev-parse", "--since="+since)
+		at, is := strings.CutPrefix(out, "--max-age=")
+		if n, err := strconv.ParseInt(at, 10, 64); is && err == nil {
+			return n, "", nil
+		}
+		return fail(`git does not read "%s" as a date. Use a form such as "2026-10-15 09:30".`, base.Safe(since))
+	}
+	if noID {
+		return fail(`with --no-session-id there is no start record to read, so give the session's start with --since "<date>" (ask the user if you do not know it).`)
+	}
+	file := filepath.Join(r.state, "sessions", id)
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return fail(`relevio holds no record of when session %s began (it started before relevio v0.24.5 and its transcript gave no start, or it ran in another clone). Ask the user when this session started and rerun with --since "<date>".`, id)
+	}
+	at, startedOn := startRecord(string(content))
+	start, err := strconv.ParseInt(at, 10, 64)
+	if err != nil || !digits.MatchString(at) {
+		return fail(`the start record %s is not a timestamp. Rerun with --since "<date>".`, slashes(file))
+	}
+	if startedOn == "" {
+		return start, "", nil
+	}
+	commit, err := r.objects.commit(startedOn)
+	if err != nil {
+		return 0, "", err
+	}
+	// That boundary is gone: said, instead of counting by time alone.
+	if commit == "" {
+		return fail(`the commit this session started on (%s) no longer exists in this clone, so relevio cannot tell where the session's commits begin. Ask the user when the session started and rerun with --since "<date>".`, base.Safe(startedOn[:min(12, len(startedOn))]))
+	}
+	return start, commit, nil
+}
+
+// startRecord is what the session-start hook writes: when, and on which commit.
+func startRecord(content string) (at, commit string) {
+	line, _, _ := strings.Cut(content, "\n")
+	at, commit, _ = strings.Cut(strings.TrimSpace(line), " ")
+	return at, strings.TrimSpace(commit)
+}
+
+// ownCommits are the ones this user committed since then on the branch's own line
+// of history. What a merge brought in sits on its second parent and is not this
+// session's, even under the same email; the merge itself is only yours in name. A
+// rebase commits yours again with a fresh date, so they still count.
+//
+// The date is a filter, not git's --since: that one may stop at the first commit
+// with an older date, which an amend or a skewed clock leaves in the middle.
+func (r *repo) ownCommits(start int64, startedOn string) ([]string, error) {
+	me := r.config["user.email"]
+	if me == "" {
+		return nil, base.Failf("git has no user.email here, so relevio cannot tell your commits from the ones you pulled. Set it (git config user.email ...) and rerun.")
+	}
+	args := []string{"--first-parent", "--reverse", "--no-merges", "--format=%h%x09%ct%x09%ce", "HEAD"}
+	if startedOn != "" {
+		args = append(args, "^"+startedOn)
+	}
+	out, err := log(r.top, args...)
+	if err != nil {
+		return nil, base.Failf("git could not read this branch's history.")
+	}
+	var ours []string
+	for line := range strings.Lines(out) {
+		f := strings.SplitN(strings.TrimRight(line, "\r\n"), "\t", 3)
+		if at, _ := strconv.ParseInt(f[1], 10, 64); at >= start && f[2] == me {
+			ours = append(ours, f[0])
+		}
+	}
+	return ours, nil
+}

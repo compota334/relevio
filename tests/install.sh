@@ -55,6 +55,13 @@ cd "$(mktemp -d)" || exit 1
 # default place, inside .git, has its own cases (12r).
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=relevio.publishIndex GIT_CONFIG_VALUE_0=true
 MARKS="$XDG_CACHE_HOME/relevio/markers"
+# The suite tests this source, never a published program: it builds one unless
+# it is given one.
+if [ -z "${RELEVIO_BIN:-}" ]; then
+  RELEVIO_BIN="$(mktemp -d)/relevio"
+  ( cd "$REPO" && go build -o "$RELEVIO_BIN" ./cmd/relevio ) || { echo "the relevio program did not build (Go is needed, or RELEVIO_BIN)"; exit 1; }
+fi
+export RELEVIO_BIN
 INSTALLER="$REPO/install.sh"
 UNINSTALLER="$REPO/uninstall.sh"
 FAILURES=0
@@ -350,25 +357,41 @@ rm -rf "$d" "$copy"
 # ceiling: ~8 KB arrives, ~12 KB does not. So every branch stays well under it,
 # and this test fails if anyone grows one past the budget.
 INJECT_BUDGET=6000
-# Without jq the hooks cannot read their payload. A failing hook writes only to
-# its stderr, which nobody reads, so relevio would be off in silence: the
-# session start must say so in valid JSON, and the context hook stay quiet.
-# Both hooks stop at their first line without jq, so bash and cat are all
-# they may find on the PATH.
-nojq="$(mktemp -d)"; mkdir "$nojq/bin"
-for t in bash cat; do ln -s "$(command -v "$t")" "$nojq/bin/$t"; done
-out="$(printf '{"source":"startup","session_id":"nojq-1"}' | env -i HOME="$nojq" PATH="$nojq/bin" bash "$REPO/hooks/session-start.sh" 2>"$nojq/err")"; rc=$?
-check "session-start: without jq it says relevio is off and how to install jq, in valid JSON" \
-  "$rc:$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null | grep -c 'jq is missing.*brew install jq'):$(($(wc -c < "$nojq/err")))" "0:1:0"
-out="$(printf '{"transcript_path":"x","session_id":"nojq-2"}' | env -i HOME="$nojq" PATH="$nojq/bin" bash "$REPO/hooks/context-warn.sh" 2>"$nojq/err")"; rc=$?
-check "context-warn: without jq it stays quiet (the session start already said why)" \
-  "$rc:${#out}:$(($(wc -c < "$nojq/err")))" "0:0:0"
-out="$(printf '{"transcript_path":"x","session_id":"nojq-3"}' | env -i HOME="$nojq" PATH="$nojq/bin" bash "$REPO/hooks/session-end.sh" 2>"$nojq/err")"; rc=$?
-check "session-end: without jq it stays quiet too" \
-  "$rc:${#out}:$(($(wc -c < "$nojq/err")))" "0:0:0"
+# With no program to run (a first session with no network), relevio is off. A
+# failing hook writes only to its stderr, which nobody reads, so the session
+# start must say so, in valid JSON, and the other two stay quiet.
+noprog="$(mktemp -d)"; mkdir -p "$noprog/hooks" "$noprog/scripts" "$noprog/home"
+cp "$REPO"/hooks/*.sh "$noprog/hooks/"; cp "$REPO/scripts/relevio.sh" "$REPO/scripts/relevio-index.sh" "$noprog/scripts/"
+noprog() { printf '{"source":"startup","transcript_path":"x","session_id":"np-1"}' | env -u RELEVIO_BIN HOME="$noprog/home" XDG_CACHE_HOME="$noprog/home/c" "${@:2}" bash "$noprog/hooks/$1.sh" 2>"$noprog/err"; }
+out="$(noprog session-start)"; rc=$?
+check "session-start: with no program it says relevio is off and why, in valid JSON" \
+  "$rc:$(jq -r '.hookSpecificOutput.additionalContext' <<<"$out" | grep -c 'relevio is OFF.*Reinstall relevio'):$(($(wc -c < "$noprog/err")))" "0:1:0"
+for h in context-warn session-end; do
+  out="$(noprog $h)"; rc=$?
+  check "$h: with no program it stays quiet (the session start already said why)" "$rc:${#out}:$(($(wc -c < "$noprog/err")))" "0:0:0"
+done
+# The launcher: a program is used only if it is the one the checksums name.
+case "$OSTYPE" in linux*) np=linux ;; darwin*) np=darwin ;; *) np=windows ;; esac
+case "$HOSTTYPE" in x86_64|amd64) np="$np-amd64" ;; *) np="$np-arm64" ;; esac
+case "$np" in windows*) np="$np.exe" ;; esac
+mkdir "$noprog/pub"; cp "$RELEVIO_BIN" "$noprog/pub/relevio-$np"
+sum_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
+printf '%064d  relevio-%s\n' 0 "$np" > "$noprog/scripts/relevio-checksums.txt"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
+check "launcher: a download that is not the expected one is thrown away, and said" \
+  "$(contains "$out" 'thrown away'):$(find "$noprog/home/c/relevio/bin" -type f | grep -c .)" "yes:0"
+printf '%s  relevio-%s\n' "$(sum_of "$RELEVIO_BIN")" "$np" > "$noprog/scripts/relevio-checksums.txt"
+out="$(noprog context-warn RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
+check "launcher: the meter never downloads" "${#out}:$(find "$noprog/home/c/relevio/bin" -type f | grep -c .)" "0:0"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
+check "launcher: the right one is kept and run" "$(contains "$out" 'relevio session cycle')" "yes"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file:///nowhere")"
+check "launcher: ... and the network is not needed again" "$(contains "$out" 'relevio session cycle')" "yes"
+rm -rf "$noprog"
+check "launcher: its version is the one everything else carries" \
+  "$(sed -n 's/^VERSION=//p' "$REPO/scripts/relevio.sh"):$("$RELEVIO_BIN" version)" "$(tr -d '[:space:]' < "$REPO/VERSION"):$(tr -d '[:space:]' < "$REPO/VERSION")"
 check "kickoff: tells the agent what to do when the folder is not a git repository" \
   "$(for c in commands templates; do grep -c 'git init` advice to the user and STOP' "$REPO/$c/kickoff.md"; done | sort -u)" "1"
-rm -rf "$nojq"
 # A project folder that is not a git repository: the first command a new user
 # runs (/kickoff regenerates the index) must say what to do.
 nogit="$(mktemp -d)"
@@ -964,7 +987,7 @@ out="$(printf '{"source":"startup","transcript_path":"%s"}' "$REPO/VERSION" \
 check "close-out: a plugin install gets the plugin's own resolved path" \
   "$(contains "$out" "bash \"$REPO/scripts/relevio-index.sh\"")" "yes"
 check "close-out: nobody is told to append an index row by hand any more" \
-  "$(grep -c 'append a row to docs/handoff/INDEX.md' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'append a row to docs/handoff/INDEX.md' "$REPO"/internal/hooks/*.go | awk -F: '{ s += $2 } END { print s }')" "0"
 check "close-out: the computed header covers Branch, Commits and Areas" \
   "$(contains "$out" 'Date, Dev, Branch, Commits, Areas and Resume')" "yes"
 # The header belongs to relevio-header.sh. The hook is the ONLY place that
@@ -973,7 +996,7 @@ check "close-out: the computed header covers Branch, Commits and Areas" \
 check "close-out: the header comes from the script, not typed by hand" \
   "$(contains "$out" "bash \"$REPO/scripts/relevio-header.sh\" <session-id>")" "yes"
 check "close-out: the hooks carry no copy of that pipeline" \
-  "$(grep -c 'name-only' "$REPO/hooks/context-warn.sh" "$REPO/hooks/session-start.sh" | awk -F: '{ s += $2 } END { print s }')" "0"
+  "$(grep -c 'name-only' "$REPO"/internal/hooks/*.go | awk -F: '{ s += $2 } END { print s }')" "0"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-plugidx
 # ZCode runs relevio as a PLUGIN, yet HOST is "zcode" there and never becomes
 # "plugin": a close-out that branched on HOST handed ZCode users the script
@@ -1006,12 +1029,6 @@ check "session-start: the core describes kickoff as reading YOUR branch" \
   "$(inject "$d" startup | grep -c 'latest handoff OF YOUR OWN BRANCH')" "1"
 check "hooks/ and templates/ scripts are identical (no more sed transform)" \
   "$(diff -q "$REPO/hooks/context-warn.sh" "$REPO/templates/context-warn.sh" >/dev/null && diff -q "$REPO/hooks/session-start.sh" "$REPO/templates/session-start.sh" >/dev/null && echo same)" "same"
-# The ZCode db default lives in TWO scripts that cannot share a variable; if
-# they ever disagree, session-start promises reports context-warn cannot
-# deliver (or vice versa). Pin them to the same literal.
-check "zcode db default path identical in both scripts" \
-  "$(grep -o 'RELEVIO_ZCODE_DB:-[^}]*' "$REPO/templates/context-warn.sh" | sort -u)" \
-  "$(grep -o 'RELEVIO_ZCODE_DB:-[^}]*' "$REPO/templates/session-start.sh" | sort -u)"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
 
 # --- Case 9e: regressions pinned by the v0.21.3 code review -----------------
@@ -1273,7 +1290,7 @@ check "archive: every literal failure reason fits the 150-character notice" \
 # The README's sample board uses the generator's own header row, so the
 # example cannot show columns the board does not have.
 check "README: its sample board has the generator's exact header" \
-  "$(grep -cxF "$(sed -n "s/^ *echo '\(| Branch | Dev(s) |.*\)'$/\1/p" "$REPO/scripts/relevio-index.sh")" "$REPO/README.md")" "1"
+  "$(grep -cxF "$(sed -n 's/.*WriteString("\(| Branch | Dev(s) |.*|\)\\n")$/\1/p' "$REPO/internal/handoff/index.go")" "$REPO/README.md")" "1"
 # One pitch, written once: the README's opening paragraph is the source, and
 # the plugin listing copies it word for word. The GitHub repo description is
 # set from the same text and caps it at 350 characters.
@@ -2040,7 +2057,7 @@ cp "$REPO"/templates/*.sh "$sc/.claude/hooks/"; cp "$REPO"/scripts/*.sh "$sc/.cl
 check "channel: a script install reports itself as the script installer" \
   "$(chan "$sc/.claude")" "INSTALL CHANNEL: the script installer"
 # With the scripts missing the channel is unknown, and saying so beats guessing.
-mv "$pl/scripts" "$pl/gone"
+mv "$pl/scripts/relevio-index.sh" "$pl/gone"
 check "channel: with no scripts beside the hooks the channel is unknown" \
   "$(chan "$pl")" "INSTALL CHANNEL: unknown"
 rm -rf "$pl" "$sc"
@@ -2176,7 +2193,7 @@ rm -rf "$d13"
 # library (install.sh and uninstall.sh run on their own), so they are kept in
 # step here: a key added to one and missed in another would be a silent gap.
 keys_of() { grep -o '"[A-Za-z]*Compact[A-Za-z]*"' | sort -u | tr '\n' ' '; }
-hook_keys="$(grep '^NO_COMPACTION=' "$REPO/hooks/session-start.sh" | keys_of)"
+hook_keys="$(grep '^var noCompaction' "$REPO/internal/hooks/settings.go" | keys_of)"
 check "compaction keys: the installer turns off the same keys as the hook" \
   "$(grep -F '][] as $k' "$REPO/install.sh" | keys_of)" "$hook_keys"
 check "compaction keys: the uninstaller reports the same keys as the hook" \
@@ -2818,24 +2835,14 @@ check "index: ... and one still in git comes with the command that removes it" "
 check "index: ... which relevio never runs by itself" "$(cat "$d/docs/handoff/INDEX.md")" "old"
 git -C "$d" rm -qf docs/handoff/INDEX.md; git -C "$d" commit -qm x
 
-cache="$d/.git/relevio/handoffs.cache"; plain="$(own --stdout)"
-check "cache: a second run parses nothing" \
-  "$( (cd "$d" && bash -x "$IDX" --stdout 2>&1 >/dev/null) | grep -c '^+* *parse_header ')" "0"
-rm "$cache"; check "cache: without it the index is the same" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
-printf 'garbage\n' > "$cache"; check "cache: damaged, it is ignored and rebuilt" \
-  "$([ "$(own --stdout)" = "$plain" ] && echo same):$(sed -n 1p "$cache" | grep -cE '^[0-9a-f]{40,64}$')" "same:1"
-# Damage past the first line: a copy that lost its end, or a record emptied.
-full="$(cat "$cache")"; printf '%s' "${full%????????????????????}" > "$cache"
-check "cache: ... cut short, the cut session is read again" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
-awk -F"$(printf '\037')" -v OFS="$(printf '\037')" 'NR == 2 { $4 = "" } { print }' "$cache" > "$cache.x"; mv "$cache.x" "$cache"
-check "cache: ... and so is one whose record was emptied" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
-rm "$cache"; mkdir "$cache"; check "cache: where it cannot be written, the index is still right" "$([ "$(own --stdout)" = "$plain" ] && echo same)" "same"
-rmdir "$cache"; own >/dev/null
+# v0.25.4 and earlier development builds kept a cache there: not needed any more.
+echo x > "$d/.git/relevio/handoffs.cache"; own >/dev/null
+check "index: the cache of an older version is cleaned up" "$(exists "$d/.git/relevio/handoffs.cache")" "no"
 sed -i.bak 's/^Summary: .*/Summary: edited in place/' "$d/docs/handoff/2026-09-01_base.md"; rm -f "$d/docs/handoff/2026-09-01_base.md.bak"
-check "cache: an edited handoff is read again" "$(contains "$(own --stdout)" 'edited in place')" "yes"
+check "index: an edited handoff is read again" "$(contains "$(own --stdout)" 'edited in place')" "yes"
 write_handoff "$d" 2026-09-05_bad.md bad NICO "main (x)" none none "x"
 one="$(own)"; two="$(own)"
-check "cache: a malformed handoff fails the same way every time" \
+check "index: a malformed handoff fails the same way every time" \
   "$([ "$one" = "$two" ] && echo same):$(contains "$two" '2026-09-05_bad.md: Branch:')" "same:yes"
 rm -rf "$d"
 
@@ -3758,7 +3765,7 @@ if [ "$cmd" = stamp ]; then
   for f in "${files[@]}"; do echo "PENDING $(sha256sum < "$f" | cut -c1-64)" > "$f.ots"; done
 else
   [ "${FAKE_OTS_CONFIRM:-}" = 1 ] || exit 1
-  for f in "${files[@]}"; do sedi 's/^PENDING /COMPLETE /' "$f"; done
+  for f in "${files[@]}"; do sed 's/^PENDING /COMPLETE /' "$f" > "$f.new" && cat "$f.new" > "$f" && rm "$f.new"; done
 fi
 FAKE
   cat > "$sp_t/helper" <<'FAKE'

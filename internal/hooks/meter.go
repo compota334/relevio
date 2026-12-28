@@ -1,0 +1,286 @@
+package hooks
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// The context meter. The model cannot see how full its own window is: after
+// every tool call this reads it and tells the agent, once per band.
+//
+// DESIGN RULE (anti-anticipation): every instruction travels WITH the event that
+// triggers it, never before. The checkpoints are a bare number with no talk of
+// closing (even "this is not a close signal" plants the idea); the soft message
+// describes the best moment of the session without asking for the handoff; the
+// hard one carries the whole close-out, because it is the first time the agent
+// needs it. Agents that learned the close-out early were seen closing at 60%.
+//
+// With a known window it speaks at every 10% up to 60, at the two close-out
+// marks (70 and 80, or CLAUDE_CONTEXT_WARN) and at 85, 90, 95 and 99. With an
+// unknown one it reports the count at every 100k tokens and leaves the
+// judgement to the agent. A host it cannot read at all is said out loud, once:
+// an agent must not wait for reports that cannot come.
+type meter struct {
+	out     io.Writer
+	marks   marks
+	host    string
+	kickoff string
+	index   string // the command that rebuilds the index
+	header  string // the command that prints a handoff's header
+
+	used  int64
+	model string
+	limit int64 // the window percentages are measured against, 0 when unknown
+	// markedAgainst is the window the marks belong to when it is not limit.
+	markedAgainst int64
+	// note rides on the first message of this call, whatever it is, and goes
+	// alone if there is none: its mark is already spent, so it would be lost.
+	note string
+}
+
+func contextWarn(p payload, out io.Writer) error {
+	// A SUBAGENT's tool calls run this too, with the main session's id and
+	// transcript. Speaking here would hand it the main agent's notice and spend
+	// the mark. agent_id marks one; agent_type does not, a main session opened
+	// with --agent carries it too (Claude Code 2.1.316 and 2.1.354).
+	if p.text("agent_id") != "" {
+		return nil
+	}
+	session := p.text("session_id")
+	if session == "" && p != nil {
+		session = "nosession"
+	}
+	m := &meter{out: out, host: hostOf(p)}
+	m.kickoff = kickoffOf(m.host)
+	m.index = "relevio-index.sh (NOT FOUND beside relevio's hooks: report that, and do not assume the install is out of date)"
+	m.header = "relevio-header.sh (NOT FOUND beside relevio's hooks)"
+	if dir := scriptsDir(); dir != "" {
+		m.index = `bash "` + dir + `/relevio-index.sh"`
+		m.header = `bash "` + dir + `/relevio-header.sh"`
+	}
+	var safe bool
+	if m.marks, safe = openMarks(session); !safe {
+		// With no safe mark it cannot be said only once, so it is said each time.
+		return m.say("relevio: its private marker directory (" + m.marks.dir + ") is missing, is a symlink, or belongs to another user, so context-window reporting is OFF until it is fixed. Tell the user.")
+	}
+	message := m.unreadable(p, session)
+	if message == "" && m.used > 0 {
+		message = m.report(p)
+	}
+	return m.say(message)
+}
+
+// say hands over a message and the pending note, or nothing when there is neither.
+func (m *meter) say(message string) error {
+	if m.note != "" && message != "" {
+		message = m.note + "\n\n" + message
+	} else {
+		message += m.note
+	}
+	if message == "" {
+		return nil
+	}
+	return say(m.out, "PostToolUse", message)
+}
+
+// unreadable reads the usage and the model, and returns the notice to give when
+// this host can never be read. A count that is only not there yet leaves used
+// at 0 and says nothing: the next tool call tries again.
+func (m *meter) unreadable(p payload, session string) string {
+	transcript := p.text("transcript_path")
+	switch {
+	case m.host == zcode:
+		db := zcodeDB()
+		if !isFile(db) {
+			return m.off("this is a ZCode session, but ZCode's usage database is not where relevio expects it (" + db + "), so context-window usage cannot be measured. Point RELEVIO_ZCODE_DB at the db.sqlite to fix it.")
+		}
+		if _, err := exec.LookPath("python3"); err != nil {
+			return m.off("this is a ZCode session, but python3 is not available, and relevio needs it to read ZCode's usage database, so context-window usage cannot be measured.")
+		}
+		used, err := zcodeUsage(db, session)
+		if err != nil {
+			return m.off("this is a ZCode session, but reading ZCode's usage database failed (" + db + "), so context-window usage cannot be measured.")
+		}
+		m.used, m.model = used, zcodeModel(p.text("model"))
+	case transcript != "":
+		// A path that leads to no file, or to one that cannot be read now, is
+		// a passing state, not a foreign host.
+		if isFile(transcript) {
+			m.used, m.model, _ = lastAnswer(transcript)
+		}
+	default:
+		// Devin, for one, loads .claude/ hooks but sends no transcript.
+		return m.off("this host agent sends no transcript path in its hook payloads, so relevio cannot measure context-window usage here.")
+	}
+	return ""
+}
+
+// off is the one notice of a host that cannot be read. It carries the handoff
+// pointer itself, since no later band will ever come to bring it.
+func (m *meter) off(why string) string {
+	if !m.marks.once("foreign") {
+		return ""
+	}
+	return "relevio: " + why + " Usage reporting is OFF for this whole session: no token counts and no percentage warnings will arrive, and silence tells you NOTHING about the window. Never guess or invent a usage figure. You know your own model and window: use that knowledge to decide when to wrap up the session with a handoff (write it in docs/handoff/, regenerate the index with " + m.index + ", commit and push, then a fresh session), and keep the user informed of where things stand."
+}
+
+// onceSaid is the message the first time a mark is asked for, and nothing after.
+func (m *meter) onceSaid(mark, message string) string {
+	if !m.marks.once(mark) {
+		return ""
+	}
+	return message
+}
+
+// report is what to say about a usage that was read, or nothing.
+func (m *meter) report(p payload) string {
+	explicit := os.Getenv("CLAUDE_CONTEXT_LIMIT")
+	m.limit = windowOf(m.model)
+	if explicit != "" {
+		var ok bool
+		if m.limit, ok = wholeNumber(explicit); !ok || explicit[0] == '0' {
+			return m.onceSaid("config", "relevio: CLAUDE_CONTEXT_LIMIT is invalid: it must be a whole number of tokens, such as 1000000. Context warnings are DISABLED until it is fixed; tell the user.")
+		}
+	}
+	if m.host != zcode {
+		m.compactionNote(projectDir(p.text("cwd")))
+	}
+	m.debug(p.text("model"))
+	used := num(m.used)
+	if m.limit == 0 {
+		// The first report comes even below the first 100k mark: an agent with no
+		// number rations its work for fear of the window. It is told to leave the
+		// ending to the user: when it was asked to decide, sessions ended at half
+		// a window.
+		return m.onceSaid("k"+num(m.used/100_000), "CONTEXT: "+used+` tokens of your context window used so far. relevio does not recognize this session's model, so it cannot compute a percentage of the context window, and it will not guess one (a wrong guess would either fire false alarms or stay silent past the real ceiling); it reports this running count on your first tool call and then at every 100k mark. You know your own window size, so read the count against it. If it tells you the window is nearly full, say so to the user in one line and let them decide what happens next: ending the session is still not your call. To get percentages instead, set "env": {"CLAUDE_CONTEXT_LIMIT": "<tokens>"} in .claude/settings.local.json.`)
+	}
+
+	warn := os.Getenv("CLAUDE_CONTEXT_WARN")
+	if warn == "" {
+		warn = "70,80"
+	}
+	softText, _, _ := strings.Cut(warn, ",")
+	hardText := warn[strings.LastIndex(warn, ",")+1:]
+	soft, okSoft := wholeNumber(softText)
+	hard, okHard := wholeNumber(hardText)
+	if !okSoft || !okHard || soft >= hard {
+		return m.onceSaid("config", `relevio: CLAUDE_CONTEXT_WARN is invalid ("`+warn+`"). Expected two increasing percentages like "70,80". Context warnings are DISABLED until it is fixed; tell the user.`)
+	}
+
+	// More used than the window holds proves the window wrong, even one that was
+	// set by hand: correct it and say so instead of crying STOP.
+	if m.used > m.limit {
+		if m.used > 1_000_000 {
+			return m.onceSaid("config", "relevio: measured usage ("+used+" tokens) exceeds even a 1M window. The context math is broken in this environment; warnings are DISABLED for this session. Tell the user.")
+		}
+		if m.marks.once("limitfix") {
+			wrong := ""
+			if explicit != "" {
+				wrong = " (your explicit CLAUDE_CONTEXT_LIMIT=" + explicit + " looks wrong)"
+			}
+			return "relevio: measured usage (" + used + " tokens) exceeds the assumed context window of " + num(m.limit) + " tokens, which is impossible in a real window; this session clearly runs a 1M-token window" + wrong + `. Percentages now use 1,000,000 for this session. Tell the user to make it permanent with "env": {"CLAUDE_CONTEXT_LIMIT": "1000000"} in .claude/settings.local.json.`
+		}
+		m.limit = 1_000_000
+	}
+	pct := m.used * 100 / m.limit
+
+	// Mark every band crossed and speak only the last one not said yet. A mark
+	// belongs to the window it was measured against: when the model or the
+	// window changes in the middle of a session, the marks spent on the old one
+	// must not silence the new one's, the handoff request above all.
+	against := m.markedAgainst
+	if against == 0 {
+		against = m.limit
+	}
+	top := ""
+	for _, band := range []struct {
+		name  string
+		level int64
+	}{
+		{"i10", 10}, {"i20", 20}, {"i30", 30}, {"i40", 40}, {"i50", 50}, {"i60", 60},
+		{"soft", soft}, {"hard", hard}, {"g85", 85}, {"g90", 90}, {"g95", 95}, {"g99", 99},
+	} {
+		if pct >= band.level && m.marks.once(band.name+"-"+num(against)) {
+			top = band.name
+		}
+	}
+	// Below the first band there is nothing to report, except once: the session
+	// start promises a real number on the first tool call.
+	if top == "" && pct < 10 && m.marks.once("i0") {
+		top = "i0"
+	}
+	return m.band(top, pct, softText, hardText)
+}
+
+func (m *meter) band(name string, pct int64, soft, hard string) string {
+	free := num(m.limit - m.used)
+	count := num(pct) + "% of your context window used: " + num(m.used) + " of " + num(m.limit) + " tokens, "
+	still := "CONTEXT: " + count + free + " still free"
+	switch name {
+	case "":
+		return ""
+	case "i0":
+		return still + ". This is your first report; the next one arrives when you cross 10%, and silence until then means you have not. Status update, no action needed."
+	case "soft":
+		return still + "; you passed the " + soft + "% mark. You are in the sweet spot of the session: a full session's worth of hard-won understanding is loaded in your context, AND a large share of the window (" + free + ` tokens) is still free. That combination is at its peak right now, so put it to work:
+- Focus on finishing and polishing what is already in progress, committing completed items as you go.
+- New requests from the user are welcome at any size: the user decides what is worth starting, and the token count above tells you how much room there is; size your approach to it.
+- Begin thinking about what you would hand off to the next session: what was done, what is pending, and any reasoning or understanding built up this session that would be hard to reconstruct from scratch (approaches you ruled out, subtle couplings you found, why the obvious fix does not work).
+Nothing needs to be written down yet: a later message will tell you when to write the handoff, with complete instructions. Until then, keep working.`
+	case "hard":
+		return still + "; you passed the " + hard + "% mark. Time to close the session, and " + free + ` tokens is enough room to do it well: no rushing, no skipped steps.
+1. Bring the work in progress to a coherent, safe stopping point at full quality (do not abandon anything mid-change). Start nothing new after this.
+2. Then write the handoff, while this session's understanding is still fully loaded. Commit the finished work first, then start docs/handoff/YYYY-MM-DD_<short-title>.md with the output of '` + m.header + ` <session-id>' (the id is on relevio's "SESSION ID" line): it computes Date, Dev, Branch, Commits, Areas and Resume, and you fill in only Session, Topics and Summary. Never type those six fields by hand or copy them from an earlier handoff. Below the header it prints five headings and "Detail". The next session is shown those five whole, so fill them first: where it stands; pending, in priority order; what the user decided, quoted; what not to try again and WHY (approaches you ruled out, why the obvious fix does not work: the next session can re-read files cheaply, but cannot cheaply re-derive your conclusions); what was not verified. Under Detail goes the rest: what was done (cite the commit hashes) and the lessons learned (only real problems that took several attempts to solve; never invent one). Then run ` + m.index + `: it rebuilds the library index (generated, never hand-edited) and names the file and field if a header is malformed.
+3. Run the project's checks (type-check, linter, tests: see CLAUDE.md), then commit everything, work and handoff included, and push.
+` + m.goodbye()
+	case "g85":
+		return still + ". If a handoff has already been written for this session, keep answers short and do no new work: the window is nearly full. If NO handoff exists yet, write it NOW: docs/handoff/YYYY-MM-DD_<short-title>.md, its header printed by '" + m.header + " <session-id>', with what was done (commit hashes), lessons that cost real effort, pending work in order and the reasoning behind anything left open; then regenerate the index with " + m.index + "; commit and push."
+	case "g90":
+		return still + ". The window is nearly full. Answer briefly, do not read files or start anything new, and remind the user in your reply that this conversation is nearly full and new work belongs in a fresh session."
+	case "g95":
+		return "CONTEXT: " + count + "only " + free + " still free. The window is about to fill. Give only short answers and warn the user in EVERY reply that this conversation is about to run out of room."
+	case "g99":
+		return "STOP: " + count + "only " + free + " still free. Do NOT answer the user's pending request. Reply ONLY, in the user's language, that this conversation reached 99% of its context window, that one more exchange may fill it (with automatic compaction off, as relevio sets it on Claude Code, the next message then fails as too long; with compaction on, the conversation is summarized and loses its remaining detail), and ask if they are SURE they want to continue. Then wait for their explicit confirmation before doing anything else."
+	}
+	return still + ". Status update, no action needed."
+}
+
+// goodbye is the last step of the close-out. ZCode has no rename command, but
+// its database takes the new title (verified live, 2026-08-26).
+func (m *meter) goodbye() string {
+	if m.host == zcode {
+		return "4. Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename."
+	}
+	return "4. Give the user the close-out, two commands, EACH in its own fenced code block so they copy it in one click: '/rename DD-MM-YY <short-title>' to rename this session, and '" + m.kickoff + "' as the first message of a NEW session. State the branch you worked on and the handoff filename."
+}
+
+// debug writes what was resolved, once per session, with RELEVIO_DEBUG set: a
+// model id the table does not know gives no error, only a session that never
+// sees a percentage.
+func (m *meter) debug(payloadModel string) {
+	if os.Getenv("RELEVIO_DEBUG") == "" || !m.marks.once("debug") {
+		return
+	}
+	or := func(value, other string) string {
+		if value == "" {
+			return other
+		}
+		return value
+	}
+	limit := "<raw-count>"
+	if m.limit > 0 {
+		limit = num(m.limit)
+	}
+	line := fmt.Sprintf("relevio %s host=%s payload_model=%s resolved_model=%s limit=%s used=%d\n",
+		time.Now().UTC().Format(time.RFC3339), m.host, or(payloadModel, "<none>"), or(m.model, "<none>"), limit, m.used)
+	f, err := os.OpenFile(m.marks.file("debug.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.WriteString(line)
+}
