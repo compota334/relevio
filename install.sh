@@ -12,13 +12,13 @@
 # leftovers so you are not left running two copies of the rules.
 set -euo pipefail
 
-VERSION="0.26.0"
+VERSION="0.27.0"
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
 TEMPLATES=(context-warn.sh session-start.sh session-end.sh handoff.md kickoff.md revisit.md)
 # Since v0.22 the library index is generated rather than hand-edited, so the
 # commands need the generator next to them. These live in scripts/, not
 # templates/: both install channels ship the same copy.
-SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh)
+SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh)
 # What earlier versions installed there and this one does not have.
 OLD_SCRIPTS=(relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
 STAMPED=(context-warn.sh session-start.sh session-end.sh)
@@ -469,8 +469,8 @@ Done. Next steps:
      --private to gitignore all of it instead.
   4. The hooks, slash commands and scripts are relevio's files and --update
      replaces them whole: put your own project instructions in CLAUDE.md, which relevio
-     never touches. The exact messages relevio sends the agent are readable in
-     .claude/hooks/*.sh (and documented in the README).
+     never touches. What relevio says to the agent, and when:
+     https://github.com/compota334/relevio/blob/main/docs/reference.md
   5. To keep an encrypted copy of every conversation (outside the repository,
      so Claude Code's own cleanup cannot lose them), run once, in your own
      terminal, never through the agent:

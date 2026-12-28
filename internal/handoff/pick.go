@@ -200,18 +200,32 @@ func (o *opening) show(c choice, commit string) {
 	}
 	// A session that ended without a handoff leaves commits this pending list
 	// knows nothing about: work already done would be offered again.
-	at, err := log(o.top, "-1", "--format=%H", commit, "--", c.place.path)
-	if err != nil || at == "" {
+	subjects := o.committedAfter(c.place.path, commit)
+	if len(subjects) == 0 {
 		return
 	}
-	out, err := log(o.top, "--no-merges", "--format=%s", at+".."+commit, "--", ".", ":(exclude)"+folder)
-	if err != nil || out == "" {
-		return
-	}
-	subjects := strings.Split(out, "\n")
 	o.line("  done since it was written, %d commit(s), newest first. They may have finished some of what is pending, or part of it: check before offering it:", len(subjects))
-	o.out.WriteString(base.Quoted(strings.Join(subjects[:min(sinceMax, len(subjects))], "\n")))
-	if more := len(subjects) - sinceMax; more > 0 {
+	o.quoteFirst(sinceMax, subjects)
+}
+
+// quoteFirst prints the first lines of somebody else's text, and how many are left.
+func (o *opening) quoteFirst(limit int, lines []string) {
+	o.out.WriteString(base.Quoted(strings.Join(lines[:min(limit, len(lines))], "\n")))
+	if more := len(lines) - limit; more > 0 {
 		o.line("  ... and %d more", more)
 	}
+}
+
+// committedAfter are the subjects of the commits made after a handoff on the
+// branch that ends at commit, the newest first.
+func (r *repo) committedAfter(path, commit string) []string {
+	at, err := log(r.top, "-1", "--format=%H", commit, "--", path)
+	if err != nil || at == "" {
+		return nil
+	}
+	out, err := log(r.top, "--no-merges", "--format=%s", at+".."+commit, "--", ".", ":(exclude)"+folder)
+	if err != nil || out == "" {
+		return nil
+	}
+	return strings.Split(out, "\n")
 }

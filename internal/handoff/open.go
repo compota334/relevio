@@ -36,6 +36,16 @@ func (o *opening) notice(format string, a ...any) {
 	o.notices = append(o.notices, fmt.Sprintf(format, a...))
 }
 
+func (o *opening) showNotices() {
+	if len(o.notices) == 0 {
+		return
+	}
+	o.line("\nNOTICE")
+	for _, n := range o.notices {
+		o.line("  - %s", n)
+	}
+}
+
 func runOpen(out *bufio.Writer, args []string) error {
 	mainArg, offline, dismissed := "", false, ""
 	for ; len(args) > 0; args = args[1:] {
@@ -96,12 +106,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 			o.notice("relevio %s is installed and %s is out. The user updates it as the INSTALL CHANNEL line of the session start says.", base.Version, last)
 		}
 	}
-	if len(o.notices) > 0 {
-		o.line("\nNOTICE")
-		for _, n := range o.notices {
-			o.line("  - %s", n)
-		}
-	}
+	o.showNotices()
 	// Said here, not only in /kickoff: a session may open without it.
 	o.line("\nNEXT\n  before the first edit, see who else is on those files: bash \"%s/relevio-trace.sh\" <file> [<file> ...]", base.ScriptsDir())
 	if len(o.changed) > 0 {
