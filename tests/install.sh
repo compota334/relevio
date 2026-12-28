@@ -2884,6 +2884,33 @@ check "index: a malformed handoff fails the same way every time" \
   "$([ "$one" = "$two" ] && echo same):$(contains "$two" '2026-09-05_bad.md: Branch:')" "same:yes"
 rm -rf "$d"
 
+# --- Case 12s: how the project is going ---------------------------------------
+# The agent answers "how are we doing?" from this. Handoffs alone mislead: work
+# lands without one, and a pending list goes stale with the next commit.
+d="$(team_fixture)"; RCP="$REPO/scripts/relevio-recap.sh"; rcp() { ( cd "$d" && bash "$RCP" "$@" 2>&1 ); }
+part_of() { printf '%s\n' "$1" | awk -v b="$2" '/^[A-Z]/ { on = index($0, b) == 1 } on'; }
+echo n >> "$d/src/a.txt"; git -C "$d" commit -qam "landed with no handoff"; git -C "$d" push -q origin main
+git -C "$d" checkout -q -b quiet; echo q > "$d/q.txt"; git -C "$d" add -A; git -C "$d" commit -qm "work nobody mentioned"; git -C "$d" checkout -q main
+git -C "$d" checkout -q feat-open
+printf '\n## Pending, in order\n\n1. the open thing\n\n## Decided by the user\n\n- keep it small\n\n## Not verified\n\nNone\n\n## Detail\n' >> "$(ls "$d"/docs/handoff/*open*.md | tail -1)"
+git -C "$d" commit -qam "handoff says more"; echo z >> "$d/lib/b.txt"; git -C "$d" commit -qam "maybe the open thing"; git -C "$d" checkout -q main
+out="$(rcp --since 2026-01-01)"; rc=$?
+check "recap: names what landed, told by a handoff or not" \
+  "$rc:$(contains "$(part_of "$out" LANDED)" 'landed with no handoff')" "0:yes"
+check "recap: a branch's pending work comes with what was committed after it" \
+  "$(contains "$(part_of "$out" 'OPEN WORK')" '1. the open thing'):$(contains "$(part_of "$out" 'OPEN WORK')" 'maybe the open thing')" "yes:yes"
+check "recap: a branch with no handoff is named, a merged one is not" \
+  "$(contains "$(part_of "$out" 'OPEN WORK')" '^  quiet, 1 commit(s).*no handoff$'):$(contains "$(part_of "$out" 'OPEN WORK')" 'feat-merged')" "yes:no"
+check "recap: what was decided is there, and a None is not" \
+  "$(contains "$(part_of "$out" SESSIONS)" 'keep it small'):$(contains "$(part_of "$out" SESSIONS)" 'Not verified:')" "yes:no"
+check "recap: it tells the agent to answer in the chat, trusting git first" "$(contains "$out" 'Git wins over a handoff')" "yes"
+check "recap: changes nothing" "$(git -C "$d" status --porcelain | wc -l | tr -d ' '):$(git -C "$d" branch --show-current)" "0:main"
+check "recap: a period with nothing in it says so" "$(contains "$(rcp --since tomorrow)" 'nothing in this period')" "yes"
+check "recap: a date git cannot read is refused" "$(rcp --since '' >/dev/null; echo $?)" "2"
+check "session-start: a question about the project is answered from the recap" \
+  "$(contains "$(cat "$REPO/internal/hooks/start.go")" 'run relevio-recap.sh and answer in the chat')" "yes"
+rm -rf "$d"
+
 # --- Case 12b: the format has one definition, not four ----------------------
 # The one line that finds relevio's scripts is the same in both commands and
 # both templates: the plugin sets CLAUDE_PLUGIN_ROOT, a script install does

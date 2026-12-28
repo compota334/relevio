@@ -71,6 +71,9 @@ func runRecap(out *bufio.Writer, args []string) error {
 	if err := o.landed(from); err != nil {
 		return err
 	}
+	if err := o.lastOnMain(); err != nil {
+		return err
+	}
 	if err := o.openLanes(cat, rows); err != nil {
 		return err
 	}
@@ -78,7 +81,13 @@ func runRecap(out *bufio.Writer, args []string) error {
 		return err
 	}
 	if n := len(cat.needsFix); n > 0 {
-		o.line("\nNOTICE\n  - %d handoff(s) on other developers' branches could not be read, so they are missing here (relevio-index.sh names them)", n)
+		o.notice("%d handoff(s) on other developers' branches could not be read, so they are missing here (relevio-index.sh names them)", n)
+	}
+	if len(o.notices) > 0 {
+		o.line("\nNOTICE")
+		for _, n := range o.notices {
+			o.line("  - %s", n)
+		}
 	}
 	out.WriteString("\n" + text("recap-answer.md"))
 	return nil
@@ -114,6 +123,25 @@ func (o *opening) landed(from time.Time) error {
 	if more := len(lines) - recapLanded; more > 0 {
 		o.line("  ... and %d more", more)
 	}
+	return nil
+}
+
+// lastOnMain is what the newest handoff that reached the main branch left pending:
+// merging a branch does not finish its list.
+func (o *opening) lastOnMain() error {
+	if o.mainID == "" {
+		return nil
+	}
+	places, err := o.handoffsNaming("", o.mainID)
+	if err != nil {
+		return err
+	}
+	c, err := o.pick("", places)
+	if err != nil || !c.found() {
+		return err
+	}
+	o.line("\nPENDING on %s", base.Safe(o.mainName))
+	o.pendingOf(c, o.mainID)
 	return nil
 }
 

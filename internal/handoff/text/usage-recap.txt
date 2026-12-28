@@ -6,6 +6,7 @@ this order:
 
   PERIOD     what the answer covers, the last 7 days unless told otherwise
   LANDED     the commits that reached the main branch, told by a handoff or not
+  PENDING    what the newest handoff on the main branch left to do
   OPEN WORK  each branch not merged: who, how much, what its last handoff left
              pending, and what was committed after that handoff
   SESSIONS   the sessions closed in the period: their summary, what the user
