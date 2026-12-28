@@ -39,18 +39,37 @@ dir="${XDG_CACHE_HOME:-$HOME/.cache}/relevio/bin"
 bin="$dir/${want:0:16}-$name"
 [ ! -x "$bin" ] || exec "$bin" "$@"
 
-# Only what somebody is waiting for downloads. The meter and the session end run
-# by themselves, many times: with a bad network each would stall the agent.
-case "${1:-} ${2:-}" in
-  "hook context-warn"|"hook session-end") fail "its program is not on this machine yet." ;;
-esac
-mkdir -p "$dir" 2>/dev/null && chmod 700 "$dir" 2>/dev/null || fail "cannot write to $dir."
-tmp="$dir/.download.$$"; trap 'rm -f "$tmp"' EXIT
+# Downloads the program. $1 is how many seconds it may take, empty for as long as
+# it needs; a connection that sends nothing for a minute is given up either way.
+download() {
+  mkdir -p "$dir" 2>/dev/null && chmod 700 "$dir" 2>/dev/null || fail "cannot write to $dir."
+  tmp="$dir/.download.$$"; trap 'rm -f "$tmp"' EXIT
+  curl -fsSL --connect-timeout 10 --speed-limit 1 --speed-time 60 ${1:+--max-time "$1"} -o "$tmp" "$url" 2>/dev/null || return 1
+  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum < "$tmp")"; else got="$(shasum -a 256 < "$tmp")"; fi
+  [ "${got%% *}" = "$want" ] || fail "the program downloaded from $url is not the one this version expects, so it was thrown away. Tell the user to report it to relevio's author."
+  chmod 755 "$tmp" && mv "$tmp" "$bin" || fail "cannot write to $dir."
+  trap - EXIT
+}
+# The same with nobody waiting. The mark keeps the tool calls that come meanwhile
+# from starting it again, and spaces the attempts when there is no network.
+mark="$dir/.fetching-${want:0:16}"
+download_later() {
+  mkdir -p "$dir" 2>/dev/null && chmod 700 "$dir" 2>/dev/null || return 0
+  [ -z "$(find "$mark" -mmin +30 2>/dev/null)" ] || rm -f "$mark"
+  ( set -C; : > "$mark" ) 2>/dev/null || return 0
+  nohup bash "$here/relevio.sh" download </dev/null >/dev/null 2>&1 &
+}
 url="${RELEVIO_DOWNLOAD_URL:-https://github.com/compota334/relevio/releases/download/v$VERSION}/$name"
-curl -fsSL --connect-timeout 10 --max-time 50 -o "$tmp" "$url" 2>/dev/null \
-  || fail "its program could not be downloaded from $url (no network, or GitHub did not answer). The next session tries again."
-if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum < "$tmp")"; else got="$(shasum -a 256 < "$tmp")"; fi
-[ "${got%% *}" = "$want" ] || fail "the program downloaded from $url is not the one this version expects, so it was thrown away. Tell the user to report it to relevio's author."
-chmod 755 "$tmp" && mv "$tmp" "$bin" || fail "cannot write to $dir."
-trap - EXIT
+command -v curl >/dev/null 2>&1 || fail "curl is missing, and relevio needs it to download its program. Install it (Ubuntu and Debian: sudo apt install curl)."
+
+case "${1:-} ${2:-}" in
+  # These two run by themselves, many times, and must never hold up the agent. The
+  # meter gets here when relevio is updated under an open session, which was told
+  # that silence means a low usage: it has to come back without anybody's help.
+  "hook context-warn") download_later; fail "its program is not on this machine yet." ;;
+  "hook session-end") fail "its program is not on this machine yet." ;;
+  "download ") download "" && rm -f "$mark"; exit 0 ;;
+esac
+download 50 || { download_later; fail "its program could not be downloaded from $url in time (no network, a slow one, or GitHub did not answer). It goes on trying in the background: a new session in a few minutes should find it."; }
+rm -f "$mark"
 exec "$bin" "$@"

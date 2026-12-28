@@ -217,6 +217,19 @@ for f in "${SCRIPTS[@]}"; do
   mode=755; case "$f" in relevio-checksums.txt|relevio-handoffs-lib.sh|relevio-archive-remote.sh|relevio-archive-stamps.sh|relevio-ots-helper.py) mode=644 ;; esac
   install_file "$SCR/$f" ".claude/scripts/$f" "$mode"
 done
+# Git for Windows often rewrites line endings on checkout, and bash cannot run the
+# result: a teammate who cloned the project there would have relevio off in
+# silence. Lines are added, never replaced: the file may be the user's.
+for rule in "hooks/.gitattributes context-warn.sh session-start.sh session-end.sh" "scripts/.gitattributes relevio*"; do
+  attributes=".claude/${rule%% *}"
+  set -f; for f in ${rule#* }; do
+    grep -qxF "$f text eol=lf" "$attributes" 2>/dev/null && continue
+    # A last line with no line break would swallow the first one added.
+    [ ! -s "$attributes" ] || [ -z "$(tail -c 1 "$attributes")" ] || echo >> "$attributes"
+    echo "$f text eol=lf" >> "$attributes"
+    info "installed: $attributes: $f"
+  done; set +f
+done
 
 # --- 2. Register the hooks in .claude/settings.json (merge, don't clobber) ---
 # PostToolUse/context-warn.sh keeps the agent aware of its context window;

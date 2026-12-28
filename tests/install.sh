@@ -218,6 +218,8 @@ check "clean install: no relevio.md is created" \
   "$(yesno "$([ -f "$d/relevio.md" ]; echo $?)")" "no"
 check "clean install: the index script is installed and executable" \
   "$(executable "$d/.claude/scripts/relevio-index.sh")" "yes"
+check "clean install: the scripts keep the line endings bash needs on any checkout" \
+  "$(git -C "$d" check-attr eol .claude/hooks/session-start.sh .claude/scripts/relevio.sh .claude/scripts/relevio-checksums.txt | grep -c ': lf$')" "3"
 check "clean install: both hooks installed" \
   "$(yesno "$([ -f "$d/.claude/hooks/session-start.sh" ] && [ -f "$d/.claude/hooks/context-warn.sh" ]; echo $?)")" "yes"
 check "clean install: no markers written into CLAUDE.md" \
@@ -390,7 +392,22 @@ check "launcher: a download that is not the expected one is thrown away, and sai
   "$(contains "$out" 'thrown away'):$(find "$noprog/home/c/relevio/bin" -type f | grep -c .)" "yes:0"
 printf '%s  relevio-%s\n' "$(sum_of "$RELEVIO_BIN")" "$np" > "$noprog/scripts/relevio-checksums.txt"
 out="$(noprog context-warn RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
-check "launcher: the meter never downloads" "${#out}:$(find "$noprog/home/c/relevio/bin" -type f | grep -c .)" "0:0"
+check "launcher: the meter says nothing without a program, and does not wait for one" "${#out}" "0"
+# relevio updated under an open session: nobody else would fetch the new program.
+got_it() { echo "$(find "$noprog/home/c/relevio/bin" -type f ! -name '.*' | grep -c .):$(find "$noprog/home/c/relevio/bin" -type f -name '.*' | grep -c .)"; }
+for _ in $(seq 100); do [ "$(got_it)" != 1:0 ] || break; sleep 0.1; done
+check "launcher: ... but gets it on its own, leaving nothing else behind" "$(got_it)" "1:0"
+rm -rf "$noprog/home/c/relevio/bin"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file:///nowhere")"
+check "launcher: a download that fails says why, and one attempt goes on alone" \
+  "$(contains "$out" 'It goes on trying in the background'):$(ls -A "$noprog/home/c/relevio/bin" | grep -c '^\.fetching-')" "yes:1"
+for _ in 1 2 3; do noprog context-warn RELEVIO_DOWNLOAD_URL="file://$noprog/pub" >/dev/null; done; sleep 1
+check "launcher: ... and tool calls do not start it again right away" \
+  "$(find "$noprog/home/c/relevio/bin" -type f ! -name '.*' | grep -c .)" "0"
+mkdir "$noprog/nocurl"; for c in bash cat dirname; do ln -s "$(command -v $c)" "$noprog/nocurl/$c"; done
+out="$(noprog session-start PATH="$noprog/nocurl")"
+[ "$WINDOWS" = yes ] || check "launcher: with no curl it names curl, not the network" \
+  "$(contains "$out" 'curl is missing'):$(contains "$out" 'no network')" "yes:no"
 out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
 check "launcher: the right one is kept and run" "$(contains "$out" 'relevio session cycle')" "yes"
 out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file:///nowhere")"

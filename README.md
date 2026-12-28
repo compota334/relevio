@@ -27,7 +27,7 @@ review it in a pull request like any other file.
 
 **You need:** Linux, macOS or Windows, and a project that is a git repository
 (`git init` makes one). On Windows, [Git for Windows](https://git-scm.com/downloads/win),
-whose Git Bash Claude Code uses too. The first session downloads relevio's own
+whose Git Bash Claude Code uses too. On Linux, `curl` (`sudo apt install curl`). The first session downloads relevio's own
 program for your system (about 7 MB) and checks its fingerprint; if it cannot,
 it says so.
 
