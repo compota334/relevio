@@ -3428,6 +3428,10 @@ rm -rf "$nt"
 # --- Case 18: the SessionEnd hook --------------------------------------------
 # Each session is archived as it ends. The hook only launches the archiving,
 # detached, prints nothing, and does nothing where it must not.
+# Claude Code refuses the whole plugin when a path does not start with "./", and
+# ZCode does not register commands that the manifest leaves out.
+check "plugin manifest: the commands path is one both hosts accept, and exists" \
+  "$(p="$(jq -r .commands "$REPO/.claude-plugin/plugin.json" | tr -d '\r')"; [ "${p#./}" != "$p" ] && [ -f "$REPO/$p/kickoff.md" ] && echo yes)" "yes"
 check "plugin manifest: SessionEnd runs session-end.sh" \
   "$(jq -r '.hooks.SessionEnd[0].hooks[0].command' "$REPO/hooks/hooks.json")" 'bash "${CLAUDE_PLUGIN_ROOT}"/hooks/session-end.sh'
 check "session-end: the hook and its template are identical" \
