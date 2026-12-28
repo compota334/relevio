@@ -74,6 +74,10 @@ func runRecap(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Every branch at once: measured in two rounds, git reads main's history twice.
+	if err := r.measure(r.branchNames()); err != nil {
+		return err
+	}
 	rows, err := r.board(cat)
 	if err != nil {
 		return err
@@ -85,7 +89,7 @@ func runRecap(out *bufio.Writer, args []string) error {
 	if err := o.lastOnMain(); err != nil {
 		return err
 	}
-	if err := o.openLanes(rows, from); err != nil {
+	if err := o.openLanes(cat, rows, from); err != nil {
 		return err
 	}
 	if err := o.sessions(cat, from); err != nil {
@@ -94,12 +98,7 @@ func runRecap(out *bufio.Writer, args []string) error {
 	if n := len(cat.needsFix); n > 0 {
 		o.notice("%d handoff(s) on other developers' branches could not be read, so they are missing here (relevio-index.sh names them)", n)
 	}
-	if len(o.notices) > 0 {
-		o.line("\nNOTICE")
-		for _, n := range o.notices {
-			o.line("  - %s", n)
-		}
-	}
+	o.showNotices()
 	out.WriteString("\n" + text("recap-answer.md"))
 	return nil
 }
@@ -130,10 +129,7 @@ func (o *opening) landed(from time.Time) error {
 	}
 	lines := splitLines(list)
 	o.line("\nLANDED on %s, %d commit(s), newest first", base.Safe(o.mainName), len(lines))
-	o.out.WriteString(base.Quoted(strings.Join(lines[:min(recapLanded, len(lines))], "\n")))
-	if more := len(lines) - recapLanded; more > 0 {
-		o.line("  ... and %d more", more)
-	}
+	o.quoteFirst(recapLanded, lines)
 	return nil
 }
 
@@ -152,65 +148,54 @@ func (o *opening) lastOnMain() error {
 		return err
 	}
 	o.line("\nPENDING on %s", base.Safe(o.mainName))
-	o.pendingOf(c, o.mainID)
-	return nil
+	c.record.copy = c.place
+	return o.pendingOf(c.record, o.mainID)
 }
 
-// openLanes is each branch with work that is not on main: who, how much, and what
-// its last handoff left pending, unless nobody touched it in the period. A branch with no handoff is named too: it is the
-// one nobody would mention.
-func (o *opening) openLanes(rows []boardRow, from time.Time) error {
-	names := o.branchNames()
-	if err := o.measure(names); err != nil {
-		return err
+// openLanes is each branch with work that is not on main: how much, who, and what
+// its last handoff left pending, unless nobody touched it in the period. A branch
+// with no handoff is named too: it is the one nobody would mention.
+func (o *opening) openLanes(cat *catalog, rows []boardRow, from time.Time) error {
+	for _, name := range o.branchNames() {
+		if name != o.mainName && o.lanes[name].state == open && !slices.ContainsFunc(rows, func(w boardRow) bool { return w.branch == name }) {
+			rows = append(rows, boardRow{branch: name, ahead: len(o.lanes[name].unmerged), note: "no handoff"})
+		}
 	}
 	o.line("\nOPEN WORK, not on the main branch")
-	any := false
+	if len(rows) == 0 {
+		o.line("  none")
+	}
 	var quiet []string
 	for _, w := range rows {
-		any = true
-		tip, err := o.objects.get(o.lanes[w.branch].id)
+		id := o.lanes[w.branch].id
+		tip, err := o.objects.get(id)
 		if err != nil {
 			return err
 		}
-		if last := tip.signed("committer"); last.at < from.Unix() {
-			quiet = append(quiet, fmt.Sprintf("%s (%s, last commit %s)", base.Safe(w.branch), w.devs, last.day))
-			continue
-		}
-		note := ""
+		last, note := tip.signed("committer"), ""
 		if w.note != "" {
 			note = ", " + w.note
 		}
-		o.line("  %s, %s, %d commit(s) not on main%s", base.Safe(w.branch), w.devs, w.ahead, note)
-		l := o.lanes[w.branch]
-		places, err := o.handoffsNaming(w.branch, l.id, o.ids[localRefs+w.branch])
-		if err != nil {
-			return err
-		}
-		c, err := o.pick(w.branch, places)
-		if err != nil {
-			return err
-		}
-		if c.found() {
-			o.pendingOf(c, l.id)
-		}
-	}
-	for _, name := range names {
-		l := o.lanes[name]
-		if name == o.mainName || l.state != open || slices.ContainsFunc(rows, func(w boardRow) bool { return w.branch == name }) {
-			continue
-		}
-		any = true
-		tip, err := o.objects.get(l.id)
-		if err != nil {
-			return err
-		}
-		last := tip.signed("committer")
 		if last.at < from.Unix() {
-			quiet = append(quiet, fmt.Sprintf("%s (no handoff, last commit %s)", base.Safe(name), last.day))
+			quiet = append(quiet, fmt.Sprintf("%s (last commit %s%s)", base.Safe(w.branch), last.day, note))
 			continue
 		}
-		o.line("  %s, %d commit(s) not on main, last one %s, no handoff", base.Safe(name), len(l.unmerged), last.day)
+		o.line("  %s, %d commit(s) not on main, last one %s%s", base.Safe(w.branch), w.ahead, last.day, note)
+		rec, found := cat.last(w.branch)
+		if !found {
+			continue
+		}
+		// The branch's own copy: the catalog may have read an older one elsewhere.
+		if blob, err := o.blobAt(id, rec.path); err != nil {
+			return err
+		} else if blob != "" {
+			rec.copy.blob = blob
+		}
+		// Quoted, like all that others wrote: a Dev field can hold any sentence.
+		o.out.WriteString(base.Quoted("by " + w.devs))
+		if err := o.pendingOf(rec, id); err != nil {
+			return err
+		}
 	}
 	if n := len(quiet); n > 0 {
 		o.line("  not touched in this period (%d): %s", n, strings.Join(quiet[:min(recapNamed, n)], ", "))
@@ -218,24 +203,26 @@ func (o *opening) openLanes(rows []boardRow, from time.Time) error {
 			o.line("  ... and %d more (relevio-index.sh lists them)", n-recapNamed)
 		}
 	}
-	if !any {
-		o.line("  none")
-	}
 	return nil
 }
 
-func (o *opening) pendingOf(c choice, commit string) {
-	o.line("    from %s, written %s:", c.record.path, c.date)
-	pending := pendingSection(c.content)
+func (o *opening) pendingOf(rec record, commit string) error {
+	content, err := o.read(rec.copy)
+	if err != nil {
+		return err
+	}
+	o.line("    from %s, written %s:", rec.path, rec.date)
+	pending := pendingSection(content)
 	if pending == "" {
 		o.line("    no pending section in it")
-		return
+		return nil
 	}
-	o.out.WriteString(base.Quoted(cutAt(recapPending, splitLines(pending), "[cut here: it goes on in the file]")))
-	if later := o.committedAfter(c.place.path, commit); len(later) > 0 {
+	o.quoteFirst(recapPending, splitLines(pending))
+	if later := o.committedAfter(rec.copy.path, commit); len(later) > 0 {
 		o.line("    committed after it (%d), may have finished some of that:", len(later))
-		o.out.WriteString(base.Quoted(strings.Join(later[:min(sinceMax, len(later))], "\n")))
+		o.quoteFirst(sinceMax, later)
 	}
+	return nil
 }
 
 // sessions is what the handoffs of the period say was decided and was left
@@ -251,12 +238,12 @@ func (o *opening) sessions(cat *catalog, from time.Time) error {
 		told++
 		if told > recapSessions {
 			if told <= recapSessions+recapNamed {
-				o.line("  %s, %s on %s", rec.path, rec.dev, base.Safe(rec.branch))
+				o.line("  %s, on %s", rec.path, base.Safe(rec.branch))
 			}
 			continue
 		}
-		o.line("  %s, %s on %s", rec.path, rec.dev, base.Safe(rec.branch))
-		o.out.WriteString(base.Quoted(rec.summary))
+		o.line("  %s, on %s", rec.path, base.Safe(rec.branch))
+		o.out.WriteString(base.Quoted("by " + rec.dev + ": " + rec.summary))
 		content, err := o.read(rec.copy)
 		if err != nil {
 			return err
@@ -264,7 +251,7 @@ func (o *opening) sessions(cat *catalog, from time.Time) error {
 		for _, heading := range []string{"Decided by the user", "Not verified"} {
 			if lines := sectionNamed(content, heading); len(lines) > 0 {
 				o.line("    %s:", heading)
-				o.out.WriteString(base.Quoted(cutAt(recapSection, lines, "[cut here: it goes on in the file]")))
+				o.quoteFirst(recapSection, lines)
 			}
 		}
 	}

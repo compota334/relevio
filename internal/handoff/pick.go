@@ -205,8 +205,13 @@ func (o *opening) show(c choice, commit string) {
 		return
 	}
 	o.line("  done since it was written, %d commit(s), newest first. They may have finished some of what is pending, or part of it: check before offering it:", len(subjects))
-	o.out.WriteString(base.Quoted(strings.Join(subjects[:min(sinceMax, len(subjects))], "\n")))
-	if more := len(subjects) - sinceMax; more > 0 {
+	o.quoteFirst(sinceMax, subjects)
+}
+
+// quoteFirst prints the first lines of somebody else's text, and how many are left.
+func (o *opening) quoteFirst(limit int, lines []string) {
+	o.out.WriteString(base.Quoted(strings.Join(lines[:min(limit, len(lines))], "\n")))
+	if more := len(lines) - limit; more > 0 {
 		o.line("  ... and %d more", more)
 	}
 }
