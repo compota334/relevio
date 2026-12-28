@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -336,5 +337,5 @@ func sessionEntry(name, id string) bool {
 // in, here or on Windows, where a backslash and a colon mean something too.
 func escapes(name string) bool {
 	return path.IsAbs(name) || slices.Contains(strings.Split(name, "/"), "..") ||
-		base.OnWindows && strings.ContainsAny(name, `\:`)
+		base.OnWindows && (strings.ContainsAny(name, `\:`) || !filepath.IsLocal(name))
 }

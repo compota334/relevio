@@ -1,0 +1,154 @@
+package archive
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// withCopy is a machine whose first session is archived and sent to a folder.
+func withCopy(t *testing.T) (m *machine, cloud string) {
+	m = newMachine(t).setup()
+	cloud = m.dir + "/cloud"
+	os.Mkdir(cloud, 0o700)
+	m.transcript("-p", one, "{}\n")
+	m.must("", "sync", "--all")
+	m.must("", "remote", "set", "folder", cloud)
+	m.must("", "push")
+	return m, cloud
+}
+
+func (m *machine) only(pattern string) string {
+	m.t.Helper()
+	found, _ := filepath.Glob(pattern)
+	if len(found) != 1 {
+		m.t.Fatalf("%s: %v", pattern, found)
+	}
+	return found[0]
+}
+
+// Without the catalog, a new machine would never hear of the bundles that did
+// arrive: a send cut between the two has to send it the next time.
+func TestACatalogThatDidNotArriveIsSentAgain(t *testing.T) {
+	m, cloud := withCopy(t)
+	catalog := m.only(cloud + "/machines/*/catalog.age")
+	before := fileHash(catalog)
+	// A folder in the place of its temporary name makes that one file fail.
+	m.write("cloud/"+strings.TrimPrefix(catalog, cloud+"/")+".part/x", "")
+	m.transcript("-p", two, "{}\n")
+	m.must("", "sync", "--all")
+	if fileHash(catalog) != before || !strings.Contains(m.read("home/remote.status"), "state fail") {
+		t.Fatal("the send was not cut")
+	}
+	os.RemoveAll(catalog + ".part")
+	m.must("", "sync", "--all")
+	if fileHash(catalog) == before {
+		t.Error("the catalog in the copy is still the old one")
+	}
+	m.must("", "verify")
+	// And one that did arrive is not sent for nothing.
+	after := fileHash(catalog)
+	m.must("", "sync", "--all")
+	if fileHash(catalog) != after {
+		t.Error("a catalog with nothing new was sent")
+	}
+}
+
+func TestAnAuditThatDidNotFinishIsMadeAgain(t *testing.T) {
+	m, cloud := withCopy(t)
+	a, _ := m.open("")
+	a.configUnset("remote_audit_at")
+	lost := m.only(cloud + "/machines/*/b/*.age")
+	os.Remove(lost)
+	m.write("cloud/"+strings.TrimPrefix(lost, cloud+"/")+".part/x", "")
+	m.must("", "sync", "--all") // it sees that one is missing, and cannot send it
+	os.RemoveAll(lost + ".part")
+	m.must("", "sync", "--all")
+	if !isFile(lost) {
+		t.Error("the copy lacks a bundle, and nobody looks again until tomorrow")
+	}
+}
+
+func TestNothingChangesUnderAnUnfinishedPull(t *testing.T) {
+	m, cloud := withCopy(t)
+	m.write("home/.pull-in-progress", "")
+	rec := m.key.String() + "\n"
+	for _, c := range [][]string{
+		{"push"}, {"forget", one}, {"keys", "reset"}, {"keys", "rotate-recovery"},
+		{"remote", "set", "folder", cloud}, {"remote", "off"}, {"stamp", "setup"}, {"backfill"},
+	} {
+		m.refuses("did not finish", rec, c...)
+	}
+	m.refuses("move that folder away", "", "setup")
+}
+
+// A copy given from the folder where the user stands is used from any other.
+func TestAPullKeepsAWholePath(t *testing.T) {
+	m, cloud := withCopy(t)
+	other := newMachine(t)
+	t.Chdir(filepath.Dir(cloud))
+	other.must(m.key.String()+"\n", "pull", "folder", "./cloud", "--recovery")
+	t.Chdir(t.TempDir())
+	other.must("", "push")
+}
+
+// Hard links that a killed push left would keep a forgotten conversation here.
+func TestWhatAKilledPushLeftGoes(t *testing.T) {
+	m, _ := withCopy(t)
+	left := filepath.Dir(m.write("home/.push.1/x.age", "x"))
+	m.must(one[:8]+"\n", "forget", one)
+	if exists(left) {
+		t.Error("the bundle is still on this disk")
+	}
+	done := temporary(m.dir + "/home/.push.2")
+	m.write("home/.push.2/x.age", "x")
+	removeUnfinished()
+	if exists(m.dir + "/home/.push.2") {
+		t.Error("a signal leaves it behind")
+	}
+	done()
+}
+
+func TestALockedRcloneConfigIsLeftAlone(t *testing.T) {
+	if _, err := exec.LookPath("rclone"); err != nil {
+		t.Skip("rclone is not installed")
+	}
+	m := newMachine(t).setup()
+	const locked = "# Encrypted rclone configuration File\n\nRCLONE_ENCRYPT_V0:\nabcd\n"
+	t.Setenv("RCLONE_CONFIG", m.write("rclone.conf", locked))
+	m.refuses("locked with a password", "keyid12345\nsecret123456\n", "remote", "connect", "b2", "bucket")
+	if m.read("rclone.conf") != locked {
+		t.Error("it was written to")
+	}
+}
+
+// A key is changed because it leaked: nothing in the copy may still open with it,
+// even when both encryptions fall in the same second.
+func TestANewKeyReplacesTheWholeCopy(t *testing.T) {
+	m, cloud := withCopy(t)
+	sent := m.only(cloud + "/machines/*/b/*.age")
+	before := fileHash(sent)
+	// The records say what the bundles will be: the same size, and any time.
+	now := func() string {
+		info, err := os.Stat(m.only(m.dir + "/home/archive/-p/*.age"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strconv.FormatInt(info.ModTime().Unix(), 10)
+	}
+	for range 5 { // until the two fall in the same second
+		was := now()
+		m.must(m.key.String()+"\n", "keys", "reset")
+		after := fileHash(sent)
+		if after == before {
+			t.Fatal("the copy still opens with the old key")
+		}
+		if before = after; now() == was {
+			return
+		}
+	}
+	t.Skip("no two encryptions fell in the same second")
+}

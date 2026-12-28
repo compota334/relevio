@@ -198,7 +198,7 @@ At session start, in the one notice slot after the settings notice: that the
 archive is not set up (at most once a day, silenced by `off`), or that it is
 failing (every session, with the reason), was interrupted, or has not
 succeeded in a week, or that the copy off the machine is failing. The agent
-is told never to run `setup` itself, and the script refuses without a
+is told never to run `setup` itself, and it refuses without a
 terminal anyway. `guide` tells it everything else: which commands it may run,
 which only you type, and how to walk you through them.
 

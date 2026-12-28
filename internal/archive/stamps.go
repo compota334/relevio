@@ -353,6 +353,11 @@ func (a *archive) cmdStamp(args []string) error {
 	if err := a.checkFormat(); err != nil {
 		return err
 	}
+	if sub != "status" {
+		if err := a.needWhole(); err != nil {
+			return err
+		}
+	}
 	switch sub {
 	case "status":
 		return a.showStamps()
@@ -518,7 +523,7 @@ func (a *archive) cmdProof(args []string) error {
 	if err := a.needSetUp(); err != nil {
 		return err
 	}
-	if !sessionID.MatchString(id) {
+	if !sessionID().MatchString(id) {
 		return base.Failf("'%s' is not a session id.", base.Safe(id))
 	}
 	rows, err := a.readIndex()

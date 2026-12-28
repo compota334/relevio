@@ -165,7 +165,7 @@ func (t *transport) putAll(files []sent) error {
 	if err != nil {
 		return trouble("could not prepare what to send: " + safeMessage(err.Error()))
 	}
-	defer os.RemoveAll(stage)
+	defer temporary(stage)()
 	for _, f := range files {
 		name := stage + "/" + path.Base(f.to)
 		if os.Link(f.from, name) != nil {
@@ -174,7 +174,9 @@ func (t *transport) putAll(files []sent) error {
 			}
 		}
 	}
-	_, err = t.run("copy", "--transfers", "8", stage, t.base+"/"+path.Dir(files[0].to))
+	// Everything here has to go: rclone would skip one of the same size and time,
+	// and one that was altered in the copy can have both.
+	_, err = t.run("copy", "--ignore-times", "--transfers", "8", stage, t.base+"/"+path.Dir(files[0].to))
 	return err
 }
 
@@ -285,7 +287,7 @@ func (t *transport) sumsOf(files []sent) (map[string]string, error) {
 	if err != nil {
 		return nil, trouble("could not list what was sent: " + safeMessage(err.Error()))
 	}
-	defer os.Remove(list.Name())
+	defer temporary(list.Name())()
 	for _, f := range files {
 		fmt.Fprintln(list, f.to)
 	}

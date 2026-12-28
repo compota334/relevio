@@ -156,7 +156,7 @@ func (o *opening) canMeasure() bool {
 // archive sweeps this repository's sessions into the encrypted archive, in the
 // background, and returns its notice: a background run cannot speak for itself.
 func (o *opening) archive(notice bool) string {
-	if !archives(o.host, o.transcript) || o.scripts == "" {
+	if !archives(o.host, o.transcript) {
 		return ""
 	}
 	return archive.SessionStart(o.project, o.transcript, notice)

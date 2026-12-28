@@ -475,6 +475,8 @@ Done. Next steps:
      so Claude Code's own cleanup cannot lose them), run once, in your own
      terminal, never through the agent:
        bash .claude/scripts/relevio-archive.sh setup
+     On Windows run it with 'status' instead: it prints the setup command for
+     PowerShell, which is where a key can be typed.
 
 Daily cycle: start every session with /kickoff, close it with /handoff when
 you decide the session ends (the context hook tells the agent when the window

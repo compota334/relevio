@@ -60,7 +60,15 @@ func (a *archive) cmdPull(args []string) error {
 		if !isDir(t.target) {
 			return base.Failf("'%s' is not a folder.", safeMessage(t.target))
 		}
+		full, err := realPath(t.target)
+		if err != nil {
+			return base.Failf("'%s' cannot be read: %v", safeMessage(t.target), err)
+		}
+		t.target = full
 	case "rclone":
+		if err := checkRemoteName(t.target); err != nil {
+			return err
+		}
 		var err error
 		if t.rclone, err = findRclone(); err != nil {
 			return err
@@ -209,10 +217,10 @@ func readCatalog(file, machine string, key age.Identity) (map[string][]byte, err
 		name := strings.TrimPrefix(h.Name, "./")
 		switch {
 		case h.Name == "./", h.Name == "./stamps/":
-		case strings.HasSuffix(name, ".leaf.ots.bak") && stampFile.MatchString(strings.TrimSuffix(name, ".bak")):
+		case strings.HasSuffix(name, ".leaf.ots.bak") && stampFile().MatchString(strings.TrimSuffix(name, ".bak")):
 			// The OpenTimestamps client leaves these, and the bash versions sent them.
 			return nil
-		case !strings.HasPrefix(h.Name, "./") || name != "META" && !slices.Contains(catalogFiles, name) && !stampFile.MatchString(name):
+		case !strings.HasPrefix(h.Name, "./") || name != "META" && !slices.Contains(catalogFiles, name) && !stampFile().MatchString(name):
 			return base.Failf("the catalog holds an unexpected entry (%s).", base.Safe(h.Name))
 		}
 		// A link would make what follows read a file of this machine (an SSH key,

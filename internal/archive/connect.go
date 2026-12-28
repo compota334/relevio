@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -13,11 +12,11 @@ import (
 )
 
 var (
-	bucketName   = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,62}$`)
-	endpointURL  = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$`)
-	providerWord = regexp.MustCompile(`^[A-Za-z]+$`)
-	cloudKeyID   = regexp.MustCompile(`^[A-Za-z0-9]{8,128}$`)
-	cloudSecret  = regexp.MustCompile(`^[A-Za-z0-9/+=_-]{8,256}$`)
+	bucketName   = pattern(`^[a-z0-9][a-z0-9.-]{1,62}$`)
+	endpointURL  = pattern(`^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$`)
+	providerWord = pattern(`^[A-Za-z]+$`)
+	cloudKeyID   = pattern(`^[A-Za-z0-9]{8,128}$`)
+	cloudSecret  = pattern(`^[A-Za-z0-9/+=_-]{8,256}$`)
 )
 
 // connect joins a cloud account in one step. What the assistant cannot do for the
@@ -63,17 +62,20 @@ func (a *archive) connect(args []string) error {
 	if err != nil {
 		return err
 	}
+	if kind != "gdrive" && strings.Contains(string(known), "RCLONE_ENCRYPT_V") {
+		return base.Failf("rclone's config (%s) is locked with a password, and adding a key to it from here would break it. Add the remote yourself with rclone config, then run: %s remote set rclone <remote:path>", base.Slash(conf), a.self)
+	}
 	has := slices.Contains(strings.Split(strings.ReplaceAll(string(known), "\r", ""), "\n"), "["+name+"]")
 	t := &transport{kind: "rclone", rclone: rclone, home: a.home}
 	switch kind {
 	case "b2", "s3":
-		if !bucketName.MatchString(bucket) {
+		if !bucketName().MatchString(bucket) {
 			return base.Failf("'%s' is not a bucket name (lower case letters, digits, dots and dashes).", base.Safe(bucket))
 		}
-		if kind == "s3" && !endpointURL.MatchString(endpoint) {
+		if kind == "s3" && !endpointURL().MatchString(endpoint) {
 			return base.Failf("the endpoint must be an https:// address, for example https://<account id>.r2.cloudflarestorage.com")
 		}
-		if kind == "s3" && !providerWord.MatchString(provider) {
+		if kind == "s3" && !providerWord().MatchString(provider) {
 			return base.Failf("the provider is one word, for example Cloudflare, AWS, Wasabi or Minio.")
 		}
 		t.target = name + ":" + bucket + "/relevio"
@@ -155,7 +157,7 @@ readable only by you; it is never shown, logged or sent to the assistant.`, base
 		return "", base.Failf("the key could not be read: %v", err)
 	}
 	secret = trimKey(secret)
-	if !cloudKeyID.MatchString(id) || !cloudSecret.MatchString(secret) {
+	if !cloudKeyID().MatchString(id) || !cloudSecret().MatchString(secret) {
 		return "", base.Failf("that does not look like a key ID and a key (letters and digits, no spaces). Nothing was saved; run it again.")
 	}
 	if kind == "b2" {

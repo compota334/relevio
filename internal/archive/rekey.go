@@ -31,6 +31,11 @@ func (a *archive) cmdKeys(args []string) error {
 	if err := a.needSetUp(); err != nil {
 		return err
 	}
+	if sub != "check" {
+		if err := a.needWhole(); err != nil {
+			return err
+		}
+	}
 	switch sub {
 	case "check":
 		return a.keysCheck(use)
@@ -283,7 +288,13 @@ func (a *archive) copyAfterRekey() {
 		return
 	}
 	a.say("Replacing every bundle in the off-machine copy (they were encrypted to the old key)...")
-	a.pushAfterRun()
+	// A push knows a new bundle by its size and its time in seconds, and one that
+	// was encrypted again within the same second has both: no record stands now.
+	if err := a.sendAllAgain(); err != nil {
+		a.stepStatus("remote", "fail", err.Error())
+	} else {
+		a.pushAfterRun()
+	}
 	if a.stepField("remote", "state") == "ok" {
 		a.say("  copy: replaced. Your provider may still keep old versions or a trash folder for a while: empty them if the old key leaked.")
 	} else {
@@ -304,10 +315,13 @@ func (a *archive) cmdForget(args []string) error {
 	if err := a.needTerminal(); err != nil {
 		return err
 	}
-	if !sessionID.MatchString(id) {
+	if !sessionID().MatchString(id) {
 		return base.Failf("'%s' is not a session id.", base.Safe(id))
 	}
 	if err := a.needSetUp(); err != nil {
+		return err
+	}
+	if err := a.needWhole(); err != nil {
 		return err
 	}
 	files, err := a.bundlesOf(id)

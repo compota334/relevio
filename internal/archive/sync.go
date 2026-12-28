@@ -87,7 +87,7 @@ func (a *archive) sync(job syncJob) error {
 	case "":
 		return base.Failf("sync needs --session, --repo, --folder, --all or --from-start.")
 	case "session":
-		if !sessionID.MatchString(job.session) {
+		if !sessionID().MatchString(job.session) {
 			return base.Failf("'%s' is not a session id.", base.Safe(job.session))
 		}
 		// Anywhere else is an early sign that Claude Code changed its layout.
@@ -103,8 +103,11 @@ func (a *archive) sync(job syncJob) error {
 			a.run.scope = ""
 			return err
 		}
+		// Before the lock is taken: the next session may be starting now, and its
+		// sweep does not wait for this one.
+		settled := !job.stable || !a.knobs.stableWait || a.isOff() || !a.isSetUp() || a.settle(folder, job.session)
 		work = func() error {
-			if job.stable && a.knobs.stableWait && !a.settle(folder, job.session) {
+			if !settled {
 				a.run.deferred++
 				a.log("%s: still changing after 30 s, deferred", job.session)
 				return nil
@@ -156,8 +159,8 @@ func (a *archive) cmdBackfill([]string) error {
 	if !a.isSetUp() {
 		return base.Failf("the archive is not set up: run setup in your own terminal first.")
 	}
-	if a.pulling() {
-		return base.Failf("%s", pullUnfinished)
+	if err := a.needWhole(); err != nil {
+		return err
 	}
 	total, bytes := 0, int64(0)
 	for _, name := range a.folders() {

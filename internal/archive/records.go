@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -48,14 +49,20 @@ const (
 )
 
 var (
-	sessionID = regexp.MustCompile(`^` + uuid + `$`)
-	bundle    = regexp.MustCompile(`^(` + uuid + `)` + generation + `\.tgz\.age$`)
-	digits    = regexp.MustCompile(`^[0-9]{1,12}$`)
-	hexText   = regexp.MustCompile(`^[0-9a-f]+$`)
+	sessionID = pattern(`^` + uuid + `$`)
+	bundle    = pattern(`^(` + uuid + `)` + generation + `\.tgz\.age$`)
+	digits    = pattern(`^[0-9]{1,12}$`)
+	hexText   = pattern(`^[0-9a-f]+$`)
 )
 
-func isNumber(s string) bool     { return digits.MatchString(s) }
-func isHex(s string, n int) bool { return len(s) == n && hexText.MatchString(s) }
+// pattern compiles when it is first used: this package is part of the program that
+// runs on every tool call, and compiling them all at the start took a third of it.
+func pattern(p string) func() *regexp.Regexp {
+	return sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(p) })
+}
+
+func isNumber(s string) bool     { return digits().MatchString(s) }
+func isHex(s string, n int) bool { return len(s) == n && hexText().MatchString(s) }
 
 // isFolder accepts one plain folder name. What it accepts becomes part of a path.
 func isFolder(s string) bool {
@@ -66,7 +73,7 @@ func isFolder(s string) bool {
 // namesFit says whether a folder and a bundle are the names this session may
 // have, before either becomes part of a path that is written or removed.
 func namesFit(id, folder, name string) bool {
-	m := bundle.FindStringSubmatch(name)
+	m := bundle().FindStringSubmatch(name)
 	return isFolder(folder) && m != nil && m[1] == id
 }
 
@@ -81,17 +88,17 @@ func isHash(s string) bool { return isHex(s, 64) }
 func valid(kind string, f []string) bool {
 	switch kind {
 	case "index":
-		return len(f) == 12 && slices.Contains([]string{"active", "deleted-in-claude", "superseded"}, f[0]) && sessionID.MatchString(f[1]) &&
+		return len(f) == 12 && slices.Contains([]string{"active", "deleted-in-claude", "superseded"}, f[0]) && sessionID().MatchString(f[1]) &&
 			namesFit(f[1], f[2], f[9]) && isNumber(f[5]) && isHash(f[6]) && isNumber(f[7]) && isNumber(f[8]) && isNumber(f[10])
 	case "remote":
-		return len(f) == 8 && isHex(f[0], 32) && isFolder(f[1]) && bundle.MatchString(f[2]) && isNumber(f[3]) && isNumber(f[4]) &&
+		return len(f) == 8 && isHex(f[0], 32) && isFolder(f[1]) && bundle().MatchString(f[2]) && isNumber(f[3]) && isNumber(f[4]) &&
 			isHash(f[5]) && (isHex(f[6], 32) || isHex(f[6], 40))
 	case "stamps":
-		return len(f) == 10 && slices.Contains([]string{"pending", "stamped", "complete", "needs-key"}, f[0]) && sessionID.MatchString(f[1]) &&
+		return len(f) == 10 && slices.Contains([]string{"pending", "stamped", "complete", "needs-key"}, f[0]) && sessionID().MatchString(f[1]) &&
 			namesFit(f[1], f[2], f[3]) && orNone(f[4], isHash) && orNone(f[5], isHash) && isNumber(f[6]) &&
 			orNone(f[7], isNumber) && orNone(f[8], isNumber) && isHash(f[9])
 	case "forgotten":
-		return sessionID.MatchString(f[0])
+		return sessionID().MatchString(f[0])
 	case "folders":
 		return len(f) >= 3 && isFolder(f[0]) && isNumber(f[2])
 	}

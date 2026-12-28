@@ -50,12 +50,19 @@ func privateDir(dir string) error {
 // stays in one disk.
 func beside(file string) string { return file + ".tmp." + strconv.Itoa(os.Getpid()) }
 
-// unfinished are the temporary files being written, for a run that is interrupted
-// to take them away.
+// unfinished are the temporary files and folders in use, for a run that is
+// interrupted to take them away: a signal ends the program with no defer run.
 var unfinished sync.Map
 
 func removeUnfinished() {
-	unfinished.Range(func(file, _ any) bool { _ = os.Remove(file.(string)); return true })
+	unfinished.Range(func(file, _ any) bool { _ = os.RemoveAll(file.(string)); return true })
+}
+
+// temporary notes a file or a folder that must not outlive this step, and returns
+// what takes it away.
+func temporary(file string) (remove func()) {
+	unfinished.Store(file, true)
+	return func() { _ = os.RemoveAll(file); unfinished.Delete(file) }
 }
 
 // writeFile replaces a file whole or not at all.

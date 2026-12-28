@@ -10,7 +10,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,7 +33,7 @@ var (
 	catalogFiles = []string{"index.tsv", "folders.tsv", "forgotten.tsv", "remote.tsv", "stamps.tsv"}
 	keyFiles     = []string{"main.age", "recipients.txt", "recipients.mac"}
 	// copyKeys describe what the copy holds; setting another one forgets them.
-	copyKeys = []string{"catalog_seq", "catalog_hash", "catalog_stamps", "sent_main.age", "sent_recipients.txt", "sent_recipients.mac", "readme_sent", "remote_audit_at"}
+	copyKeys = []string{"catalog_seq", "catalog_hash", "catalog_stamps", "sent_main.age", "sent_recipients.txt", "sent_recipients.mac", "readme_sent", "remote_audit_at", "catalog_owed"}
 )
 
 // upload is one line of remote.tsv: a bundle in the copy, and what it was when it
@@ -113,6 +112,19 @@ func (a *archive) loadUploads() error {
 	return nil
 }
 
+// sendAllAgain makes every upload record stale, so that the next push replaces all
+// that the copy holds, whenever it comes.
+func (a *archive) sendAllAgain() error {
+	if err := a.loadUploads(); err != nil {
+		return err
+	}
+	for name, u := range a.copy.uploads {
+		u.mtime = 0
+		a.copy.uploads[name] = u
+	}
+	return a.saveUploads()
+}
+
 func (a *archive) saveUploads() error {
 	lines := make([]string, 0, len(a.copy.uploads))
 	for name, u := range a.copy.uploads {
@@ -143,17 +155,22 @@ func (a *archive) push(limit int, audit bool) error {
 		return err
 	}
 	c, t := &a.copy, a.copy.t
+	// What a run that was killed left: hard links that would keep a forgotten
+	// conversation on this disk.
+	left, _ := os.ReadDir(a.home)
+	for _, f := range left {
+		if strings.HasPrefix(f.Name(), ".push.") || strings.HasPrefix(f.Name(), ".files.") {
+			_ = os.RemoveAll(a.home + "/" + f.Name())
+		}
+	}
 	var there map[string]string
 	if audit {
 		var err error
 		if there, err = t.sums(true); err != nil {
 			return err
 		}
-		if err := a.configSet("remote_audit_at", strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
-			return err
-		}
 	}
-	changed, wanted, err := a.pushBundles(limit, there)
+	wanted, err := a.pushBundles(limit, there)
 	if err != nil {
 		return err
 	}
@@ -161,6 +178,7 @@ func (a *archive) push(limit int, audit bool) error {
 	// Anything else missing from the index (one damaged, or emptied) is never a
 	// reason to delete.
 	a.loadForgotten()
+	removed := false
 	for name, u := range c.uploads {
 		if wanted[name] {
 			continue
@@ -169,35 +187,44 @@ func (a *archive) push(limit int, audit bool) error {
 			a.log("push: %s is in the copy but not in the index; kept (only forget removes from the copy)", u.bundle)
 			continue
 		}
+		if err := a.oweCatalog(); err != nil {
+			return err
+		}
 		if err := t.remove("b/" + name + ".age"); err != nil {
 			return err
 		}
 		delete(c.uploads, name)
-		changed = true
+		removed = true
 	}
-	if changed {
+	if removed {
 		if err := a.saveUploads(); err != nil {
 			return err
 		}
 	}
-	keys, err := a.pushKeys(there)
-	if err != nil {
+	if err := a.pushKeys(there); err != nil {
 		return err
 	}
-	if err := a.pushCatalog(changed || keys, there); err != nil {
+	if err := a.pushCatalog(there); err != nil {
 		return err
 	}
 	if a.config("readme_sent") != "1" {
 		readme := a.home + "/.copy-readme"
+		done := temporary(readme)
 		err := writeFile(readme, []byte(text("copy-readme.txt")))
 		if err == nil {
 			err = t.putReadme(readme)
 		}
-		_ = os.Remove(readme)
+		done()
 		if err != nil {
 			return err
 		}
 		if err := a.configSet("readme_sent", "1"); err != nil {
+			return err
+		}
+	}
+	// Only now: an audit whose repairs did not arrive has to be made again.
+	if audit {
+		if err := a.configSet("remote_audit_at", strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
 			return err
 		}
 	}
@@ -208,19 +235,37 @@ func (a *archive) push(limit int, audit bool) error {
 	return nil
 }
 
+// oweCatalog notes that the copy is about to change, until a catalog that says so
+// arrives there. It is written down BEFORE the change is, because a send can be cut
+// at any point, and the next one finds nothing new to send.
+func (a *archive) oweCatalog() error {
+	if a.config("catalog_owed") == "1" {
+		return nil
+	}
+	return a.configSet("catalog_owed", "1")
+}
+
+// atOnce is how many bundles are sent before they are written down as sent: what a
+// cut makes the next push send again.
+const atOnce = 100
+
 // there is what an audit found in the copy, nil when nobody asked.
-func (a *archive) pushBundles(limit int, there map[string]string) (changed bool, wanted map[string]bool, err error) {
+func (a *archive) pushBundles(limit int, there map[string]string) (wanted map[string]bool, err error) {
 	c, t := &a.copy, a.copy.t
 	rows, err := a.readIndex()
 	if err != nil {
-		return false, nil, err
+		return nil, err
+	}
+	type parcel struct {
+		sent
+		name string
+		as   upload
 	}
 	wanted = map[string]bool{}
-	fresh := map[string]upload{}
-	var files []sent
+	var parcels []parcel
 	for _, r := range rows {
 		if !namesFit(r[colID], r[colFolder], r[colBundle]) {
-			return false, nil, base.Failf("the index names an unexpected file (%s). Nothing was sent.", base.Safe(r.path()))
+			return nil, base.Failf("the index names an unexpected file (%s). Nothing was sent.", base.Safe(r.path()))
 		}
 		file := a.home + "/archive/" + r.path()
 		info, err := os.Stat(file)
@@ -235,42 +280,51 @@ func (a *archive) pushBundles(limit int, there map[string]string) (changed bool,
 				continue
 			}
 		}
-		if limit > 0 && len(files) >= limit {
+		if limit > 0 && len(parcels) >= limit {
 			c.pending++
 			continue
 		}
 		sum, err := t.sum(file)
 		sha := fileHash(file)
 		if err != nil || sha == "" {
-			return false, nil, trouble("could not hash " + safeMessage(r.path()))
+			return nil, trouble("could not hash " + safeMessage(r.path()))
 		}
-		files = append(files, sent{file, "b/" + name + ".age"})
-		fresh[name] = upload{r[colFolder], r[colBundle], info.Size(), info.ModTime().Unix(), sha, sum, utcISO()}
+		parcels = append(parcels, parcel{sent{file, "b/" + name + ".age"}, name,
+			upload{r[colFolder], r[colBundle], info.Size(), info.ModTime().Unix(), sha, sum, utcISO()}})
 	}
-	if len(files) == 0 {
-		return false, wanted, nil
-	}
-	if err := t.putAll(files); err != nil {
-		return false, nil, err
-	}
-	// The proof that the copy holds what was sent.
-	got, err := t.sumsOf(files)
-	if err != nil {
-		return false, nil, err
-	}
-	for name, u := range fresh {
-		if got["b/"+name+".age"] != u.sum {
-			return false, nil, trouble("the copy of a bundle does not match what was sent by " + t.hash + "; it is sent again next time")
+	for some := range slices.Chunk(parcels, atOnce) {
+		var files []sent
+		for _, p := range some {
+			files = append(files, p.sent)
 		}
-		c.uploads[name] = u
+		if err := a.oweCatalog(); err != nil {
+			return nil, err
+		}
+		if err := t.putAll(files); err != nil {
+			return nil, err
+		}
+		// The proof that the copy holds what was sent.
+		got, err := t.sumsOf(files)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range some {
+			if got[p.to] != p.as.sum {
+				return nil, trouble("the copy of a bundle does not match what was sent by " + t.hash + "; it is sent again next time")
+			}
+			c.uploads[p.name] = p.as
+		}
+		if err := a.saveUploads(); err != nil {
+			return nil, err
+		}
+		c.sent += len(some)
 	}
-	c.sent = len(files)
-	return true, wanted, a.saveUploads()
+	return wanted, nil
 }
 
 // pushKeys sends the ones that changed (a new passphrase rewrites main.age), or
 // that an audit finds missing or altered.
-func (a *archive) pushKeys(there map[string]string) (changed bool, err error) {
+func (a *archive) pushKeys(there map[string]string) error {
 	var files []sent
 	sums := map[string]string{}
 	for _, name := range keyFiles {
@@ -279,37 +333,43 @@ func (a *archive) pushKeys(there map[string]string) (changed bool, err error) {
 		}
 		sum, err := a.copy.t.sum(a.keyFile(name))
 		if err != nil {
-			return false, err
+			return err
 		}
 		if a.config("sent_"+name) == sum && (there == nil || there["keys/"+name] == sum) {
 			continue
 		}
 		files, sums[name] = append(files, sent{a.keyFile(name), "keys/" + name}), sum
 	}
+	if len(files) == 0 {
+		return nil
+	}
+	if err := a.oweCatalog(); err != nil {
+		return err
+	}
 	if err := a.copy.t.putAll(files); err != nil {
-		return false, err
+		return err
 	}
 	for name, sum := range sums {
 		if err := a.configSet("sent_"+name, sum); err != nil {
-			return false, err
+			return err
 		}
 	}
-	return len(files) > 0, nil
+	return nil
 }
 
 // pushCatalog writes it again when anything changed, the stamps included, and when
 // an audit finds that the one in the copy is not the last this machine wrote.
-func (a *archive) pushCatalog(changed bool, there map[string]string) error {
+func (a *archive) pushCatalog(there map[string]string) error {
 	stamps := ""
 	if exists(a.home + "/stamps.tsv") {
 		stamps = fileHash(a.home + "/stamps.tsv")
 	}
-	if !changed && a.config("catalog_seq") != "" && stamps == a.config("catalog_stamps") &&
+	if a.config("catalog_owed") != "1" && a.config("catalog_seq") != "" && stamps == a.config("catalog_stamps") &&
 		(there == nil || there["catalog.age"] == a.config("catalog_hash")) {
 		return nil
 	}
 	file := a.home + "/.catalog.age"
-	defer os.Remove(file)
+	defer temporary(file)()
 	if err := a.writeCatalog(file); err != nil {
 		return trouble("could not encrypt the catalog: " + safeMessage(err.Error()))
 	}
@@ -323,7 +383,10 @@ func (a *archive) pushCatalog(changed bool, there map[string]string) error {
 	if err := a.configSet("catalog_hash", sum); err != nil {
 		return err
 	}
-	return a.configSet("catalog_stamps", stamps)
+	if err := a.configSet("catalog_stamps", stamps); err != nil {
+		return err
+	}
+	return a.configUnset("catalog_owed")
 }
 
 // writeCatalog packs all that a new machine needs to know of the copy, encrypted
@@ -364,7 +427,7 @@ func (a *archive) writeCatalog(file string) error {
 		if isDir(a.stampDir()) {
 			err := filesUnder(a.stampDir(), func(p string, _ fs.FileInfo) error {
 				name := "stamps/" + filepath.Base(p)
-				if !stampFile.MatchString(name) {
+				if !stampFile().MatchString(name) {
 					return nil // the client of the bash versions left backups there
 				}
 				content, err := os.ReadFile(p)
@@ -385,7 +448,7 @@ func (a *archive) writeCatalog(file string) error {
 	return a.configSet("catalog_seq", strconv.FormatInt(seq, 10))
 }
 
-var stampFile = regexp.MustCompile(`^stamps/[0-9a-f]{64}\.leaf(\.ots)?$`)
+var stampFile = pattern(`^stamps/[0-9a-f]{64}\.leaf(\.ots)?$`)
 
 // pushAfterRun sends what is new after an archiving run, with an audit a day. It
 // never fails the run: the copy has a status of its own.
@@ -423,6 +486,11 @@ func (a *archive) cmdRemote(args []string) error {
 	}
 	if err := a.checkFormat(); err != nil {
 		return err
+	}
+	if sub != "status" {
+		if err := a.needWhole(); err != nil {
+			return err
+		}
 	}
 	switch sub {
 	case "set":
@@ -490,8 +558,8 @@ func (a *archive) setCopy(kind, target string, checked bool) error {
 		if t.rclone, err = findRclone(); err != nil {
 			return err
 		}
-		if !strings.Contains(target, ":") {
-			return base.Failf("an rclone target looks like <remote>:<path>, for example relevio-gdrive:relevio")
+		if err := checkRemoteName(target); err != nil {
+			return err
 		}
 		if !checked {
 			a.say("Checking access to %s...", safeMessage(target))
@@ -521,6 +589,23 @@ func (a *archive) setCopy(kind, target string, checked bool) error {
 	return a.forgetCopy()
 }
 
+// realPath is a folder from any other folder, with its links followed: the copy is
+// used later by runs that start elsewhere.
+func realPath(dir string) (string, error) {
+	full, err := filepath.Abs(dir)
+	if err == nil {
+		full, err = filepath.EvalSymlinks(full)
+	}
+	return base.Slash(full), err
+}
+
+func checkRemoteName(target string) error {
+	if !strings.Contains(target, ":") {
+		return base.Failf("an rclone target looks like <remote>:<path>, for example relevio-gdrive:relevio")
+	}
+	return nil
+}
+
 // checkCopyFolder returns the real path of a folder that may hold the copy.
 func (a *archive) checkCopyFolder(target string) (string, error) {
 	shown := safeMessage(target)
@@ -529,14 +614,11 @@ func (a *archive) checkCopyFolder(target string) (string, error) {
 	}
 	home := a.home
 	for _, p := range []*string{&target, &home} {
-		full, err := filepath.Abs(*p)
-		if err == nil {
-			full, err = filepath.EvalSymlinks(full)
-		}
+		full, err := realPath(*p)
 		if err != nil {
 			return "", base.Failf("'%s' cannot be read: %v", shown, err)
 		}
-		*p = base.Slash(full)
+		*p = full
 	}
 	if under(target, home) {
 		return "", base.Failf("the copy cannot live inside the archive itself.")
@@ -615,8 +697,8 @@ func (a *archive) cmdPush(args []string) error {
 	if !a.copyIsSet() {
 		return base.Failf("no off-machine copy is set: remote set folder <path> | remote set rclone <remote:path>")
 	}
-	if a.pulling() {
-		return base.Failf("%s", pullUnfinished)
+	if err := a.needWhole(); err != nil {
+		return err
 	}
 	if err := a.lockOr(busy); err != nil {
 		return err

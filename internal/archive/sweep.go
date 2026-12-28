@@ -183,7 +183,7 @@ func (a *archive) transcripts(folder string) []session {
 	var all []session
 	for _, e := range entries {
 		id, is := strings.CutSuffix(e.Name(), ".jsonl")
-		if !is || !sessionID.MatchString(id) || !e.Type().IsRegular() {
+		if !is || !sessionID().MatchString(id) || !e.Type().IsRegular() {
 			continue
 		}
 		if info, err := e.Info(); err == nil {

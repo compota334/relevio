@@ -3372,8 +3372,12 @@ printf 'state fail\nat %s\npid 1\nscope repo\ncounts archived 0 skipped 0 deferr
 out="$(ans startup)"
 check "archive notice: a failing archive is reported every session, with its reason" \
   "$(contains "$out" 'ARCHIVE FAILING since'):$(contains "$out" 'age 1'):$(contains "$(ans startup)" 'ARCHIVE FAILING')" "yes:yes:yes"
-sleep 1000 & ap=$!
-printf 'state running\nat %s\npid %s\n' "$(date +%s)" "$ap" > "$anh/status"
+sleep 1000 & ap=$!; ap_host="$ap"
+if [ "$WINDOWS" = yes ]; then  # as above: the program knows Windows' number, not Git Bash's
+  for _ in $(seq 50); do case "$(cat "/proc/$ap/exename" 2>/dev/null)" in *sleep*) break ;; esac; sleep 0.1; done
+  ap_host="$(cat "/proc/$ap/winpid")"
+fi
+printf 'state running\nat %s\npid %s\n' "$(date +%s)" "$ap_host" > "$anh/status"
 check "archive notice: a run in progress is not reported" "$(contains "$(ans startup)" 'ARCHIVE')" "no"
 kill "$ap" 2>/dev/null; wait "$ap" 2>/dev/null
 check "archive notice: a run whose process is gone is reported as interrupted" "$(contains "$(ans startup)" 'ARCHIVE INTERRUPTED')" "yes"

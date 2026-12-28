@@ -19,6 +19,15 @@ func (a *archive) pulling() bool { return exists(a.home + "/.pull-in-progress") 
 
 const pullUnfinished = "bringing the archive back from its copy did not finish, so nothing is archived: rerun the same pull"
 
+// needWhole is what a command that changes the archive or its copy asks first: with
+// half of it here, the copy would be told of an archive that is not the user's.
+func (a *archive) needWhole() error {
+	if a.pulling() {
+		return base.Failf("%s", pullUnfinished)
+	}
+	return nil
+}
+
 func (a *archive) cmdStatus([]string) error {
 	if err := a.checkHome(); err != nil {
 		return err

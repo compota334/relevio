@@ -16,6 +16,9 @@ func (a *archive) cmdSetup([]string) error {
 	if err := a.needTerminal(); err != nil {
 		return err
 	}
+	if a.pulling() {
+		return base.Failf("a pull into %s did not finish. Rerun the same pull; or, to start a new archive instead, move that folder away and run setup again.", a.home)
+	}
 	if a.isSetUp() {
 		return base.Failf("the archive is already set up in %s (status shows it).", a.home)
 	}
