@@ -262,6 +262,9 @@ func TestABundleBringsOnlyItsSession(t *testing.T) {
 }
 
 func TestNamesThatEscape(t *testing.T) {
+	was := base.OnWindows
+	t.Cleanup(func() { base.OnWindows = was })
+	base.OnWindows = false
 	for name, want := range map[string]bool{
 		"a/b": false, "a/..b": false, "../a": true, "a/../b": true, "/a": true, `a\..\b`: false, "a:b": false,
 	} {

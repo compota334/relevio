@@ -3844,7 +3844,7 @@ if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1 && [ 
     "$(contains "$(spa stamp status 2>&1)" 'stamps: 3 proven in Bitcoin, 0 waiting')" "yes"
   out="$(spa proof 00000001-aaaa-4bbb-8ccc-dddddddddddd --out "$sp_t/p" 2>&1)"; rc=$?
   check "stamp: proof builds the folder and warns that the conversation is in clear" \
-    "$rc:$(ls "$sp_t/p" | tr '\n' ' '):$(contains "$out" 'Read it for secrets')" "0:conversation.jsonl leaf.txt leaf.txt.ots salt.txt VERIFY.txt :yes"
+    "$rc:$(LC_ALL=C ls "$sp_t/p" | tr '\n' ' '):$(contains "$out" 'Read it for secrets')" "0:VERIFY.txt conversation.jsonl leaf.txt leaf.txt.ots salt.txt :yes"
   check "stamp: ... the command in VERIFY.txt, run by hand, gives the stamped hash" \
     "$(cd "$sp_t/p" && (printf '%s\n' "$(cat salt.txt)"; cat conversation.jsonl) | sha256sum | cut -c1-64):$(grep -c 'opentimestamps.org' "$sp_t/p/VERIFY.txt")" "$(sed -n 's/^salted-sha256 //p' "$sp_t/p/leaf.txt"):1"
   out="$(spa proof-check "$sp_t/p" 2>&1)"; rc=$?
