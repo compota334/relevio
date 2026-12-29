@@ -142,7 +142,13 @@ func (a *archive) keysReset() error {
 	if err := a.protectMainKey(main, a.keyFile("main.new")); err != nil {
 		return base.Failf("the new passphrase was not set (%v); nothing changed.", err)
 	}
+	held := a.config(heldMain)
 	n, err := a.reencrypt(recovery, main, recovery, func(at string) error {
+		// First of all: cut after this, the passphrase is asked for, and not a key
+		// of the keychain's that no longer opens anything.
+		if err := a.configUnset(heldMain); err != nil {
+			return err
+		}
 		for _, end := range []string{".age", ".key"} {
 			if !exists(a.keyFile("main.new" + end)) {
 				continue
@@ -161,12 +167,8 @@ func (a *archive) keysReset() error {
 	if err != nil {
 		return err
 	}
-	// The keychain had the main key that just stopped opening the archive.
-	if old := a.config(heldMain); old != "" {
-		if err := a.configUnset(heldMain); err != nil {
-			return err
-		}
-		_ = a.vault.remove(old)
+	if held != "" {
+		_ = a.vault.remove(held)
 	}
 	a.log("keys reset: %d bundle(s) re-encrypted to a new main key", n)
 	a.say("Done: %d bundle(s) now open with the new passphrase. The recovery key is the same.", n)

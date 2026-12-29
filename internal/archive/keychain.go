@@ -140,64 +140,70 @@ func (a *archive) needOwnKeys(why string) error {
 }
 
 // setupInKeychain sets the archive up with nothing to type. The conversations that
-// are already here are archived by a run of its own, in the background.
-func (a *archive) setupInKeychain() error {
+// are already here are archived by a run of its own, in the background. mine is
+// false when another run is doing it, or did.
+func (a *archive) setupInKeychain() (mine bool, err error) {
 	if err := a.makeHome(); err != nil {
-		return err
+		return false, err
+	}
+	if _, _, err := a.needRoom(); err != nil {
+		return false, err
 	}
 	// Two sessions that open together both try.
 	if err := a.takeLock(false); errors.Is(err, errBusy) {
-		return nil
+		return false, nil
 	} else if err != nil {
-		return err
+		return false, err
 	}
 	if a.isSetUp() {
-		return nil
+		return false, nil
 	}
 	main, err := age.GenerateX25519Identity()
 	if err != nil {
-		return err
+		return false, err
 	}
 	recovery, err := age.GenerateX25519Identity()
 	if err != nil {
-		return err
+		return false, err
 	}
 	keys := []struct {
 		which string
 		key   *age.X25519Identity
 	}{{heldMain, main}, {heldRecovery, recovery}}
 	done := false
+	var stored []string // only these: each removal could ask to unlock the keychain again
 	a.onExit(func() {
 		if !done {
-			for _, k := range keys {
-				_ = a.vault.remove(k.key.Recipient().String())
+			for _, public := range stored {
+				_ = a.vault.remove(public)
 			}
 			_ = os.RemoveAll(a.home + "/keys")
 			_ = os.Remove(a.home + "/config")
 		}
 	})
 	if err := a.writeConfig(); err != nil {
-		return err
+		return false, err
 	}
 	for _, k := range keys {
 		public := k.key.Recipient().String()
 		if err := a.vault.set(public, k.key.String()); err != nil {
-			return base.Failf("this computer's keychain could not keep the key (%s).", safeMessage(err.Error()))
+			return false, base.Failf("this computer's keychain could not keep the key (%s).", safeMessage(err.Error()))
 		}
+		stored = append(stored, public)
 		if err := a.configSet(k.which, public); err != nil {
-			return err
+			return false, err
 		}
 		// Read back before anything is encrypted to it.
 		if _, err := a.heldKey(k.which); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if err := a.installFirstKeys(main, recovery); err != nil {
-		return err
+		return false, err
 	}
 	done = true
 	a.log("set up with its keys in the system keychain")
-	return nil
+	return true, nil
 }
 
 // cmdSetupInKeychain is setup --keychain, and what a session start launches when
@@ -215,12 +221,17 @@ func (a *archive) cmdSetupInKeychain(automatic bool) error {
 		}
 		return base.Failf("the archive is already set up in %s (status shows it).", a.home)
 	}
-	if err := a.setupInKeychain(); err != nil {
+	mine, err := a.setupInKeychain()
+	if err != nil {
 		// A background run is read by the next session start.
 		if isDir(a.home) {
 			a.stepStatus("keychain", "fail", err.Error())
 		}
 		return base.Failf("%v Nothing was set up. The other way is with a passphrase, in your own terminal: %s setup", err, a.self)
+	}
+	if !mine {
+		a.say("Another run is setting the archive up right now; status shows how it went.")
+		return nil
 	}
 	state := "ok"
 	if automatic {
@@ -247,6 +258,10 @@ save your own two keys, in your own terminal: %s keys save`, a.self)
 func (a *archive) keysSave() error {
 	if !a.onlyInKeychain() {
 		return base.Failf("you already have your two keys: the keychain keeps no recovery key. To change one: keys passphrase, or keys rotate-recovery.")
+	}
+	// Another run that wrote the config meanwhile could bring back what this takes out.
+	if err := a.lockOr(busyOther); err != nil {
+		return err
 	}
 	main, err := a.heldKey(heldMain)
 	if err != nil {

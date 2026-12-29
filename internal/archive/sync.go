@@ -155,6 +155,31 @@ func (a *archive) sync(job syncJob) error {
 	return nil
 }
 
+// needRoom counts the conversations on this machine, and refuses to archive them
+// all when the disk could not hold them.
+func (a *archive) needRoom() (total int, bytes int64, err error) {
+	for _, name := range a.folders() {
+		for _, s := range a.transcripts(name) {
+			total++
+			bytes += s.bytes
+		}
+	}
+	// A bundle is about a quarter of its transcript (gzip, measured 4x), plus 30%.
+	need := (bytes*13/40 + 1023) / 1024
+	free := a.knobs.freeKB
+	if free < 0 {
+		n, err := freeBytes(a.home)
+		if err != nil {
+			return 0, 0, base.Failf("the free space on the disk holding %s cannot be read: %v", a.home, err)
+		}
+		free = n / 1024
+	}
+	if free < need {
+		return 0, 0, base.Failf("not enough free space for the archive: about %d KB needed, %d KB free on the disk holding %s.", need, free, a.home)
+	}
+	return total, bytes, nil
+}
+
 // cmdBackfill archives everything on the machine, in the foreground.
 func (a *archive) cmdBackfill([]string) error {
 	if err := a.checkWritable(); err != nil {
@@ -169,25 +194,9 @@ func (a *archive) cmdBackfill([]string) error {
 	if err := a.needWhole(); err != nil {
 		return err
 	}
-	total, bytes := 0, int64(0)
-	for _, name := range a.folders() {
-		for _, s := range a.transcripts(name) {
-			total++
-			bytes += s.bytes
-		}
-	}
-	// A bundle is about a quarter of its transcript (gzip, measured 4x), plus 30%.
-	need := (bytes*13/40 + 1023) / 1024
-	free := a.knobs.freeKB
-	if free < 0 {
-		n, err := freeBytes(a.home)
-		if err != nil {
-			return base.Failf("the free space on the disk holding %s cannot be read: %v", a.home, err)
-		}
-		free = n / 1024
-	}
-	if free < need {
-		return base.Failf("not enough free space for the archive: about %d KB needed, %d KB free on the disk holding %s.", need, free, a.home)
+	total, bytes, err := a.needRoom()
+	if err != nil {
+		return err
 	}
 	a.say("Archiving %d conversation(s), %s of transcripts, into %s.", total, humanBytes(bytes), a.home)
 	ok, err := a.beginRun("all", true)

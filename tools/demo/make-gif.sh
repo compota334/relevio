@@ -24,7 +24,7 @@ venv="$here/.venv"
 [ -x "$venv/bin/python" ] || uv venv -q "$venv"
 VIRTUAL_ENV="$venv" uv pip install -q pyte==0.8.2 pillow==13.0.0 fonttools==4.68.0
 work="$(mktemp -d)"
-project="$here/shop-api" # made again every time, and left there: see below
+project="$here/shop-api" # made again every time, and left there: see above
 rm -rf "$project"
 trap 'rm -rf "$work"' EXIT
 bash "$here/demo-project.sh" "$repo" "$project"

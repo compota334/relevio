@@ -94,6 +94,54 @@ func TestNoKeychainSetsNothingUp(t *testing.T) {
 	m.setup() // and the other way still works
 }
 
+// The conversations already here are archived at once: they have to fit.
+func TestAFullDiskSetsNothingUp(t *testing.T) {
+	m, held := withKeychain(t)
+	m.transcript("-p", one, strings.Repeat("x", 1<<20))
+	t.Setenv("RELEVIO_TEST_FREE_KB", "1")
+	m.refuses("not enough free space", "", "setup", "--keychain")
+	if held() != 0 || exists(m.dir+"/home/config") {
+		t.Error("something was left set up")
+	}
+}
+
+// One that is being set up by another run is not reported as done by this one.
+func TestTwoSetupsAtOnce(t *testing.T) {
+	m, held := withKeychain(t)
+	a, _ := m.open("")
+	if err := a.makeHome(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.takeLock(false); err != nil {
+		t.Fatal(err)
+	}
+	m.must("", "setup", "--keychain")
+	if held() != 0 || strings.Contains(m.screen, "is set up") || m.read("home/keychain.status") != "" {
+		t.Error(m.screen)
+	}
+	a.finish(nil)
+	m.must("", "setup", "--keychain")
+}
+
+// lockedVault is a keychain whose unlock window the user cancels.
+type lockedVault struct{ asked int }
+
+func (v *lockedVault) set(string, string) error   { v.asked++; return errVaultSilent }
+func (v *lockedVault) get(string) (string, error) { v.asked++; return "", errVaultSilent }
+func (v *lockedVault) remove(string) error        { v.asked++; return errVaultSilent }
+
+func TestACancelledKeychainIsAskedOnce(t *testing.T) {
+	m := newMachine(t)
+	a, _ := m.open("")
+	v := &lockedVault{}
+	a.vault = v
+	err := a.command([]string{"setup", "--keychain"})
+	a.finish(err)
+	if err == nil || v.asked != 1 {
+		t.Errorf("%v, asked %d times", err, v.asked)
+	}
+}
+
 // A key swapped in the keychain must not pass for the archive's.
 func TestAnotherKeyInTheKeychain(t *testing.T) {
 	m, _ := withKeychain(t)
