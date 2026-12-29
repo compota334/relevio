@@ -74,6 +74,8 @@ type archive struct {
 	atExit  []func()
 	exiting sync.Once
 	swap    sync.Mutex // held while the archive changes places: a signal waits for it
+	workers int        // sessions archived side by side, 1 when it is not set
+	records sync.Mutex // held over run, rows and the index: see apart
 }
 
 // knobs are the times and the limits, which only the tests change.
@@ -175,6 +177,7 @@ func Run(args []string) int {
 	go func() {
 		<-stop
 		a.swap.Lock()
+		a.records.Lock() // no session may enter the index once the lock is released
 		removeUnfinished()
 		a.finish(exit(130))
 		os.Exit(130)

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"runtime"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -116,6 +117,8 @@ func (a *archive) sync(job syncJob) error {
 			if now, err := a.snapshot(folder, job.session); err == nil {
 				s.bytes, s.mtime = now.bytes, now.mtime
 			}
+			a.records.Lock()
+			defer a.records.Unlock()
 			return a.archiveSession(folder, s)
 		}
 	case "repo":
@@ -191,6 +194,9 @@ func (a *archive) cmdBackfill([]string) error {
 		return base.Failf("another archiving run held the lock for %.0fs; try again in a minute.", a.knobs.lockWait.Seconds())
 	}
 	a.run.total = total
+	// The user is waiting for this one, so it takes the machine, less one processor
+	// for whatever else they are doing. The background runs go one by one.
+	a.workers = runtime.NumCPU() - 1
 	if err := a.archiveFolders(a.folders()); err != nil {
 		return err
 	}

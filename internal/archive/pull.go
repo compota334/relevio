@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -329,44 +330,96 @@ func (a *archive) installCatalog(t *transport, machine, catalog string, files ma
 	return a.writeCanary()
 }
 
+// fetchMany is how many bundles come in one go: rclone starts once for each, and
+// what arrived is kept if the next one is cut.
+const fetchMany = 100
+
+// fetchBundles brings every bundle that is not here yet, or not whole.
 func (a *archive) fetchBundles() error {
 	if err := a.loadCopy(); err != nil {
 		return err
 	}
-	c, total, i := &a.copy, len(a.copy.uploads), 0
-	for name, u := range c.uploads {
-		i++
+	c, total := &a.copy, len(a.copy.uploads)
+	a.clearLeftovers(".fetch.", ".files.")
+	names := slices.Sorted(maps.Keys(c.uploads))
+	var missing []string
+	for _, name := range names {
+		u := c.uploads[name]
 		if !namesFit(cut(u.bundle, 36), u.folder, u.bundle) {
 			return base.Failf("the catalog names an unexpected file (%s). Stopped.", base.Safe(u.path()))
 		}
-		file := a.home + "/archive/" + u.path()
-		if err := privateDir(path.Dir(file)); err != nil {
+		if fileHash(a.bundleFile(u)) != u.sha {
+			missing = append(missing, name)
+		}
+	}
+	have := total - len(missing)
+	for some := range slices.Chunk(missing, fetchMany) {
+		if err := a.fetchSome(some, have, total); err != nil {
 			return err
 		}
-		if fileHash(file) != u.sha {
-			part := file + ".part"
-			if err := c.t.get("b/"+name+".age", part); err != nil {
-				return base.Failf("bundle %d of %d could not be fetched: %v. Rerun the same pull to resume.", i, total, err)
-			}
-			if fileHash(part) != u.sha {
-				_ = os.Remove(part)
-				return base.Failf("bundle %d of %d in the copy is not what was sent (sha256). Stopped; the rest are untouched.", i, total)
-			}
-			if err := errors.Join(os.Chmod(part, 0o600), rename(part, file)); err != nil {
-				return err
-			}
-		}
-		// The file here is new, and so is its time: without this, the next push
-		// would send everything back.
-		info, err := os.Stat(file)
+		have += len(some)
+		a.say("  %d of %d", have, total)
+	}
+	for _, name := range names {
+		// The files here are new, and so is their time: without this, the next
+		// push would send everything back.
+		u := c.uploads[name]
+		info, err := os.Stat(a.bundleFile(u))
 		if err != nil {
 			return err
 		}
 		u.bytes, u.mtime = info.Size(), info.ModTime().Unix()
 		c.uploads[name] = u
-		if i%50 == 0 {
-			a.say("  %d of %d", i, total)
-		}
 	}
 	return a.saveUploads()
+}
+
+func (a *archive) bundleFile(u upload) string { return a.home + "/archive/" + u.path() }
+
+// fetchSome puts in place the bundles that arrive whole, even when others do not.
+func (a *archive) fetchSome(names []string, have, total int) error {
+	stage, err := os.MkdirTemp(a.home, ".fetch.")
+	if err != nil {
+		return err
+	}
+	defer temporary(stage)()
+	files := make([]string, len(names))
+	for i, name := range names {
+		files[i] = name + ".age"
+	}
+	cutShort := a.copy.t.getAll("b", files, stage)
+	var wrong error
+	for i, name := range names {
+		u, came := a.copy.uploads[name], stage+"/"+files[i]
+		switch sum := fileHash(came); {
+		case sum == u.sha:
+			file := a.bundleFile(u)
+			if err := errors.Join(privateDir(path.Dir(file)), os.Chmod(came, 0o600), rename(came, file)); err != nil {
+				return err
+			}
+			have++
+		case wrong != nil || cutShort != nil:
+		case sum == "":
+			wrong = errNotThere
+		default:
+			wrong = base.Failf("a bundle in the copy is not what was sent (sha256): %s.age. Stopped; the ones before it are in place.", name)
+		}
+	}
+	if cutShort != nil {
+		wrong = cutShort
+	}
+	if t := trouble(""); errors.As(wrong, &t) {
+		return base.Failf("%d of %d bundles are here, and the rest could not be fetched: %v. Rerun the same pull to resume.", have, total, wrong)
+	}
+	return wrong
+}
+
+// clearLeftovers removes what a run that was killed left in the home.
+func (a *archive) clearLeftovers(starts ...string) {
+	left, _ := os.ReadDir(a.home)
+	for _, f := range left {
+		if slices.ContainsFunc(starts, func(s string) bool { return strings.HasPrefix(f.Name(), s) }) {
+			_ = os.RemoveAll(a.home + "/" + f.Name())
+		}
+	}
 }

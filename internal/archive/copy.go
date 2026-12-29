@@ -157,12 +157,7 @@ func (a *archive) push(limit int, audit bool) error {
 	c, t := &a.copy, a.copy.t
 	// What a run that was killed left: hard links that would keep a forgotten
 	// conversation on this disk.
-	left, _ := os.ReadDir(a.home)
-	for _, f := range left {
-		if strings.HasPrefix(f.Name(), ".push.") || strings.HasPrefix(f.Name(), ".files.") {
-			_ = os.RemoveAll(a.home + "/" + f.Name())
-		}
-	}
+	a.clearLeftovers(".push.", ".files.")
 	var there map[string]string
 	if audit {
 		var err error
