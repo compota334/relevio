@@ -11,12 +11,12 @@ Summary: v0.29.0 lista en su rama y sin publicar: archivo con las llaves en el l
 ## Where it stands
 
 La **v0.29.0 está terminada en `archive-from-install`** (`e184f54`), subida, sin PR, sin release y sin mergear. La batería local pasa (913 casos) y en
-GitHub están en verde Linux, Windows y `program`; la Mac esperaba máquina al escribir esto (corrida 52608432768). En `main` sigue la v0.28.0.
+GitHub están en verde Linux, Windows y `program`; la Mac no llegó a correr: GitHub la canceló dos veces por falta de máquinas (corrida 52608432768). En `main` sigue la v0.28.0.
 Los textos para dev.to, awesome-claude-code y Hacker News están al día y no se publicó ninguno.
 
 ## Pending, in order
 
-1. **Mirar la Mac:** `gh run view 52608432768`. Si da `cancelled`, GitHub no tenía máquinas: `gh run rerun 52608432768 --failed`.
+1. **Mirar la Mac:** `gh run view 52608432768`, relanzada por tercera vez al cerrar. Sin ese verde no se publica. Si da `cancelled`, GitHub no tenía máquinas: `gh run rerun 52608432768 --failed`.
 2. **NICO prueba la 0.29.0** (lista en Detail). Después: PR, release con sus seis archivos y recién entonces el merge. Publicar y mergear
    necesitan su OK.
 3. **Preguntas para NICO:**
@@ -61,6 +61,7 @@ Todo de NICO.
 
 ## Not verified
 
+- La 0.29.0 en Mac: ninguna prueba corrió todavía ahí.
 - El llavero en Mac y Windows. En Linux se probó con un GNOME Keyring real y aislado.
 - Codex con un modelo de verdad y en trabajo diario. Lo probado usó un modelo simulado, en Linux.
 - El archivado en paralelo y la descarga por tandas contra una nube real: se midió con rclone sobre un disco local.
