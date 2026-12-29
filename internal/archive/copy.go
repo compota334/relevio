@@ -543,6 +543,9 @@ func (a *archive) setCopy(kind, target string, checked bool) error {
 	if err := oneLine(target); err != nil {
 		return err
 	}
+	if err := a.needOwnKeys("a copy off this machine takes"); err != nil {
+		return err
+	}
 	t := &transport{kind: kind, target: target, home: a.home}
 	switch kind {
 	case "folder":

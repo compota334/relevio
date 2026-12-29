@@ -41,6 +41,8 @@ made by relevio 0.26 or older, when this was a bash script, goes on working.
   key looks like, and how to paste it (Linux Ctrl+Shift+V, macOS Cmd+V,
   Windows Terminal Ctrl+V).
 
+  Or nothing to type at all: see [Keys in the keychain](#keys-in-the-keychain).
+
   Archiving uses only their public halves, so the hooks never hold a secret.
   **If you lose both the passphrase and the recovery key, the archive is
   gone: nobody, relevio included, can open it.**
@@ -62,11 +64,13 @@ that terminal during `setup`, whose screen shows the keys.
 | Command | What it does |
 |---|---|
 | `setup` | Creates the keys (your terminal: asks for the passphrase twice, shows the recovery key once and asks you to type it back). |
+| `setup --keychain` | The same with nothing to type: see [Keys in the keychain](#keys-in-the-keychain). |
 | `backfill` | Archives every conversation already on the machine, with progress. Checks the free disk space first. |
 | `status` | Set up or not, on or off, the keys by prefix, the last run, what is archived, and Claude Code's `cleanupPeriodDays`. Exits 1 when something needs attention. |
 | `list [query]` | What is archived, filtered by id prefix, folder or path. Reads the index only: decrypts nothing. |
 | `restore <id>` | Puts a session back (your terminal). Checks every file against what was archived before moving anything, never creates a second copy of the id (that would break `--resume`), moves a different current copy aside instead of deleting it, and prints the exact `cd ... && claude --resume <id>` line. `--recovery` uses the recovery key; `--generation <file>` an older copy. |
 | `keys check [--recovery]` | Proves a key opens the archive. |
+| `keys save` | With the keys in the keychain: you choose a passphrase and save the recovery key, shown once. Needed before a copy off this machine. |
 | `keys passphrase` | Changes the passphrase. |
 | `keys reset` | Lost the passphrase: with the recovery key, re-encrypts everything to a new main key, touching nothing old until every new copy is proven to open. |
 | `keys rotate-recovery` | The recovery key leaked: shows a new one once, re-encrypts everything to the passphrase's key plus the new one (same safety as `reset`), and replaces the off-machine copy. The old recovery key then opens nothing. |
@@ -84,6 +88,28 @@ that terminal during `setup`, whose screen shows the keys.
 
 `/revisit` uses it too: when `claude --resume` no longer finds a session, the
 agent looks it up with `list`, reads `guide`, and has you run `restore`.
+
+## Keys in the keychain
+
+`setup --keychain` asks for nothing. relevio makes both keys and leaves them in
+the computer's own keychain: macOS Keychain, Windows Credential Manager, or the
+Secret Service of a Linux desktop (GNOME Keyring, KWallet). `restore` then opens
+the archive without a passphrase.
+
+- **What it protects.** Whoever gets into your account on this computer can open
+  the archive. That is no worse than before: Claude Code keeps the same
+  conversations there in clear.
+- **What it does not.** If you lose the computer, you lose the archive. For a copy
+  elsewhere you need keys of your own first: `keys save` has you choose a
+  passphrase and shows the recovery key once. relevio refuses to set a copy until
+  then.
+- **No keychain** (a server, some Linux desktops): it says so and sets nothing up.
+  Use `setup`, with a passphrase.
+
+To have relevio do this by itself at the first session, set
+`"env": {"RELEVIO_ARCHIVE_AUTO": "1"}` in `~/.claude/settings.json`. It is off by
+default. On a new computer where you mean to `pull` an existing copy, do that
+before turning it on.
 
 ## A copy off this machine
 

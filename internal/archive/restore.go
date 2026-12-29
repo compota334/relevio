@@ -45,8 +45,10 @@ func (a *archive) cmdRestore(args []string) error {
 	if err := a.checkHome(); err != nil {
 		return err
 	}
-	if err := a.needTerminal(); err != nil {
-		return err
+	if use != mainKey || a.config(heldMain) == "" { // the keychain asks for nothing
+		if err := a.needTerminal(); err != nil {
+			return err
+		}
 	}
 	if !sessionID().MatchString(id) {
 		return base.Failf("'%s' is not a session id (a UUID such as 14a94261-6409-412a-9ef9-dafb55e2cdbd).", base.Safe(id))

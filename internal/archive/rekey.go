@@ -25,8 +25,10 @@ func (a *archive) cmdKeys(args []string) error {
 	if err := a.checkWritable(); err != nil {
 		return err
 	}
-	if err := a.needTerminal(); err != nil {
-		return err
+	if sub != "check" || use != mainKey || a.config(heldMain) == "" { // the keychain asks for nothing
+		if err := a.needTerminal(); err != nil {
+			return err
+		}
 	}
 	if err := a.needSetUp(); err != nil {
 		return err
@@ -36,7 +38,14 @@ func (a *archive) cmdKeys(args []string) error {
 			return err
 		}
 	}
+	if sub == "passphrase" || sub == "reset" || sub == "rotate-recovery" {
+		if err := a.needOwnKeys("changing a key takes"); err != nil {
+			return err
+		}
+	}
 	switch sub {
+	case "save":
+		return a.keysSave()
 	case "check":
 		return a.keysCheck(use)
 	case "passphrase":
@@ -46,7 +55,7 @@ func (a *archive) cmdKeys(args []string) error {
 	case "rotate-recovery":
 		return a.keysRotateRecovery()
 	}
-	return base.Failf("keys needs check [--recovery], passphrase, reset or rotate-recovery.")
+	return base.Failf("keys needs check [--recovery], save, passphrase, reset or rotate-recovery.")
 }
 
 func (a *archive) keysCheck(use string) error {
@@ -58,9 +67,12 @@ func (a *archive) keysCheck(use string) error {
 		a.warn("that key does NOT open the archive.")
 		return exit(1)
 	}
-	if use == recoveryKey {
+	switch {
+	case use == recoveryKey:
 		a.say("recovery key works.")
-	} else {
+	case a.config(heldMain) != "" && a.config(heldRecovery) != "":
+		a.say("the key in this computer's keychain works.")
+	default:
 		a.say("passphrase works.")
 	}
 	state, err := a.checkSeal(use, key)
@@ -143,6 +155,13 @@ func (a *archive) keysReset() error {
 	})
 	if err != nil {
 		return err
+	}
+	// The keychain had the main key that just stopped opening the archive.
+	if old := a.config(heldMain); old != "" {
+		if err := a.configUnset(heldMain); err != nil {
+			return err
+		}
+		_ = a.vault.remove(old)
 	}
 	a.log("keys reset: %d bundle(s) re-encrypted to a new main key", n)
 	a.say("Done: %d bundle(s) now open with the new passphrase. The recovery key is the same.", n)

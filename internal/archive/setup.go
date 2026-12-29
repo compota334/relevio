@@ -3,13 +3,24 @@ package archive
 import (
 	"os"
 	"os/exec"
+	"strings"
 
 	"filippo.io/age"
 
 	"github.com/compota334/relevio/internal/base"
 )
 
-func (a *archive) cmdSetup([]string) error {
+func (a *archive) cmdSetup(args []string) error {
+	switch strings.Join(args, " ") {
+	case "":
+	case "--keychain":
+		return a.cmdSetupInKeychain(false)
+	case "--keychain --background":
+		a.goBehind()
+		return a.cmdSetupInKeychain(true)
+	default:
+		return base.Failf("setup takes nothing, or --keychain.")
+	}
 	if err := a.checkWritable(); err != nil {
 		return err
 	}

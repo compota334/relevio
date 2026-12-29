@@ -53,7 +53,7 @@ func (a *archive) cmdPull(args []string) error {
 		return err
 	}
 	if a.isSetUp() && !a.pulling() {
-		return base.Failf("this machine already has an archive in %s. pull is for an empty one (a new or reinstalled computer); to check the copy from here, use verify.", a.home)
+		return base.Failf("this machine already has an archive in %s. pull is for an empty one (a new or reinstalled computer): if this one is new and holds nothing you need, move that folder away and run pull again. To check the copy from here, use verify.", a.home)
 	}
 	if err := oneLine(t.target); err != nil {
 		return err

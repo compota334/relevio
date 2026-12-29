@@ -47,7 +47,7 @@ func (a *archive) cmdSync(args []string) error {
 		case "--project":
 			job.target = value()
 		case "--background":
-			lowPriority()
+			a.goBehind()
 		default:
 			return base.Failf("unknown sync argument '%s'", base.Safe(args[i]))
 		}
@@ -57,11 +57,15 @@ func (a *archive) cmdSync(args []string) error {
 
 // background starts this same program again, with nothing tied to who started it.
 func background(args []string) error {
+	return launch(append([]string{"sync", "--background"}, args...))
+}
+
+func launch(args []string) error {
 	program, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(program, append([]string{"archive", "sync", "--background"}, args...)...)
+	cmd := exec.Command(program, append([]string{"archive"}, args...)...)
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return base.Failf("the archiving run could not be started: %v", err)
@@ -151,6 +155,12 @@ func (a *archive) sync(job syncJob) error {
 	return nil
 }
 
+// goBehind makes this a background run: the user's work goes first.
+func (a *archive) goBehind() {
+	a.behind = true
+	lowPriority()
+}
+
 // cmdBackfill archives everything on the machine, in the foreground.
 func (a *archive) cmdBackfill([]string) error {
 	if err := a.checkWritable(); err != nil {
@@ -196,7 +206,9 @@ func (a *archive) cmdBackfill([]string) error {
 	a.run.total = total
 	// The user is waiting for this one, so it takes the machine, less one processor
 	// for whatever else they are doing. The background runs go one by one.
-	a.workers = runtime.NumCPU() - 1
+	if !a.behind {
+		a.workers = runtime.NumCPU() - 1
+	}
 	if err := a.archiveFolders(a.folders()); err != nil {
 		return err
 	}

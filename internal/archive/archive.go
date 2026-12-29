@@ -60,6 +60,7 @@ type archive struct {
 	self     string // the command to show the user, up to the archive command
 	out, err io.Writer
 	gate     bool // the test gate, see newArchive
+	vault    vault
 	knobs    knobs
 
 	stdin *bufio.Reader
@@ -75,6 +76,7 @@ type archive struct {
 	exiting sync.Once
 	swap    sync.Mutex // held while the archive changes places: a signal waits for it
 	workers int        // sessions archived side by side, 1 when it is not set
+	behind  bool       // a background run
 	records sync.Mutex // held over run, rows and the index: see apart
 }
 
@@ -103,7 +105,7 @@ func newArchive(out, errOut io.Writer) (*archive, error) {
 	a := &archive{
 		home: base.EnvPath("RELEVIO_HOME", base.HomeDir()+"/.relevio"), claude: claude, projects: claude + "/projects",
 		out: out, err: errOut, stdin: bufio.NewReader(os.Stdin), self: selfCommand(),
-		gate: os.Getenv("RELEVIO_TEST_INSECURE_KEYS") == "1",
+		gate: os.Getenv("RELEVIO_TEST_INSECURE_KEYS") == "1", vault: systemVault{},
 		knobs: knobs{
 			setupBackfill: true, quiet: 2 * time.Minute, lockWait: 2 * time.Minute, stableWait: true, freeKB: -1,
 			stampMaxWait: day, stampRetry: time.Hour, upgradeAfter: time.Hour,
@@ -124,6 +126,7 @@ func newArchive(out, errOut io.Writer) (*archive, error) {
 	if os.Getenv("RELEVIO_HOME") == "" || samePath(a.home, base.HomeDir()+"/.relevio") {
 		return nil, base.Failf("RELEVIO_TEST_INSECURE_KEYS is for tests only, and only with RELEVIO_HOME pointing at a throwaway directory. Unset it.")
 	}
+	a.vault = folderVault(os.Getenv("RELEVIO_TEST_KEYCHAIN"))
 	return a, a.knobs.fromTests()
 }
 

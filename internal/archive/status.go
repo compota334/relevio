@@ -62,6 +62,12 @@ func (a *archive) cmdStatus([]string) error {
 		line += " " + cut(k, 12) + "..."
 	}
 	a.say("%s", line)
+	switch {
+	case a.config(heldRecovery) != "":
+		a.say("  keys kept in this computer's keychain: opening asks for nothing, and if the computer is lost so is the archive. Before a copy elsewhere, in your own terminal: %s keys save", a.self)
+	case a.config(heldMain) != "":
+		a.say("  the main key is also in this computer's keychain: opening asks for nothing")
+	}
 
 	at := number(a.statusField("at"))
 	switch state := a.statusField("state"); state {
@@ -221,13 +227,24 @@ func (a *archive) notice() string {
 		return "ARCHIVE FAILING: " + pullUnfinished + ". Tell the user in one line."
 	}
 	if !a.isSetUp() {
+		failed := a.stepField("keychain", "state") == "fail"
+		if autoSetup() && !failed {
+			return "" // this start sets it up
+		}
 		if !firstToday() {
 			return ""
+		}
+		if failed {
+			return "ARCHIVE NOT SET UP: relevio could not keep its keys in this computer's keychain (" + cut(safeMessage(a.stepField("keychain", "message")), 150) + "). Tell the user in one line that they can set it up with a passphrase instead, in their own terminal, with: " + a.self + " setup (or 'off' to stop this notice). Never run setup yourself: it asks for a passphrase."
 		}
 		return "ARCHIVE NOT SET UP: relevio is not archiving this machine's conversations yet. Tell the user in one line that they can set it up in their own terminal with: " + a.self + " setup (or 'off' to stop this notice). Never run setup yourself: it asks for a passphrase."
 	}
 	if exists(a.keyFile("main.key")) {
 		return "ARCHIVE USES INSECURE TEST KEYS: its main key is stored unprotected. Tell the user in one line."
+	}
+	if a.stepField("keychain", "state") == "new" {
+		a.stepStatus("keychain", "ok", "")
+		return "ARCHIVE ON: relevio now keeps an encrypted copy of this machine's conversations in " + a.home + ", with its keys in the computer's keychain. Tell the user in one line, and that a copy off this machine is up to them (you can walk them through it: " + a.self + " guide)."
 	}
 	at := number(a.statusField("at"))
 	switch a.statusField("state") {
@@ -280,6 +297,16 @@ func SessionStart(project, transcript string, notice bool) string {
 	line := ""
 	if notice {
 		line = a.notice()
+	}
+	if autoSetup() && !a.isSetUp() && !a.isOff() && !a.pulling() && a.stepField("keychain", "state") != "fail" {
+		err := a.checkWritable()
+		if err == nil {
+			err = launch([]string{"setup", "--keychain", "--background"})
+		}
+		if err != nil && notice && firstToday() {
+			return "ARCHIVE FAILING: " + cut(safeMessage(err.Error()), 200) + " Tell the user in one line."
+		}
+		return line
 	}
 	if !a.isSetUp() || a.isOff() {
 		return line // there is nothing to sweep into
