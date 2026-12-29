@@ -344,3 +344,27 @@ func TestCodexIsReadFromItsOwnRecords(t *testing.T) {
 		t.Errorf("Codex's own variables give host %q", got)
 	}
 }
+
+// A compaction leads to closing the session just as the 80% mark does, so it has
+// to say the same about the agents that are still running, and before the handoff.
+func TestACompactionClosesTheAgentsFirst(t *testing.T) {
+	dir := sandbox(t)
+	var out bytes.Buffer
+	if err := sessionStart(parsePayload([]byte(`{"source":"compact","session_id":"s1","transcript_path":"`+dir+`/t.jsonl"}`)), &out); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		HookSpecificOutput struct{ AdditionalContext string }
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	said := got.HookSpecificOutput.AdditionalContext
+	agents, handoff := strings.Index(said, closeAgents), strings.Index(said, "write one now")
+	if agents < 0 || handoff < agents {
+		t.Error(said)
+	}
+	if len(said) > 6000 {
+		t.Errorf("%d characters: past a cap the host cuts it", len(said))
+	}
+}
