@@ -318,8 +318,13 @@ func TestCodexIsReadFromItsOwnRecords(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 	out.Reset()
+	write(t, dir+"/scripts/relevio-index.sh", "")
+	t.Setenv("RELEVIO_SCRIPTS_DIR", dir+"/scripts")
 	if err := sessionStart(p, &out); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "read "+dir+"/commands/kickoff.md and follow it") {
+		t.Errorf("Codex lists no commands, and nobody said where the kickoff is: %s", out.String())
 	}
 	if got := out.String(); strings.Contains(got, "SETTINGS") || strings.Contains(got, "ARCHIVE") || strings.Contains(got, "/relevio:kickoff") {
 		t.Errorf("a Codex session got Claude Code's words: %s", got)
