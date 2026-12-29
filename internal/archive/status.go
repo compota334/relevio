@@ -80,9 +80,9 @@ func (a *archive) cmdStatus([]string) error {
 			bad("  last run: INTERRUPTED (started %s, process gone)", localTime(at))
 		}
 	case "fail":
-		bad("  last run: FAILING since %s: %s", localTime(at), base.Safe(a.statusField("message")))
+		bad("  last run: FAILING since %s: %s", localTime(at), safeMessage(a.statusField("message")))
 	default:
-		a.say("  last run: ok, %s; %s", localTime(at), base.Safe(a.statusField("counts")))
+		a.say("  last run: ok, %s; %s", localTime(at), safeMessage(a.statusField("counts")))
 		if !a.isOff() && time.Since(time.Unix(at, 0)) > week {
 			bad("  STALE: no successful run in over 7 days")
 		}

@@ -445,7 +445,7 @@ func (a *archive) showStamps() error {
 		a.say("  %d need a key: their transcript is gone from this machine. Run in your terminal: %s stamp backfill", n["needs-key"], a.self)
 	}
 	if a.stepField("stamps", "state") == "fail" {
-		a.say("  last try FAILED: %s", base.Safe(a.stepField("stamps", "message")))
+		a.say("  last try FAILED: %s", safeMessage(a.stepField("stamps", "message")))
 	}
 	return nil
 }

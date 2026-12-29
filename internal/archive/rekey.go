@@ -327,7 +327,7 @@ func (a *archive) copyAfterRekey() {
 	if a.stepField("remote", "state") == "ok" {
 		a.say("  copy: replaced. Your provider may still keep old versions or a trash folder for a while: empty them if the old key leaked.")
 	} else {
-		a.say("  copy: NOT replaced yet: %s. Until a push succeeds, the copy still opens with the old key.", base.Safe(a.stepField("remote", "message")))
+		a.say("  copy: NOT replaced yet: %s. Until a push succeeds, the copy still opens with the old key.", safeMessage(a.stepField("remote", "message")))
 	}
 }
 
@@ -408,7 +408,7 @@ func (a *archive) cmdForget(args []string) error {
 		if a.stepField("remote", "state") == "ok" {
 			a.say("Removed from the off-machine copy too.")
 		} else {
-			a.say("NOT yet removed from the off-machine copy: %s. The next push removes it.", base.Safe(a.stepField("remote", "message")))
+			a.say("NOT yet removed from the off-machine copy: %s. The next push removes it.", safeMessage(a.stepField("remote", "message")))
 		}
 	}
 	return nil

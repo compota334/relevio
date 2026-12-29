@@ -127,7 +127,7 @@ func (a *archive) cmdPull(args []string) error {
 	if err := a.installCatalog(t, machine, tmp+"/catalog.age", files); err != nil {
 		return err
 	}
-	a.say("Catalog #%s, written %s. Fetching the bundles...", a.config("catalog_seq"), base.Safe(valueIn(files["META"], "written ")))
+	a.say("Catalog #%s, written %s. Fetching the bundles...", a.config("catalog_seq"), safeMessage(valueIn(files["META"], "written ")))
 	if err := a.fetchBundles(); err != nil {
 		return err
 	}

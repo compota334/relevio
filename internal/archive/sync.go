@@ -222,7 +222,7 @@ func (a *archive) cmdBackfill([]string) error {
 	if a.copyIsSet() {
 		a.say("Sending to the off-machine copy...")
 		a.pushAfterRun()
-		a.say("  copy: %s %s", a.stepField("remote", "state"), base.Safe(a.stepField("remote", "message")))
+		a.say("  copy: %s %s", a.stepField("remote", "state"), safeMessage(a.stepField("remote", "message")))
 	}
 	if done.deferred > 0 {
 		a.say("Deferred sessions were still being written; the next session start archives them.")

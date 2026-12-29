@@ -653,7 +653,7 @@ func (a *archive) showCopy() error {
 	case "ok":
 		a.say("  last push: ok, %s", at)
 	default:
-		a.say("  last push: FAILING since %s: %s", at, base.Safe(a.stepField("remote", "message")))
+		a.say("  last push: FAILING since %s: %s", at, safeMessage(a.stepField("remote", "message")))
 	}
 	rows, err := a.readIndex()
 	if err != nil {
