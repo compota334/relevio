@@ -488,7 +488,6 @@ the percentages need no table of models. What differs there:
   that off. The handoff is asked for at 80%, before that.
 - relevio changes no setting of Codex, and the encrypted archive does not keep its
   conversations.
-
 - Codex does not list a plugin's commands. Ask for "the kickoff" or "a handoff" in
   plain words: the agent is told which file to follow.
 

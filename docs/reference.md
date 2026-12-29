@@ -143,6 +143,15 @@ message that triggers it, never earlier**. The agent cannot anticipate a
 close-out it has never heard of, so it works at full speed until the moment
 the hook actually asks for something.
 
+### How much text that is
+
+Measured on relevio 0.28 and on 14 of its own long sessions (December 2026). The
+messages the hooks inject added up to between 300 and 22,750 characters per
+session: at about 4 characters per token (an estimate, not a count) that is around
+1% or less of what the conversation held at its peak. The commands are read only
+when they are used: `/kickoff` is 7,900 characters plus what it finds, usually
+about 6,000, and `/handoff` is 14,300.
+
 ## Behavior details
 
 ### Debugging a wrong context percentage
