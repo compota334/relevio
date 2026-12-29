@@ -76,7 +76,6 @@ type archive struct {
 	exiting sync.Once
 	swap    sync.Mutex // held while the archive changes places: a signal waits for it
 	workers int        // sessions archived side by side, 1 when it is not set
-	behind  bool       // a background run
 	records sync.Mutex // held over run, rows and the index: see apart
 }
 

@@ -78,12 +78,7 @@ func sessionStart(p payload, out io.Writer) error {
 		}
 		return o.say("relevio: auto-compact just happened in this conversation: the fine-grained detail before this point has been summarized away. Tell the user. Then:\n1. " + closeAgents + "\n2. If no handoff has been written for this session yet, write one now (docs/handoff/YYYY-MM-DD_<short-title>.md, then run relevio-index.sh, which checks its header) with whatever detail remains.\n3. Recommend closing this session and opening a fresh one with " + o.kickoff + ".\n" + where + id + " " + subagent)
 	}
-	open := ""
-	if o.host == codex && o.scripts != "" {
-		// Codex shows neither the user nor the agent a plugin's commands.
-		open = " Codex does not list relevio's commands: when the user asks for the kickoff, or to go on from the last handoff, read " + commandsDir(o.scripts) + "/kickoff.md and follow it exactly."
-	}
-	return o.core("OPEN: sessions start with "+o.kickoff+", which reads the latest handoff OF YOUR OWN BRANCH and says where the work stood. If the user goes straight to the work instead, do it yourself before the first edit: run relevio-open.sh (its folder is below), say in two lines which branch this is and where the work stood, and go on with what they asked. Ask about the branch only if it prints a FORK. A plain question needs none of this."+open, where, subagent)
+	return o.core("OPEN: sessions start with "+o.kickoff+", which reads the latest handoff OF YOUR OWN BRANCH and says where the work stood. If the user goes straight to the work instead, do it yourself before the first edit: run relevio-open.sh (its folder is below), say in two lines which branch this is and where the work stood, and go on with what they asked. Ask about the branch only if it prints a FORK. A plain question needs none of this.", where, subagent)
 }
 
 func (o *opening) say(message string) error { return say(o.out, "SessionStart", message) }
@@ -119,6 +114,11 @@ func (o *opening) core(first, where, subagent string) error {
 	read := ""
 	if file := commandsDir(o.scripts) + "/handoff.md"; o.scripts != "" && readable(file) {
 		read = "; otherwise read " + file + " and follow it exactly"
+	}
+
+	if o.host == codex && o.scripts != "" {
+		// Codex shows neither the user nor the agent a plugin's commands.
+		first += " Codex does not list relevio's commands: when the user asks for the kickoff, or to go on from the last handoff, read " + commandsDir(o.scripts) + "/kickoff.md and follow it exactly."
 	}
 
 	// One notice slot: the settings notice first, else the archive's.

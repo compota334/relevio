@@ -25,7 +25,7 @@ func (a *archive) cmdKeys(args []string) error {
 	if err := a.checkWritable(); err != nil {
 		return err
 	}
-	if sub != "check" || use != mainKey || a.config(heldMain) == "" { // the keychain asks for nothing
+	if sub != "check" || use != mainKey || !a.onlyInKeychain() {
 		if err := a.needTerminal(); err != nil {
 			return err
 		}
@@ -59,7 +59,12 @@ func (a *archive) cmdKeys(args []string) error {
 }
 
 func (a *archive) keysCheck(use string) error {
-	key, err := a.identity(use, "Testing your passphrase: nothing is opened or changed.")
+	open := a.identity
+	if use == mainKey && !a.onlyInKeychain() {
+		// The user's own passphrase is what is tested, not the keychain's copy.
+		open = func(_, why string) (*age.X25519Identity, error) { return a.passphraseIdentity(why) }
+	}
+	key, err := open(use, "Testing your passphrase: nothing is opened or changed.")
 	if err != nil {
 		return err
 	}
@@ -70,7 +75,7 @@ func (a *archive) keysCheck(use string) error {
 	switch {
 	case use == recoveryKey:
 		a.say("recovery key works.")
-	case a.config(heldMain) != "" && a.config(heldRecovery) != "":
+	case a.onlyInKeychain():
 		a.say("the key in this computer's keychain works.")
 	default:
 		a.say("passphrase works.")

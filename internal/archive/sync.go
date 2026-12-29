@@ -47,7 +47,7 @@ func (a *archive) cmdSync(args []string) error {
 		case "--project":
 			job.target = value()
 		case "--background":
-			a.goBehind()
+			lowPriority()
 		default:
 			return base.Failf("unknown sync argument '%s'", base.Safe(args[i]))
 		}
@@ -155,12 +155,6 @@ func (a *archive) sync(job syncJob) error {
 	return nil
 }
 
-// goBehind makes this a background run: the user's work goes first.
-func (a *archive) goBehind() {
-	a.behind = true
-	lowPriority()
-}
-
 // cmdBackfill archives everything on the machine, in the foreground.
 func (a *archive) cmdBackfill([]string) error {
 	if err := a.checkWritable(); err != nil {
@@ -206,9 +200,7 @@ func (a *archive) cmdBackfill([]string) error {
 	a.run.total = total
 	// The user is waiting for this one, so it takes the machine, less one processor
 	// for whatever else they are doing. The background runs go one by one.
-	if !a.behind {
-		a.workers = runtime.NumCPU() - 1
-	}
+	a.workers = runtime.NumCPU() - 1
 	if err := a.archiveFolders(a.folders()); err != nil {
 		return err
 	}

@@ -100,28 +100,40 @@ func (v folderVault) get(name string) (string, error) {
 
 func (v folderVault) remove(name string) error { return remove(string(v) + "/" + name) }
 
-// heldKey is a key the keychain has. held is false when this archive keeps none
-// there; an error is one that should be there and could not be read.
-func (a *archive) heldKey(which string) (key *age.X25519Identity, held bool, err error) {
+// heldKey is a key the keychain has, nil when this archive keeps none there. An
+// error is one that should be there and could not be read.
+func (a *archive) heldKey(which string) (*age.X25519Identity, error) {
 	public := a.config(which)
 	if public == "" {
-		return nil, false, nil
+		return nil, nil
 	}
 	secret, err := a.vault.get(public)
 	if err != nil {
-		return nil, true, base.Failf("the system keychain did not give the archive's key: %s. Unlock it (or log in to your desktop) and try again.", safeMessage(err.Error()))
+		return nil, base.Failf("the system keychain did not give the archive's key: %s. Unlock it (or log in to your desktop) and try again.", safeMessage(err.Error()))
 	}
-	key, err = age.ParseX25519Identity(strings.TrimSpace(secret))
+	key, err := age.ParseX25519Identity(strings.TrimSpace(secret))
 	if err != nil || key.Recipient().String() != public {
-		return nil, true, base.Failf("what the system keychain holds is not this archive's key.")
+		return nil, base.Failf("what the system keychain holds is not this archive's key.")
 	}
-	return key, true, nil
+	return key, nil
+}
+
+// onlyInKeychain says that the user has neither key: `keys save` was not run.
+func (a *archive) onlyInKeychain() bool { return a.config(heldRecovery) != "" }
+
+// needTerminalFor is needTerminal for a command that opens the archive, unless the
+// keychain has the key and there is no secret to ask for.
+func (a *archive) needTerminalFor(use string) error {
+	if use == mainKey && a.config(heldMain) != "" {
+		return nil
+	}
+	return a.needTerminal()
 }
 
 // needOwnKeys refuses what makes no sense, or is not safe, while the recovery key
 // is only in this computer's keychain.
 func (a *archive) needOwnKeys(why string) error {
-	if a.config(heldRecovery) == "" {
+	if !a.onlyInKeychain() {
 		return nil
 	}
 	return base.Failf("%s your own two keys first: they are still only in this computer's keychain. Run in your own terminal: %s keys save", why, a.self)
@@ -176,18 +188,12 @@ func (a *archive) setupInKeychain() error {
 			return err
 		}
 		// Read back before anything is encrypted to it.
-		if _, _, err := a.heldKey(k.which); err != nil {
+		if _, err := a.heldKey(k.which); err != nil {
 			return err
 		}
 	}
-	if err := writeRecipients(a.keyFile("recipients.txt.new"), main.Recipient().String(), recovery.Recipient().String()); err != nil {
+	if err := a.installFirstKeys(main, recovery); err != nil {
 		return err
-	}
-	if err := a.installKeyList(main, recovery); err != nil {
-		return err
-	}
-	if !a.canaryOpens(main) {
-		return base.Failf("the main key could not open a test file, so nothing was set up.")
 	}
 	done = true
 	a.log("set up with its keys in the system keychain")
@@ -239,14 +245,14 @@ save your own two keys, in your own terminal: %s keys save`, a.self)
 // and the recovery key, shown once. From here the archive can have a copy off this
 // machine. The main key stays in the keychain, and opening goes on asking nothing.
 func (a *archive) keysSave() error {
-	if a.config(heldRecovery) == "" {
+	if !a.onlyInKeychain() {
 		return base.Failf("you already have your two keys: the keychain keeps no recovery key. To change one: keys passphrase, or keys rotate-recovery.")
 	}
-	main, _, err := a.heldKey(heldMain)
+	main, err := a.heldKey(heldMain)
 	if err != nil {
 		return err
 	}
-	recovery, _, err := a.heldKey(heldRecovery)
+	recovery, err := a.heldKey(heldRecovery)
 	if err != nil {
 		return err
 	}

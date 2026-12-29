@@ -60,6 +60,11 @@ func TestTheKeychainFromSetupToANewMachine(t *testing.T) {
 		t.Errorf("the keychain holds %d keys, want the main one", held())
 	}
 	m.must("", "restore", one)
+	// From here `keys check` is about the passphrase, not the keychain's copy.
+	os.Rename(m.dir+"/home/keys/main.key", m.dir+"/aside")
+	m.refuses("passphrase cannot open anything", "", "keys", "check")
+	os.Rename(m.dir+"/aside", m.dir+"/home/keys/main.key")
+	m.must("", "keys", "check")
 	m.must("", "remote", "set", "folder", cloud)
 	m.must("", "push")
 

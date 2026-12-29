@@ -407,7 +407,7 @@ func (a *archive) cmdStamp(args []string) error {
 		return nil
 	case "now", "backfill":
 		if sub == "backfill" {
-			if err := a.needTerminal(); err != nil {
+			if err := a.needTerminalFor(mainKey); err != nil {
 				return err
 			}
 		}
@@ -590,7 +590,7 @@ func (a *archive) cmdProof(args []string) error {
 		if !namesFit(id, r[colFolder], r[colBundle]) {
 			return base.Failf("the index entry for %s names an unexpected folder or file.", id)
 		}
-		if err := a.needTerminal(); err != nil {
+		if err := a.needTerminalFor(use); err != nil {
 			return err
 		}
 		if key, err = a.identity(use, "The conversation is no longer on this machine: opening the archived copy for the proof."); err != nil {

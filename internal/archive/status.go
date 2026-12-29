@@ -63,7 +63,7 @@ func (a *archive) cmdStatus([]string) error {
 	}
 	a.say("%s", line)
 	switch {
-	case a.config(heldRecovery) != "":
+	case a.onlyInKeychain():
 		a.say("  keys kept in this computer's keychain: opening asks for nothing, and if the computer is lost so is the archive. Before a copy elsewhere, in your own terminal: %s keys save", a.self)
 	case a.config(heldMain) != "":
 		a.say("  the main key is also in this computer's keychain: opening asks for nothing")
@@ -227,14 +227,10 @@ func (a *archive) notice() string {
 		return "ARCHIVE FAILING: " + pullUnfinished + ". Tell the user in one line."
 	}
 	if !a.isSetUp() {
-		failed := a.stepField("keychain", "state") == "fail"
-		if autoSetup() && !failed {
-			return "" // this start sets it up
-		}
-		if !firstToday() {
+		if a.setsItselfUp() || !firstToday() {
 			return ""
 		}
-		if failed {
+		if a.stepField("keychain", "state") == "fail" {
 			return "ARCHIVE NOT SET UP: relevio could not keep its keys in this computer's keychain (" + cut(safeMessage(a.stepField("keychain", "message")), 150) + "). Tell the user in one line that they can set it up with a passphrase instead, in their own terminal, with: " + a.self + " setup (or 'off' to stop this notice). Never run setup yourself: it asks for a passphrase."
 		}
 		return "ARCHIVE NOT SET UP: relevio is not archiving this machine's conversations yet. Tell the user in one line that they can set it up in their own terminal with: " + a.self + " setup (or 'off' to stop this notice). Never run setup yourself: it asks for a passphrase."
@@ -265,6 +261,13 @@ func (a *archive) notice() string {
 		}
 	}
 	return ""
+}
+
+// setsItselfUp says whether a session start is going to set the archive up. A
+// keychain that failed once is not tried again: it could ask to be unlocked at
+// every start.
+func (a *archive) setsItselfUp() bool {
+	return autoSetup() && !a.isSetUp() && !a.isOff() && !a.pulling() && a.stepField("keychain", "state") != "fail"
 }
 
 // firstToday is true once a day per machine: the reminder to set the archive up
@@ -298,7 +301,7 @@ func SessionStart(project, transcript string, notice bool) string {
 	if notice {
 		line = a.notice()
 	}
-	if autoSetup() && !a.isSetUp() && !a.isOff() && !a.pulling() && a.stepField("keychain", "state") != "fail" {
+	if a.setsItselfUp() {
 		err := a.checkWritable()
 		if err == nil {
 			err = launch([]string{"setup", "--keychain", "--background"})

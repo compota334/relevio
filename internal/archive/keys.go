@@ -116,10 +116,20 @@ func (a *archive) identity(use, why string) (*age.X25519Identity, error) {
 }
 
 func (a *archive) mainIdentity(why string) (*age.X25519Identity, error) {
-	if key, held, err := a.heldKey(heldMain); held && (err == nil || a.config(heldRecovery) != "") {
+	key, err := a.heldKey(heldMain)
+	if key != nil || err != nil && a.onlyInKeychain() {
 		return key, err
-	} else if err != nil {
-		a.warn("%v\nYour passphrase opens it too.", err) // they saved their own keys
+	}
+	if err != nil {
+		a.warn("%v\nYour passphrase opens it too.", err)
+	}
+	return a.passphraseIdentity(why)
+}
+
+// passphraseIdentity asks for the passphrase, whatever the keychain has.
+func (a *archive) passphraseIdentity(why string) (*age.X25519Identity, error) {
+	if err := a.needTerminal(); err != nil {
+		return nil, err
 	}
 	if content, err := os.ReadFile(a.keyFile("main.key")); a.gate && err == nil {
 		return parseIdentity(content)
