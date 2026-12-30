@@ -215,7 +215,7 @@ func (o *opening) namesSession(id string) (bool, error) {
 		lines := []string{}
 		collect := func(content string) {
 			for line := range strings.Lines(content) {
-				if strings.HasPrefix(line, "Resume: ") {
+				if strings.HasPrefix(line, "Resume:") {
 					lines = append(lines, line)
 				}
 			}
@@ -263,7 +263,7 @@ func (o *opening) namesSession(id string) (bool, error) {
 		}
 		o.resumes = lines
 	}
-	return slices.ContainsFunc(o.resumes, func(line string) bool { return strings.Contains(line, id) }), nil
+	return slices.ContainsFunc(o.resumes, func(line string) bool { return base.ResumesSession(line, id) }), nil
 }
 
 // openSessions: Claude Code keeps one file per open conversation, named by its

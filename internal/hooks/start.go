@@ -187,7 +187,7 @@ func (o *opening) closedBy() string {
 	}
 	newest := ""
 	found := func(name, line string) {
-		if strings.HasPrefix(line, "Resume:") && strings.Contains(line, o.session) {
+		if base.ResumesSession(line, o.session) {
 			newest = max(newest, name)
 		}
 	}

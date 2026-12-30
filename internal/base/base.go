@@ -58,6 +58,12 @@ func Words(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' })
 }
 
+// ResumesSession says whether a line of a handoff names a session as the one that
+// wrote it. The session start and relevio-open.sh both ask it, and must agree.
+func ResumesSession(line, id string) bool {
+	return id != "" && strings.HasPrefix(line, "Resume:") && strings.Contains(line, id)
+}
+
 // ExitCode is a finished process's code, or -1 when it never ran.
 func ExitCode(err error) int {
 	var e *exec.ExitError
