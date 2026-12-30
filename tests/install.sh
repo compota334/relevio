@@ -54,6 +54,8 @@ export RELEVIO_HOME
 unset DISABLE_AUTO_COMPACT DISABLE_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW \
   CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_PROJECT_DIR \
   CLAUDE_CONTEXT_LIMIT CLAUDE_CONTEXT_WARN RELEVIO_DEBUG CLAUDE_CODE_SESSION_ID
+# Nor may how this computer is doing: a developer on battery would get one more line.
+export RELEVIO_COMPUTER=off
 # Nor may this machine's managed settings, nor the .claude/ of the directory
 # the suite is launched from, which the hook reads when nothing names a project.
 RELEVIO_MANAGED_DIR="$(mktemp -d)"
@@ -623,6 +625,20 @@ check "context-warn: ... and speaks only once" \
 # report: no extra message on top of it.
 check "context-warn: a session opening past 10% gets one report, not two" \
   "$(cw 150000 first1 claude-opus-5 | grep -c 'CONTEXT:')" "1"
+
+# How the computer is doing rides in the same message, unless the user turned it off.
+check "context-warn: RELEVIO_COMPUTER=off leaves the computer out" \
+  "$(printf '%s' "$first" | grep -c 'COMPUTER')" "0"
+case "$(uname -s)" in
+  Linux)
+    out="$(RELEVIO_COMPUTER='' cw 30000 computer claude-opus-5)"
+    check "context-warn: a context report says how the computer is doing" \
+      "$(contains "$out" 'This is your first report'):$(printf '%s' "$out" | grep -cE '^COMPUTER: .*GB of memory free; .*GB of disk free\.$')" "yes:1" ;;
+  *) check "context-warn: a system relevio cannot read yet adds nothing" \
+    "$(RELEVIO_COMPUTER='' cw 30000 computer claude-opus-5 | grep -c 'COMPUTER')" "0" ;;
+esac
+check "context-warn: a battery limit that is not a percentage is said out loud" \
+  "$(contains "$(RELEVIO_COMPUTER='' RELEVIO_BATTERY_LOW=lots cw 30000 battery claude-opus-5)" 'RELEVIO_BATTERY_LOW is invalid')" "yes"
 
 # Raw-count mode used to tell the agent, every 100k tokens, to "use this
 # running count to decide when to close the session": the exact decision the

@@ -90,6 +90,15 @@ This is your first report; the next one arrives when you cross 10%, and silence
 until then means you have not. Status update, no action needed.
 ```
 
+On Linux the same message says how the computer is doing, and an extra one comes
+right away when it runs on battery, the battery is low, heat is slowing the
+processor down, or memory or disk run short
+([details](docs/reference.md#how-the-computer-is-doing)):
+
+```
+COMPUTER: plugged in, battery 80%; processor 80 C, busy; 8.4 of 16 GB of memory free; 35 GB of disk free.
+```
+
 Ask for the team board and you get one row per open branch, generated from
 every handoff on every branch:
 

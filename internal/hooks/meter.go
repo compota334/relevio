@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/compota334/relevio/internal/base"
+	"github.com/compota334/relevio/internal/machine"
 )
 
 // The context meter. The model cannot see how full its own window is: after
@@ -73,7 +74,47 @@ func contextWarn(p payload, out io.Writer) error {
 	if message == "" && m.used > 0 {
 		message = m.report(p)
 	}
-	return m.say(message)
+	return m.say(m.withComputer(message, p.text("cwd")))
+}
+
+// withComputer adds how the computer is doing: one line in every context report,
+// and at any other moment only what just changed for the worse. RELEVIO_COMPUTER=off
+// turns it off.
+func (m *meter) withComputer(message, folder string) string {
+	if os.Getenv("RELEVIO_COMPUTER") == "off" {
+		return message
+	}
+	if folder == "" {
+		folder = "."
+	}
+	low, ok := int64(machine.LowBattery), true
+	if set := os.Getenv("RELEVIO_BATTERY_LOW"); set != "" {
+		if low, ok = wholeNumber(set); !ok || low > 100 {
+			low = machine.LowBattery
+			m.add(&message, m.onceSaid("battery-config", `relevio: RELEVIO_BATTERY_LOW is invalid ("`+set+`"). Expected a percentage such as 20, which is used until it is fixed; tell the user.`))
+		}
+	}
+	var now machine.Reading
+	looked := false
+	look := func() machine.Reading {
+		if !looked {
+			now, looked = machine.Read(folder), true
+		}
+		return now
+	}
+	news := machine.Watch(m.marks.file("computer"), time.Now(), int(low), look)
+	if strings.HasPrefix(message, "CONTEXT: ") {
+		m.add(&message, look().Line())
+	}
+	m.add(&message, news)
+	return message
+}
+
+func (m *meter) add(message *string, more string) {
+	if *message != "" && more != "" {
+		*message += "\n"
+	}
+	*message += more
 }
 
 // say hands over a message and the pending note, or nothing when there is neither.

@@ -144,6 +144,29 @@ message that triggers it, never earlier**. The agent cannot anticipate a
 close-out it has never heard of, so it works at full speed until the moment
 the hook actually asks for something.
 
+### How the computer is doing
+
+An agent that works for hours cannot see that the laptop was unplugged. On Linux every
+context report ends with one line about the computer: power, processor, memory and
+disk. What cannot be read is left out, never guessed. macOS and Windows have no such
+line yet.
+
+Reports can be an hour apart, so relevio also looks after a tool call, at most once a
+minute, and says it at once, one time for each until it gets better, when:
+
+- the computer starts running on battery;
+- the battery is at 20% or less and not plugged in (change it with
+  `"env": {"RELEVIO_BATTERY_LOW": "30"}` in your settings). This is the one that asks
+  for something: commit what is in progress, stop what was left running, push;
+- the processor spent 10% of the time slowed down by heat. A temperature by itself
+  proves little: it jumps to the limit and back in seconds. Only Intel processors
+  count this; on others the line still shows the temperature;
+- programs waited for memory 10% of the last minute;
+- less than 2 GB of disk are free.
+
+Nothing stays running to watch: while the agent is idle, nobody looks.
+`"env": {"RELEVIO_COMPUTER": "off"}` turns all of it off.
+
 ### How much text that is
 
 Measured on relevio 0.28 and on 14 of its own long sessions (December 2026). The
