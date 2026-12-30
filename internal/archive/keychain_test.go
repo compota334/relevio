@@ -182,7 +182,10 @@ func TestPullOverAnArchiveThatSetItselfUp(t *testing.T) {
 	other, _ := withKeychain(t)
 	other.transcript("-q", two, `{"cwd":"/w"}`+"\n")
 	other.must("", "setup", "--keychain")
+	const gone = "33333333-0000-4000-8000-000000000003"
+	other.transcript("-q", gone, `{"cwd":"/w"}`+"\n")
 	other.must("", "sync", "--all")
+	other.must(gone[:8]+"\n", "forget", gone)
 
 	// A mistake in the command moves nothing.
 	empty := other.dir + "/empty"
@@ -198,6 +201,12 @@ func TestPullOverAnArchiveThatSetItselfUp(t *testing.T) {
 		t.Error("the two archives are mixed")
 	}
 	other.must(m.key.String()+"\n", "restore", one, "--recovery")
+
+	// What was forgotten here is not archived again, not even after the pull.
+	other.must("", "sync", "--all")
+	if exists(other.dir+"/home/archive/-q/"+gone+".tgz.age") || !exists(other.dir+"/home/archive/-q/"+two+".tgz.age") {
+		t.Error("what was forgotten came back, or the rest was not archived")
+	}
 
 	// One whose keys the user has is never moved.
 	m.refuses("already has an archive", "", "pull", "folder", cloud, "--only-recovery")

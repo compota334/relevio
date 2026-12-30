@@ -22,8 +22,8 @@ running. The next session has to be able to take that one over, so it goes first
 under "Pending": what it does, its process number, how to check on it, how to
 stop it, and when it is over. A timer cannot be handed over, because it dies with
 this conversation: write what it was for, and the next session sets its own. What
-an agent left half done goes in the handoff, with its branch. If one will not save or stop, tell the user which one
-and what is at risk, and wait. If nobody is there to answer, write the handoff
+an agent left half done goes in the handoff, with its branch. If one will not
+save or stop, tell the user which one and what is at risk, and wait. If nobody is there to answer, write the handoff
 anyway, with that agent, its branch and the risk first under "Pending". Never
 give the close-out commands while an agent is running.
 
