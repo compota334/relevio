@@ -25,8 +25,10 @@ func (a *archive) cmdKeys(args []string) error {
 	if err := a.checkWritable(); err != nil {
 		return err
 	}
-	if err := a.needTerminal(); err != nil {
-		return err
+	if sub != "check" || use != mainKey || !a.onlyInKeychain() {
+		if err := a.needTerminal(); err != nil {
+			return err
+		}
 	}
 	if err := a.needSetUp(); err != nil {
 		return err
@@ -36,7 +38,14 @@ func (a *archive) cmdKeys(args []string) error {
 			return err
 		}
 	}
+	if sub == "passphrase" || sub == "reset" || sub == "rotate-recovery" {
+		if err := a.needOwnKeys("changing a key takes"); err != nil {
+			return err
+		}
+	}
 	switch sub {
+	case "save":
+		return a.keysSave()
 	case "check":
 		return a.keysCheck(use)
 	case "passphrase":
@@ -46,11 +55,16 @@ func (a *archive) cmdKeys(args []string) error {
 	case "rotate-recovery":
 		return a.keysRotateRecovery()
 	}
-	return base.Failf("keys needs check [--recovery], passphrase, reset or rotate-recovery.")
+	return base.Failf("keys needs check [--recovery], save, passphrase, reset or rotate-recovery.")
 }
 
 func (a *archive) keysCheck(use string) error {
-	key, err := a.identity(use, "Testing your passphrase: nothing is opened or changed.")
+	open := a.identity
+	if use == mainKey && !a.onlyInKeychain() {
+		// The user's own passphrase is what is tested, not the keychain's copy.
+		open = func(_, why string) (*age.X25519Identity, error) { return a.passphraseIdentity(why) }
+	}
+	key, err := open(use, "Testing your passphrase: nothing is opened or changed.")
 	if err != nil {
 		return err
 	}
@@ -58,9 +72,12 @@ func (a *archive) keysCheck(use string) error {
 		a.warn("that key does NOT open the archive.")
 		return exit(1)
 	}
-	if use == recoveryKey {
+	switch {
+	case use == recoveryKey:
 		a.say("recovery key works.")
-	} else {
+	case a.onlyInKeychain():
+		a.say("the key in this computer's keychain works.")
+	default:
 		a.say("passphrase works.")
 	}
 	state, err := a.checkSeal(use, key)
@@ -125,7 +142,13 @@ func (a *archive) keysReset() error {
 	if err := a.protectMainKey(main, a.keyFile("main.new")); err != nil {
 		return base.Failf("the new passphrase was not set (%v); nothing changed.", err)
 	}
+	held := a.config(heldMain)
 	n, err := a.reencrypt(recovery, main, recovery, func(at string) error {
+		// First of all: cut after this, the passphrase is asked for, and not a key
+		// of the keychain's that no longer opens anything.
+		if err := a.configUnset(heldMain); err != nil {
+			return err
+		}
 		for _, end := range []string{".age", ".key"} {
 			if !exists(a.keyFile("main.new" + end)) {
 				continue
@@ -143,6 +166,9 @@ func (a *archive) keysReset() error {
 	})
 	if err != nil {
 		return err
+	}
+	if held != "" {
+		_ = a.vault.remove(held)
 	}
 	a.log("keys reset: %d bundle(s) re-encrypted to a new main key", n)
 	a.say("Done: %d bundle(s) now open with the new passphrase. The recovery key is the same.", n)
@@ -301,7 +327,7 @@ func (a *archive) copyAfterRekey() {
 	if a.stepField("remote", "state") == "ok" {
 		a.say("  copy: replaced. Your provider may still keep old versions or a trash folder for a while: empty them if the old key leaked.")
 	} else {
-		a.say("  copy: NOT replaced yet: %s. Until a push succeeds, the copy still opens with the old key.", base.Safe(a.stepField("remote", "message")))
+		a.say("  copy: NOT replaced yet: %s. Until a push succeeds, the copy still opens with the old key.", safeMessage(a.stepField("remote", "message")))
 	}
 }
 
@@ -382,7 +408,7 @@ func (a *archive) cmdForget(args []string) error {
 		if a.stepField("remote", "state") == "ok" {
 			a.say("Removed from the off-machine copy too.")
 		} else {
-			a.say("NOT yet removed from the off-machine copy: %s. The next push removes it.", base.Safe(a.stepField("remote", "message")))
+			a.say("NOT yet removed from the off-machine copy: %s. The next push removes it.", safeMessage(a.stepField("remote", "message")))
 		}
 	}
 	return nil

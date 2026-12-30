@@ -407,7 +407,7 @@ func (a *archive) cmdStamp(args []string) error {
 		return nil
 	case "now", "backfill":
 		if sub == "backfill" {
-			if err := a.needTerminal(); err != nil {
+			if err := a.needTerminalFor(mainKey); err != nil {
 				return err
 			}
 		}
@@ -445,7 +445,7 @@ func (a *archive) showStamps() error {
 		a.say("  %d need a key: their transcript is gone from this machine. Run in your terminal: %s stamp backfill", n["needs-key"], a.self)
 	}
 	if a.stepField("stamps", "state") == "fail" {
-		a.say("  last try FAILED: %s", base.Safe(a.stepField("stamps", "message")))
+		a.say("  last try FAILED: %s", safeMessage(a.stepField("stamps", "message")))
 	}
 	return nil
 }
@@ -590,7 +590,7 @@ func (a *archive) cmdProof(args []string) error {
 		if !namesFit(id, r[colFolder], r[colBundle]) {
 			return base.Failf("the index entry for %s names an unexpected folder or file.", id)
 		}
-		if err := a.needTerminal(); err != nil {
+		if err := a.needTerminalFor(use); err != nil {
 			return err
 		}
 		if key, err = a.identity(use, "The conversation is no longer on this machine: opening the archived copy for the proof."); err != nil {

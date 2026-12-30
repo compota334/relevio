@@ -318,8 +318,13 @@ func TestCodexIsReadFromItsOwnRecords(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 	out.Reset()
+	write(t, dir+"/scripts/relevio-index.sh", "")
+	t.Setenv("RELEVIO_SCRIPTS_DIR", dir+"/scripts")
 	if err := sessionStart(p, &out); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "read "+dir+"/commands/kickoff.md and follow it") {
+		t.Errorf("Codex lists no commands, and nobody said where the kickoff is: %s", out.String())
 	}
 	if got := out.String(); strings.Contains(got, "SETTINGS") || strings.Contains(got, "ARCHIVE") || strings.Contains(got, "/relevio:kickoff") {
 		t.Errorf("a Codex session got Claude Code's words: %s", got)
@@ -342,5 +347,29 @@ func TestCodexIsReadFromItsOwnRecords(t *testing.T) {
 	t.Setenv("PLUGIN_ROOT", dir)
 	if got := hostOf(other); got != codex {
 		t.Errorf("Codex's own variables give host %q", got)
+	}
+}
+
+// A compaction leads to closing the session just as the 80% mark does, so it has
+// to say the same about the agents that are still running, and before the handoff.
+func TestACompactionClosesTheAgentsFirst(t *testing.T) {
+	dir := sandbox(t)
+	var out bytes.Buffer
+	if err := sessionStart(parsePayload([]byte(`{"source":"compact","session_id":"s1","transcript_path":"`+dir+`/t.jsonl"}`)), &out); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		HookSpecificOutput struct{ AdditionalContext string }
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	said := got.HookSpecificOutput.AdditionalContext
+	agents, handoff := strings.Index(said, closeAgents), strings.Index(said, "write one now")
+	if agents < 0 || handoff < agents {
+		t.Error(said)
+	}
+	if len(said) > 6000 {
+		t.Errorf("%d characters: past a cap the host cuts it", len(said))
 	}
 }

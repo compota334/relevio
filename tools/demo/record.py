@@ -91,6 +91,10 @@ def type_text(s, delay):
 
 
 wait_idle(3, 4, 40, "startup")
+# Trusting a folder is the user's answer, never this script's.
+if b"trust" in tail:
+    save()
+    sys.exit("record.py: Claude Code asks whether it may trust " + cwd + ". Open claude there once and answer it yourself, or record inside a folder you already trust.")
 command, _, rest = prompt.partition(" ")
 type_text(command + (" " if rest else ""), 0.09)
 wait_idle(0.8, 1, 5, "the command menu")

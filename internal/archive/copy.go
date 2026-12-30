@@ -157,12 +157,7 @@ func (a *archive) push(limit int, audit bool) error {
 	c, t := &a.copy, a.copy.t
 	// What a run that was killed left: hard links that would keep a forgotten
 	// conversation on this disk.
-	left, _ := os.ReadDir(a.home)
-	for _, f := range left {
-		if strings.HasPrefix(f.Name(), ".push.") || strings.HasPrefix(f.Name(), ".files.") {
-			_ = os.RemoveAll(a.home + "/" + f.Name())
-		}
-	}
+	a.clearLeftovers(".push.", ".files.")
 	var there map[string]string
 	if audit {
 		var err error
@@ -548,6 +543,9 @@ func (a *archive) setCopy(kind, target string, checked bool) error {
 	if err := oneLine(target); err != nil {
 		return err
 	}
+	if err := a.needOwnKeys("a copy off this machine takes"); err != nil {
+		return err
+	}
 	t := &transport{kind: kind, target: target, home: a.home}
 	switch kind {
 	case "folder":
@@ -655,7 +653,7 @@ func (a *archive) showCopy() error {
 	case "ok":
 		a.say("  last push: ok, %s", at)
 	default:
-		a.say("  last push: FAILING since %s: %s", at, base.Safe(a.stepField("remote", "message")))
+		a.say("  last push: FAILING since %s: %s", at, safeMessage(a.stepField("remote", "message")))
 	}
 	rows, err := a.readIndex()
 	if err != nil {

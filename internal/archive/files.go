@@ -6,10 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -46,10 +44,6 @@ func privateDir(dir string) error {
 	return os.Chmod(dir, 0o700)
 }
 
-// beside is a temporary name in a file's own folder, so that the rename over it
-// stays in one disk.
-func beside(file string) string { return file + ".tmp." + strconv.Itoa(os.Getpid()) }
-
 // unfinished are the temporary files and folders in use, for a run that is
 // interrupted to take them away: a signal ends the program with no defer run.
 var unfinished sync.Map
@@ -70,42 +64,15 @@ func writeFile(file string, content []byte) error {
 	return writeWith(file, func(w io.Writer) error { _, err := w.Write(content); return err })
 }
 
-// writeWith is writeFile for content that is made as it is written. It reaches
-// the disk before it takes the name: a power cut must not leave an empty bundle
-// in the place of a good one.
+// writeWith is writeFile for content that is made as it is written.
 func writeWith(file string, write func(io.Writer) error) error {
-	tmp := beside(file)
+	tmp := base.Beside(file)
 	unfinished.Store(tmp, true)
 	defer unfinished.Delete(tmp)
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	if err = write(f); err == nil {
-		err = f.Sync()
-	}
-	if closed := f.Close(); err == nil {
-		err = closed
-	}
-	if err == nil {
-		err = rename(tmp, file)
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
-	}
-	return err
+	return base.Replace(file, 0o600, write)
 }
 
-// rename insists for a moment on Windows, where an antivirus or a sync client
-// that is reading a file keeps it from being replaced.
-func rename(from, to string) error {
-	err := os.Rename(from, to)
-	for i := 0; err != nil && base.OnWindows && !errors.Is(err, os.ErrNotExist) && i < 20; i++ {
-		time.Sleep(100 * time.Millisecond)
-		err = os.Rename(from, to)
-	}
-	return err
-}
+func rename(from, to string) error { return base.Rename(from, to) }
 
 // copyFile copies a file whole or not at all.
 func copyFile(from, to string) error {

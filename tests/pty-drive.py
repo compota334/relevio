@@ -26,8 +26,11 @@ import select
 import sys
 import time
 
-PASS_RE = re.compile(rb"passphrase[^\n]*:\s*$", re.I)
-REC_RE = re.compile(rb"Recovery key \(hidden\):\s*$")
+# A prompt leaves the cursor on its line. A line that only talks of the passphrase
+# also ends in a colon, and on a busy machine it can arrive alone, line break
+# included: taken for a prompt, it was answered too.
+PASS_RE = re.compile(rb"passphrase[^\n]*:[ \t]*$", re.I)
+REC_RE = re.compile(rb"Recovery key \(hidden\):[ \t]*$")
 SECRET_RE = re.compile(rb"AGE-SECRET-KEY-1[0-9A-Z]+")
 
 

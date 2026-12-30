@@ -200,6 +200,45 @@ func (t *transport) get(from, to string) error {
 	return nil
 }
 
+// getAll brings files of one folder of the copy into a folder here, each under its
+// own name. What did not come is not there: the caller checks every one, and what
+// did come before an error is good to use.
+func (t *transport) getAll(from string, names []string, to string) error {
+	if t.kind != "rclone" {
+		for _, name := range names {
+			if err := t.get(from+"/"+name, to+"/"+name); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	list, done, err := t.fileList(names)
+	if err != nil {
+		return err
+	}
+	defer done()
+	_, err = t.run("copy", "--files-from", list, "--transfers", "8", t.base+"/"+from, to)
+	return err
+}
+
+// fileList writes the names rclone has to take, one per line.
+func (t *transport) fileList(names []string) (file string, done func(), err error) {
+	list, err := os.CreateTemp(t.home, ".files.")
+	if err != nil {
+		return "", nil, trouble("could not list the files: " + safeMessage(err.Error()))
+	}
+	done = temporary(list.Name())
+	_, err = list.WriteString(strings.Join(names, "\n") + "\n")
+	if closed := list.Close(); err == nil {
+		err = closed
+	}
+	if err != nil {
+		done()
+		return "", nil, trouble("could not list the files: " + safeMessage(err.Error()))
+	}
+	return list.Name(), done, nil
+}
+
 // remove takes a file out of the copy; one that is already gone is fine.
 func (t *transport) remove(name string) error {
 	if t.kind == "rclone" {
@@ -283,18 +322,16 @@ func (t *transport) sumsOf(files []sent) (map[string]string, error) {
 		}
 		return all, nil
 	}
-	list, err := os.CreateTemp(t.home, ".files.")
-	if err != nil {
-		return nil, trouble("could not list what was sent: " + safeMessage(err.Error()))
-	}
-	defer temporary(list.Name())()
+	var names []string
 	for _, f := range files {
-		fmt.Fprintln(list, f.to)
+		names = append(names, f.to)
 	}
-	if err := list.Close(); err != nil {
-		return nil, trouble("could not list what was sent: " + safeMessage(err.Error()))
+	list, done, err := t.fileList(names)
+	if err != nil {
+		return nil, err
 	}
-	return t.providerSums("hashsum", t.hash, "--files-from", list.Name(), t.base)
+	defer done()
+	return t.providerSums("hashsum", t.hash, "--files-from", list, t.base)
 }
 
 func (t *transport) providerSums(args ...string) (map[string]string, error) {

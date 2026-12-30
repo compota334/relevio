@@ -76,7 +76,7 @@ func sessionStart(p payload, out io.Writer) error {
 		if id != "" {
 			id = " " + id
 		}
-		return o.say("relevio: auto-compact just happened in this conversation: the fine-grained detail before this point has been summarized away. Tell the user. If no handoff has been written for this session yet, write one now (docs/handoff/YYYY-MM-DD_<short-title>.md, then run relevio-index.sh, which checks its header) with whatever detail remains, then recommend closing this session and opening a fresh one with " + o.kickoff + ". " + where + id + " " + subagent)
+		return o.say("relevio: auto-compact just happened in this conversation: the fine-grained detail before this point has been summarized away. Tell the user. Then:\n1. " + closeAgents + "\n2. If no handoff has been written for this session yet, write one now (docs/handoff/YYYY-MM-DD_<short-title>.md, then run relevio-index.sh, which checks its header) with whatever detail remains.\n3. Recommend closing this session and opening a fresh one with " + o.kickoff + ".\n" + where + id + " " + subagent)
 	}
 	return o.core("OPEN: sessions start with "+o.kickoff+", which reads the latest handoff OF YOUR OWN BRANCH and says where the work stood. If the user goes straight to the work instead, do it yourself before the first edit: run relevio-open.sh (its folder is below), say in two lines which branch this is and where the work stood, and go on with what they asked. Ask about the branch only if it prints a FORK. A plain question needs none of this.", where, subagent)
 }
@@ -95,14 +95,18 @@ func (o *opening) core(first, where, subagent string) error {
 		channel = "INSTALL CHANNEL: the script installer, inside this project's .claude/. If relevio is out of date here, it upgrades with 'bash <relevio>/install.sh --update' run from the project root."
 	} else if o.scripts != "" {
 		isPlugin = true
-		channel = "INSTALL CHANNEL: a plugin, in the host's own plugin directory. If relevio is out of date here it upgrades through the HOST's plugin manager (ZCode: Settings -> Plugins; Claude Code: /plugin), and only takes effect in a NEW session. Never with install.sh, which belongs to the other channel, nor by editing the host's plugin directory by hand: a half-applied edit breaks plugin loading in every project."
+		channel = "INSTALL CHANNEL: a plugin, in the host's own plugin directory. If relevio is out of date here it upgrades through the HOST's plugin manager (ZCode: Settings -> Plugins; Claude Code: /plugin; Codex: /plugins), and only takes effect in a NEW session. Never with install.sh, which belongs to the other channel, nor by editing the host's plugin directory by hand: a half-applied edit breaks plugin loading in every project."
 	}
 
 	// The cadence is promised only where the reports can come: an agent would
 	// read a silence that has another cause as "usage is low".
 	during := "DURING THE SESSION: this host agent does not give relevio access to your context-window usage, so NO usage reports will arrive this session, and silence tells you NOTHING about the window. Never guess or invent a usage figure. You know your own model and window size: rely on that knowledge, keep the user informed of where the work stands, and let the user's request, not the window, decide what you do and when you are done."
+	report := "your first tool call"
+	if o.host == codex { // it writes the first count down after that call (measured on 0.179.0)
+		report = "your first or second tool call"
+	}
 	if o.canMeasure() {
-		during = "DURING THE SESSION: a PostToolUse hook tracks your context-window usage and reports it to you; you cannot see your own usage without it. Its first report arrives on your first tool call, and after that it posts a status update roughly every 10% of the window; if it cannot size this model's window it reports a running token count every 100k tokens instead, and its first report says so. That cadence is information you can use: silence means you have NOT crossed the next mark, so never guess or assume your usage is higher than the last report you received, and never ration your work out of worry about the window. Most of its messages are plain status updates that need no response. When the hook needs you to do something, the message itself will say so clearly and carry complete instructions. Until such a message arrives, the window needs nothing from you and is never a reason to change course: let the user's request, not the window, decide what you do and when you are done."
+		during = "DURING THE SESSION: a PostToolUse hook tracks your context-window usage and reports it to you; you cannot see your own usage without it. Its first report arrives on " + report + ", and after that it posts a status update roughly every 10% of the window; if it cannot size this model's window it reports a running token count every 100k tokens instead, and its first report says so. That cadence is information you can use: silence means you have NOT crossed the next mark, so never guess or assume your usage is higher than the last report you received, and never ration your work out of worry about the window. Most of its messages are plain status updates that need no response. When the hook needs you to do something, the message itself will say so clearly and carry complete instructions. Until such a message arrives, the window needs nothing from you and is never a reason to change course: let the user's request, not the window, decide what you do and when you are done."
 	}
 
 	// The handoff's format lives in a command, which an agent sees only when it
@@ -110,6 +114,11 @@ func (o *opening) core(first, where, subagent string) error {
 	read := ""
 	if file := commandsDir(o.scripts) + "/handoff.md"; o.scripts != "" && readable(file) {
 		read = "; otherwise read " + file + " and follow it exactly"
+	}
+
+	if o.host == codex && o.scripts != "" {
+		// Codex shows neither the user nor the agent a plugin's commands.
+		first += " Codex does not list relevio's commands: when the user asks for the kickoff, or to go on from the last handoff, read " + commandsDir(o.scripts) + "/kickoff.md and follow it exactly."
 	}
 
 	// One notice slot: the settings notice first, else the archive's.

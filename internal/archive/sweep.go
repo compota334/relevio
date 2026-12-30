@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/compota334/relevio/internal/base"
@@ -213,30 +214,67 @@ func (a *archive) markRecent(folder string, all []session) error {
 	return err
 }
 
-// archiveFolders archives what is new in each folder.
+// archiveFolders archives what is new in each folder, as many sessions at a time
+// as there are workers. The first error of the archive itself stops them all.
 func (a *archive) archiveFolders(names []string) error {
+	type job struct {
+		folder string
+		session
+	}
+	jobs := make(chan job)
+	var failed error // under records, as the rest of what they share
+	stopped := func() bool { a.records.Lock(); defer a.records.Unlock(); return failed != nil }
+	var working sync.WaitGroup
+	for range max(1, a.workers) {
+		working.Go(func() {
+			for j := range jobs {
+				a.records.Lock()
+				if failed == nil {
+					failed = a.archiveSession(j.folder, j.session)
+				}
+				a.run.seen++
+				if failed == nil && a.run.total > 0 && a.run.seen%25 == 0 {
+					a.say("  %d of %d (%s)", a.run.seen, a.run.total, a.run.counts())
+				}
+				a.records.Unlock()
+			}
+		})
+	}
+	var unread error
 	for _, name := range names {
+		if stopped() {
+			break
+		}
 		all := a.transcripts(name)
 		if err := a.markRecent(name, all); err != nil {
-			return base.Failf("the folder %s cannot be read: %v", base.Safe(name), err)
+			unread = base.Failf("the folder %s cannot be read: %v", base.Safe(name), err)
+			break
 		}
 		for _, s := range all {
-			if err := a.archiveSession(name, s); err != nil {
-				return err
-			}
-			a.run.seen++
-			if a.run.total > 0 && a.run.seen%25 == 0 {
-				a.say("  %d of %d (%s)", a.run.seen, a.run.total, a.run.counts())
-			}
+			jobs <- job{name, s}
 		}
 	}
-	return nil
+	close(jobs)
+	working.Wait()
+	if failed != nil {
+		return failed
+	}
+	return unread
+}
+
+// apart does the slow part of a session, which is reading and encrypting it, with
+// the records free for the other workers.
+func (a *archive) apart(work func()) {
+	a.records.Unlock()
+	defer a.records.Lock()
+	work()
 }
 
 // --- one session ---
 
 // archiveSession archives a session if it changed, and counts what happened. Its
 // error is of the archive itself: one session that fails does not stop the rest.
+// Called with the records held.
 func (a *archive) archiveSession(folder string, s session) error {
 	key, file := folder+"/"+s.id, a.projects+"/"+folder+"/"+s.id+".jsonl"
 	if a.forgot[s.id] {
@@ -268,7 +306,8 @@ func (a *archive) archiveSession(folder string, s session) error {
 			a.run.skipped++
 			return nil
 		}
-		same := s.bytes >= bytes && prefixHash(file, bytes) == have[colSha]
+		same := false
+		a.apart(func() { same = s.bytes >= bytes && prefixHash(file, bytes) == have[colSha] })
 		if same && s.bytes == bytes {
 			a.run.skipped++
 			return a.editIndex(key, func(r row) (row, bool) { r[colMtime] = strconv.FormatInt(s.mtime, 10); return r, true }, nil)
@@ -334,7 +373,9 @@ func (a *archive) build(folder, id string) error {
 		}
 		a.log("%s: bundle without index line kept as an orphan generation", id)
 	}
-	r, err := a.writeBundle(folder, id)
+	var r row
+	var err error
+	a.apart(func() { r, err = a.writeBundle(folder, id) })
 	if errors.Is(err, errChanging) {
 		a.run.deferred++
 		a.log("%s: %v", id, err)

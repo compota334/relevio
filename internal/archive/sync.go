@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"runtime"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -56,11 +57,15 @@ func (a *archive) cmdSync(args []string) error {
 
 // background starts this same program again, with nothing tied to who started it.
 func background(args []string) error {
+	return launch(append([]string{"sync", "--background"}, args...))
+}
+
+func launch(args []string) error {
 	program, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(program, append([]string{"archive", "sync", "--background"}, args...)...)
+	cmd := exec.Command(program, append([]string{"archive"}, args...)...)
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return base.Failf("the archiving run could not be started: %v", err)
@@ -116,6 +121,8 @@ func (a *archive) sync(job syncJob) error {
 			if now, err := a.snapshot(folder, job.session); err == nil {
 				s.bytes, s.mtime = now.bytes, now.mtime
 			}
+			a.records.Lock()
+			defer a.records.Unlock()
 			return a.archiveSession(folder, s)
 		}
 	case "repo":
@@ -148,6 +155,31 @@ func (a *archive) sync(job syncJob) error {
 	return nil
 }
 
+// needRoom counts the conversations on this machine, and refuses to archive them
+// all when the disk could not hold them.
+func (a *archive) needRoom() (total int, bytes int64, err error) {
+	for _, name := range a.folders() {
+		for _, s := range a.transcripts(name) {
+			total++
+			bytes += s.bytes
+		}
+	}
+	// A bundle is about a quarter of its transcript (gzip, measured 4x), plus 30%.
+	need := (bytes*13/40 + 1023) / 1024
+	free := a.knobs.freeKB
+	if free < 0 {
+		n, err := freeBytes(a.home)
+		if err != nil {
+			return 0, 0, base.Failf("the free space on the disk holding %s cannot be read: %v", a.home, err)
+		}
+		free = n / 1024
+	}
+	if free < need {
+		return 0, 0, base.Failf("not enough free space for the archive: about %d KB needed, %d KB free on the disk holding %s.", need, free, a.home)
+	}
+	return total, bytes, nil
+}
+
 // cmdBackfill archives everything on the machine, in the foreground.
 func (a *archive) cmdBackfill([]string) error {
 	if err := a.checkWritable(); err != nil {
@@ -162,25 +194,9 @@ func (a *archive) cmdBackfill([]string) error {
 	if err := a.needWhole(); err != nil {
 		return err
 	}
-	total, bytes := 0, int64(0)
-	for _, name := range a.folders() {
-		for _, s := range a.transcripts(name) {
-			total++
-			bytes += s.bytes
-		}
-	}
-	// A bundle is about a quarter of its transcript (gzip, measured 4x), plus 30%.
-	need := (bytes*13/40 + 1023) / 1024
-	free := a.knobs.freeKB
-	if free < 0 {
-		n, err := freeBytes(a.home)
-		if err != nil {
-			return base.Failf("the free space on the disk holding %s cannot be read: %v", a.home, err)
-		}
-		free = n / 1024
-	}
-	if free < need {
-		return base.Failf("not enough free space for the archive: about %d KB needed, %d KB free on the disk holding %s.", need, free, a.home)
+	total, bytes, err := a.needRoom()
+	if err != nil {
+		return err
 	}
 	a.say("Archiving %d conversation(s), %s of transcripts, into %s.", total, humanBytes(bytes), a.home)
 	ok, err := a.beginRun("all", true)
@@ -191,6 +207,9 @@ func (a *archive) cmdBackfill([]string) error {
 		return base.Failf("another archiving run held the lock for %.0fs; try again in a minute.", a.knobs.lockWait.Seconds())
 	}
 	a.run.total = total
+	// The user is waiting for this one, so it takes the machine, less one processor
+	// for whatever else they are doing. The background runs go one by one.
+	a.workers = runtime.NumCPU() - 1
 	if err := a.archiveFolders(a.folders()); err != nil {
 		return err
 	}
@@ -203,7 +222,7 @@ func (a *archive) cmdBackfill([]string) error {
 	if a.copyIsSet() {
 		a.say("Sending to the off-machine copy...")
 		a.pushAfterRun()
-		a.say("  copy: %s %s", a.stepField("remote", "state"), base.Safe(a.stepField("remote", "message")))
+		a.say("  copy: %s %s", a.stepField("remote", "state"), safeMessage(a.stepField("remote", "message")))
 	}
 	if done.deferred > 0 {
 		a.say("Deferred sessions were still being written; the next session start archives them.")

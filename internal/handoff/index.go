@@ -65,7 +65,7 @@ func runIndex(out *bufio.Writer, args []string) error {
 		path = filepath.Join(r.state, "INDEX.md")
 		shown = base.Slash(path)
 	}
-	if err := replaceFile(path, page, 0o644); err != nil {
+	if err := base.ReplaceWith(path, 0o644, []byte(page)); err != nil {
 		return base.Failf("the index could not be written: %v", err)
 	}
 	fmt.Fprintf(out, "relevio-index: %d handoff(s), %d active lane(s)", len(cat.records), len(rows))
@@ -122,20 +122,6 @@ func (r *repo) explainFolder(out *bufio.Writer) error {
 	}
 	fmt.Fprintf(out, "relevio-index: wrote %s, which explains the folder to whoever opens it; commit it with the handoff\n", aboutFolder)
 	return nil
-}
-
-// replaceFile writes to a file of its own first: a run that dies half way must
-// not leave a truncated one behind.
-func replaceFile(path, content string, mode fs.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	temp := fmt.Sprintf("%s.relevio-tmp.%d", path, os.Getpid())
-	defer os.Remove(temp)
-	if err := os.WriteFile(temp, []byte(content), mode); err != nil {
-		return err
-	}
-	return os.Rename(temp, path)
 }
 
 func (r *repo) renderIndex(cat *catalog, rows []boardRow) string {

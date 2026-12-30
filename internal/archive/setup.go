@@ -3,13 +3,24 @@ package archive
 import (
 	"os"
 	"os/exec"
+	"strings"
 
 	"filippo.io/age"
 
 	"github.com/compota334/relevio/internal/base"
 )
 
-func (a *archive) cmdSetup([]string) error {
+func (a *archive) cmdSetup(args []string) error {
+	switch strings.Join(args, " ") {
+	case "":
+	case "--keychain":
+		return a.cmdSetupInKeychain(false)
+	case "--keychain --background":
+		lowPriority()
+		return a.cmdSetupInKeychain(true)
+	default:
+		return base.Failf("setup takes nothing, or --keychain.")
+	}
 	if err := a.checkWritable(); err != nil {
 		return err
 	}
@@ -84,16 +95,8 @@ chat: it would be stored in a plaintext transcript.`,
 	if err := a.writeConfig(); err != nil {
 		return err
 	}
-	if err := writeRecipients(a.keyFile("recipients.txt.new"), main.Recipient().String(), recovery.Recipient().String()); err != nil {
+	if err := a.installFirstKeys(main, recovery); err != nil {
 		return err
-	}
-	if err := a.installKeyList(main, recovery); err != nil {
-		return err
-	}
-	// Proof that the main key opens what is encrypted to the new list, before
-	// anything is.
-	if !a.canaryOpens(main) {
-		return base.Failf("the main key could not open a test file, so nothing was set up. Run setup again.")
 	}
 	done = true
 	a.print("\n")
@@ -121,6 +124,21 @@ yet. Test both keys once now (nothing is opened or changed):
 	a.print("\n")
 	a.good("All done. You can close this terminal (clear its scrollback: it showed your recovery key).")
 	a.faint("  New sessions are archived as they end. A copy off this machine and timestamps are set up by your AI assistant: it asks what it needs.")
+	return nil
+}
+
+// installFirstKeys makes the key list of a new archive, and proves that the main
+// key opens what is encrypted to it before anything is.
+func (a *archive) installFirstKeys(main, recovery *age.X25519Identity) error {
+	if err := writeRecipients(a.keyFile("recipients.txt.new"), main.Recipient().String(), recovery.Recipient().String()); err != nil {
+		return err
+	}
+	if err := a.installKeyList(main, recovery); err != nil {
+		return err
+	}
+	if !a.canaryOpens(main) {
+		return base.Failf("the main key could not open a test file, so nothing was set up. Run setup again.")
+	}
 	return nil
 }
 

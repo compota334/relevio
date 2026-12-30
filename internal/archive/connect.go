@@ -36,6 +36,9 @@ func (a *archive) connect(args []string) error {
 	if err := a.needTerminal(); err != nil {
 		return err
 	}
+	if err := a.needOwnKeys("a copy off this machine takes"); err != nil {
+		return err
+	}
 	rclone, err := findRclone()
 	if err != nil {
 		return err

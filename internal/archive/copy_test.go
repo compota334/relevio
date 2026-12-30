@@ -1,9 +1,14 @@
 package archive
 
 import (
+	"archive/tar"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -308,5 +313,118 @@ func TestAnOlderCopyLeftBehindIsPutRight(t *testing.T) {
 	m.must("", "push")
 	if fileHash(catalog) == sha256Hex(behind) {
 		t.Error("the copy still does not know of the last conversation")
+	}
+}
+
+// many is a machine with that many conversations archived in one go, several at a
+// time, each with its own text.
+func many(t *testing.T, n int) (m *machine, ids []string) {
+	m = newMachine(t).setup()
+	for i := range n {
+		id := fmt.Sprintf("%08d-0000-4000-8000-000000000000", i)
+		m.transcript(fmt.Sprintf("-p%d", i%3), id, fmt.Sprintf(`{"cwd":"/w","n":%d}`+"\n", i))
+		ids = append(ids, id)
+	}
+	m.must("", "backfill")
+	if !strings.Contains(m.screen, fmt.Sprintf("archived %d skipped 0 deferred 0 failed 0", n)) {
+		t.Fatal(m.screen)
+	}
+	return m, ids
+}
+
+func TestSessionsArchivedSideBySide(t *testing.T) {
+	m, ids := many(t, 60)
+	index := m.read("home/index.tsv")
+	for i, id := range ids {
+		if strings.Count(index, id+".tgz.age") != 1 {
+			t.Fatalf("%s is %d times in the index", id, strings.Count(index, id+".tgz.age"))
+		}
+		text := ""
+		err := eachEntry(fmt.Sprintf("%s/home/archive/-p%d/%s.tgz.age", m.dir, i%3, id), m.key, func(h *tar.Header, in io.Reader) error {
+			if h.Name == id+".jsonl" {
+				b, _ := io.ReadAll(in)
+				text = string(b)
+			}
+			return nil
+		})
+		if want := fmt.Sprintf(`{"cwd":"/w","n":%d}`+"\n", i); err != nil || text != want {
+			t.Fatalf("%s holds %q (%v), want %q", id, text, err, want)
+		}
+	}
+	// One that cannot be archived is counted, and stops nobody.
+	m.transcript("-new", one, "{}\n")
+	m.transcript("-p0", two, "{}\n")
+	m.write("home/archive/-new", "a file where the folder goes")
+	if m.run("", "backfill") == nil || !strings.Contains(m.screen, "archived 1 skipped 60 deferred 0 failed 1") {
+		t.Error(m.screen)
+	}
+}
+
+// A pull through rclone brings bundles by the hundred. What arrived before a cut
+// stays, and the same command goes on from there.
+func TestAPullInBatchesGoesOn(t *testing.T) {
+	if _, err := exec.LookPath("rclone"); err != nil {
+		t.Skip("rclone is not installed")
+	}
+	m, ids := many(t, fetchMany+20)
+	t.Setenv("RCLONE_CONFIG", m.write("rclone.conf", "[disk]\ntype = local\n"))
+	cloud := m.dir + "/cloud"
+	os.Mkdir(cloud, 0o700)
+	m.must("", "remote", "set", "rclone", "disk:"+cloud)
+	m.must("", "push")
+
+	bundles, _ := filepath.Glob(cloud + "/machines/*/b/*.age")
+	slices.Sort(bundles)
+	if len(bundles) != len(ids) {
+		t.Fatal(len(bundles), m.screen)
+	}
+	lost := bundles[fetchMany+5]
+	good, _ := os.ReadFile(lost)
+	pull := []string{"pull", "rclone", "disk:" + cloud, "--only-recovery"}
+	other := newMachine(t)
+	here := func() int {
+		got, _ := filepath.Glob(other.dir + "/home/archive/*/*.age")
+		return len(got)
+	}
+
+	os.Remove(lost)
+	other.refuses(fmt.Sprintf("%d of %d bundles are here, and the rest could not be fetched: not found in the copy", len(ids)-1, len(ids)), m.key.String()+"\n", pull...)
+	if want := len(ids) - 1; here() != want {
+		t.Errorf("%d bundles are here, want %d\n%s", here(), want, other.screen)
+	}
+	os.WriteFile(lost, append([]byte("x"), good...), 0o600)
+	other.refuses("is not what was sent (sha256)", m.key.String()+"\n", pull...)
+	if left, _ := filepath.Glob(other.dir + "/home/.f*"); len(left) > 0 {
+		t.Error("left behind: ", left)
+	}
+	os.WriteFile(lost, good, 0o600)
+	other.must(m.key.String()+"\n", pull...)
+	if here() != len(ids) {
+		t.Errorf("%d bundles are here, want %d", here(), len(ids))
+	}
+	other.must("", "push")
+	if !strings.Contains(other.screen, "Done: 0 bundle(s) sent") {
+		t.Error(other.screen)
+	}
+}
+
+// A date and an error message keep their punctuation on the screen,
+// while anything a terminal would obey is still taken out.
+func TestDatesAndMessagesAreReadable(t *testing.T) {
+	m, cloud := withCopy(t)
+	other := newMachine(t)
+	other.must(m.key.String()+"\n", "pull", "folder", cloud, "--only-recovery")
+	if !regexp.MustCompile(`written \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\.`).MatchString(other.screen) {
+		t.Error("the catalog's date: ", other.screen)
+	}
+	const message, shown = "copy failed (exit 2); disk: full\x1b[8m", "copy failed (exit 2); disk: full?"
+	a, _ := m.open("")
+	if err := a.writeStatus("fail", message); err != nil {
+		t.Fatal(err)
+	}
+	a.stepStatus("remote", "fail", message)
+	m.refuses("last run: FAILING", "", "status")
+	if n := strings.Count(m.screen, shown); n < 2 || strings.Contains(m.screen, "\x1b[8m") {
+		t.Errorf("shown %d times: %s", n, m.screen)
 	}
 }

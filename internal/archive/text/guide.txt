@@ -25,6 +25,16 @@ THE TWO KEYS (users mix them up: name them exactly like this)
   If a key is refused, ask which kind the user has and point them to the other
   flag: words with dashes = no --recovery; AGE-SECRET-KEY-1 = --recovery.
 
+KEYS IN THE KEYCHAIN (when status says so)
+  setup --keychain puts both keys in the computer's keychain (macOS Keychain,
+  Windows Credential Manager, a Linux desktop's Secret Service). You may run it
+  yourself when the user wants the archive and no keys to keep. Then restore
+  and keys check ask for nothing, and you may run them too.
+  Say it plainly: whoever gets into the user's account can open the archive, and
+  if the computer is lost, so is the archive.
+  A copy off this machine needs keys save first (their terminal only: they
+  choose a passphrase and save the recovery key, as in setup).
+
 THE COPY OFF THIS MACHINE (everything in it is encrypted, names included)
   remote set folder <path>    a folder a sync client mirrors (Google Drive for
                               desktop, Dropbox, OneDrive, Syncthing, a NAS)
@@ -57,7 +67,7 @@ YOU MAY RUN THESE YOURSELF (no secret involved)
   off / on / remote off / stamp off: only when the user asks
 
 ONLY THE USER TYPES THESE (they ask for a key or a confirmation)
-  setup, restore <id>, keys check [--recovery], keys passphrase, keys reset,
+  setup, restore <id>, keys check [--recovery], keys save, keys passphrase, keys reset,
   keys rotate-recovery, forget <id>, pull, stamp backfill, remote connect,
   rclone config. They refuse to run without a real terminal, on purpose.
 

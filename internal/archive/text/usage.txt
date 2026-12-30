@@ -13,14 +13,18 @@ gone: nobody, relevio included, can open it.
 
 Usage: relevio-archive.sh <command>
   setup     create the keys (your terminal only: asks for a passphrase)
+  setup --keychain
+            the same with nothing to type: the keys go to this computer's
+            keychain, and opening the archive asks for nothing. If the
+            computer is lost, so is the archive, until keys save
   status    is archiving set up, on and healthy; exit 1 when it is not
   backfill  archive every conversation already on this machine, now
   list [q]  what is archived (filter by id prefix, folder or cwd); decrypts nothing
   restore <id> [--recovery] [--generation <file>] [--folder <f>] [--replace]
             put an archived session back so claude --resume finds it
             (your terminal only)
-  keys check [--recovery] | passphrase | reset | rotate-recovery
-            test a key, change the passphrase, start over with the
+  keys check [--recovery] | save | passphrase | reset | rotate-recovery
+            test a key, take your own two keys out of the keychain, change the passphrase, start over with the
             recovery key when the passphrase is lost, or replace a leaked
             recovery key (your terminal only)
   forget <id>  remove a session from the archive for good (your terminal only)

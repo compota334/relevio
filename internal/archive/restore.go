@@ -45,7 +45,7 @@ func (a *archive) cmdRestore(args []string) error {
 	if err := a.checkHome(); err != nil {
 		return err
 	}
-	if err := a.needTerminal(); err != nil {
+	if err := a.needTerminalFor(use); err != nil {
 		return err
 	}
 	if !sessionID().MatchString(id) {

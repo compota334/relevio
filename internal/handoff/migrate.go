@@ -70,7 +70,7 @@ func runMigrate(out *bufio.Writer, args []string) error {
 		content = old.rewrite(content)
 		info, err := os.Stat(r.file(path))
 		if err == nil {
-			err = replaceFile(r.file(path), content, info.Mode().Perm())
+			err = base.ReplaceWith(r.file(path), info.Mode().Perm(), []byte(content))
 		}
 		if err != nil {
 			return base.Failf("%s could not be written: %v", base.Safe(path), err)

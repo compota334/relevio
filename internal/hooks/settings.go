@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"math"
 	"os"
-	"path"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -112,7 +111,7 @@ func ensureSettings(compactionToo bool) string {
 		for _, c := range todo {
 			settings.set(c.key, json.RawMessage(c.value))
 		}
-		if replaceFile(file, settings.format()) != nil {
+		if base.ReplaceWith(file, 0o600, settings.format()) != nil {
 			problem = "relevio could not write " + file
 		}
 	}
@@ -148,28 +147,6 @@ func ensureSettings(compactionToo bool) string {
 		return "SETTINGS NOT CHANGED:" + why + " relevio did not set" + pairs + " because " + problem + ". Tell the user in one line to set it in that file themselves."
 	}
 	return "SETTINGS CHANGED: relevio set" + parts + " in " + file + ", once." + why + managed + " Tell the user in one line."
-}
-
-// replaceFile writes a file whole or not at all, readable only by the user.
-func replaceFile(file string, data []byte) error {
-	if err := os.MkdirAll(path.Dir(file), 0o777); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(path.Dir(file), path.Base(file)+".relevio.")
-	if err != nil {
-		return err
-	}
-	_, err = tmp.Write(data)
-	if closed := tmp.Close(); err == nil {
-		err = closed
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), file)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
-	}
-	return err
 }
 
 // managedRetention is the organization's settings file whose cleanupPeriodDays

@@ -60,6 +60,7 @@ type archive struct {
 	self     string // the command to show the user, up to the archive command
 	out, err io.Writer
 	gate     bool // the test gate, see newArchive
+	vault    vault
 	knobs    knobs
 
 	stdin *bufio.Reader
@@ -74,6 +75,8 @@ type archive struct {
 	atExit  []func()
 	exiting sync.Once
 	swap    sync.Mutex // held while the archive changes places: a signal waits for it
+	workers int        // sessions archived side by side, 1 when it is not set
+	records sync.Mutex // held over run, rows and the index: see apart
 }
 
 // knobs are the times and the limits, which only the tests change.
@@ -101,7 +104,7 @@ func newArchive(out, errOut io.Writer) (*archive, error) {
 	a := &archive{
 		home: base.EnvPath("RELEVIO_HOME", base.HomeDir()+"/.relevio"), claude: claude, projects: claude + "/projects",
 		out: out, err: errOut, stdin: bufio.NewReader(os.Stdin), self: selfCommand(),
-		gate: os.Getenv("RELEVIO_TEST_INSECURE_KEYS") == "1",
+		gate: os.Getenv("RELEVIO_TEST_INSECURE_KEYS") == "1", vault: systemVault{},
 		knobs: knobs{
 			setupBackfill: true, quiet: 2 * time.Minute, lockWait: 2 * time.Minute, stableWait: true, freeKB: -1,
 			stampMaxWait: day, stampRetry: time.Hour, upgradeAfter: time.Hour,
@@ -122,6 +125,7 @@ func newArchive(out, errOut io.Writer) (*archive, error) {
 	if os.Getenv("RELEVIO_HOME") == "" || samePath(a.home, base.HomeDir()+"/.relevio") {
 		return nil, base.Failf("RELEVIO_TEST_INSECURE_KEYS is for tests only, and only with RELEVIO_HOME pointing at a throwaway directory. Unset it.")
 	}
+	a.vault = folderVault(os.Getenv("RELEVIO_TEST_KEYCHAIN"))
 	return a, a.knobs.fromTests()
 }
 
@@ -175,6 +179,7 @@ func Run(args []string) int {
 	go func() {
 		<-stop
 		a.swap.Lock()
+		a.records.Lock() // no session may enter the index once the lock is released
 		removeUnfinished()
 		a.finish(exit(130))
 		os.Exit(130)
@@ -391,7 +396,7 @@ func (a *archive) stepField(step, field string) string {
 func safeMessage(s string) string {
 	b := []byte(s)
 	for i, c := range b {
-		if !base.IsLetter(c) && (c < '0' || c > '9') && !strings.ContainsRune(" ._/:(),-", rune(c)) {
+		if !base.IsLetter(c) && (c < '0' || c > '9') && !strings.ContainsRune(" ._/:;(),-", rune(c)) {
 			b[i] = '?'
 		}
 	}

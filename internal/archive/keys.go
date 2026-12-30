@@ -116,6 +116,21 @@ func (a *archive) identity(use, why string) (*age.X25519Identity, error) {
 }
 
 func (a *archive) mainIdentity(why string) (*age.X25519Identity, error) {
+	key, err := a.heldKey(heldMain)
+	if key != nil || err != nil && a.onlyInKeychain() {
+		return key, err
+	}
+	if err != nil {
+		a.warn("%v\nYour passphrase opens it too.", err)
+	}
+	return a.passphraseIdentity(why)
+}
+
+// passphraseIdentity asks for the passphrase, whatever the keychain has.
+func (a *archive) passphraseIdentity(why string) (*age.X25519Identity, error) {
+	if err := a.needTerminal(); err != nil {
+		return nil, err
+	}
 	if content, err := os.ReadFile(a.keyFile("main.key")); a.gate && err == nil {
 		return parseIdentity(content)
 	}
@@ -187,6 +202,9 @@ func (a *archive) typedKey() (typed string, key *age.X25519Identity, err error) 
 }
 
 func (a *archive) recoveryIdentity() (*age.X25519Identity, error) {
+	if err := a.needOwnKeys("the recovery key takes"); err != nil {
+		return nil, err
+	}
 	key, err := a.typedRecoveryKey()
 	if err != nil {
 		return nil, err
@@ -282,6 +300,14 @@ func (a *archive) newRecoveryKey(show, confirm string) (*age.X25519Identity, err
 	if err != nil {
 		return nil, err
 	}
+	if ok, err := a.confirmRecoveryKey(key, show, confirm); !ok || err != nil {
+		return nil, err
+	}
+	return key, nil
+}
+
+// confirmRecoveryKey shows the key once and has the user paste it back.
+func (a *archive) confirmRecoveryKey(key *age.X25519Identity, show, confirm string) (bool, error) {
 	s := a.style
 	a.step(show, "your "+nameRec)
 	a.say("You do not make this one: relevio just CREATED it for you, and this is the\nonly time it is shown. It is the line in the box:")
@@ -295,10 +321,10 @@ macOS) and save it in your password manager or on paper, as
 		a.print("Recovery key (hidden): ")
 		typed, got, err := a.typedKey()
 		if err != nil {
-			return nil, err
+			return false, err
 		}
 		if got != nil && got.String() == key.String() {
-			return key, nil
+			return true, nil
 		}
 		// Say what was pasted instead, so the next try is the right one.
 		switch {
@@ -312,7 +338,7 @@ macOS) and save it in your password manager or on paper, as
 			a.say("That is not a recovery key: it must be the single line starting AGE-SECRET-KEY-1 shown above.")
 		}
 		if try == 3 {
-			return nil, nil
+			return false, nil
 		}
 		a.say("Try again (%d of 3).", try)
 	}

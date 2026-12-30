@@ -488,9 +488,12 @@ the percentages need no table of models. What differs there:
   that off. The handoff is asked for at 80%, before that.
 - relevio changes no setting of Codex, and the encrypted archive does not keep its
   conversations.
+- Codex does not list a plugin's commands. Ask for "the kickoff" or "a handoff" in
+  plain words: the agent is told which file to follow.
 
-It was written from Codex's source and documentation (0.180.0) and checked against
-real session files, not yet inside a running Codex. On Windows, Codex runs hooks
+Tried inside a real Codex (0.179.0, Linux) with a simulated model: the session
+start, the reports, the 80% notice, a resumed session and a compaction all reach
+the agent. Not tried yet in daily work. On Windows, Codex runs hooks
 through `cmd.exe`, where relevio's are not expected to start.
 
 ## Archiving every conversation
