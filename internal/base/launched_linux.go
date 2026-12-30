@@ -28,11 +28,8 @@ type process struct {
 
 // LaunchedBySessions lists what the commands of any agent session left running,
 // one entry for each tree of processes. The command that is asking is not one.
-func LaunchedBySessions() (list []Launched, known bool) {
-	entries, err := os.ReadDir("/proc")
-	if err != nil {
-		return nil, false
-	}
+func LaunchedBySessions() []Launched {
+	entries, _ := os.ReadDir("/proc")
 	all := map[int]process{}
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
@@ -63,6 +60,7 @@ func LaunchedBySessions() (list []Launched, known bool) {
 			trees[root] = append(trees[root], p)
 		}
 	}
+	var list []Launched
 	uptime := secondsUp()
 	for root, tree := range trees {
 		slices.SortFunc(tree, func(a, b process) int { return a.pid - b.pid })
@@ -79,7 +77,7 @@ func LaunchedBySessions() (list []Launched, known bool) {
 		})
 	}
 	slices.SortFunc(list, func(a, b Launched) int { return a.PID - b.PID })
-	return list, true
+	return list
 }
 
 // readProcess is false for one without the marks, of another user, or already gone.
@@ -96,8 +94,11 @@ func readProcess(pid int) (process, bool) {
 		}
 		command = command || bytes.HasPrefix(entry, []byte(commandMark))
 	}
+	if p.session == "" || !command {
+		return process{}, false
+	}
 	stat, err := os.ReadFile(dir + "/stat")
-	if err != nil || p.session == "" || !command {
+	if err != nil {
 		return process{}, false
 	}
 	// "pid (name) state parent ...": the name may hold spaces and parentheses.

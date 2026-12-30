@@ -36,24 +36,16 @@ func TestWhatASessionLeftRunning(t *testing.T) {
 	server := start("CLAUDE_CODE_SESSION_ID=" + id) // a tool server: the host's own
 	other := start()
 
-	all, known := base.LaunchedBySessions()
-	if !known {
-		t.Fatal("not known on Linux")
-	}
-	var mine []base.Launched
-	for _, p := range all {
+	for _, p := range base.LaunchedBySessions() {
 		if p.PID == server || p.PID == other || p.PID == os.Getpid() {
 			t.Errorf("%d is not a task", p.PID)
 		}
-		if p.Session == id {
-			mine = append(mine, p)
-		}
 	}
-	if len(mine) != 1 || mine[0].PID != task {
-		t.Fatalf("%+v, want only %d", mine, task)
+	lines := runningLines(func(p base.Launched) bool { return p.Session == id })
+	if len(lines) != 1 {
+		t.Fatalf("%q, want only %d", lines, task)
 	}
-	line := strings.Join(runningLines(mine), "\n")
-	if !strings.Contains(line, "process "+strconv.Itoa(task)+", sh") || strings.Contains(line, "secret-value") {
+	if line := lines[0]; !strings.Contains(line, "process "+strconv.Itoa(task)+", sh") || strings.Contains(line, "secret-value") {
 		t.Error(line)
 	}
 }
