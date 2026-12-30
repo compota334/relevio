@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/compota334/relevio/internal/base"
 )
 
 // Read looks at the computer. folder is where the project is.
@@ -92,7 +94,7 @@ func (r *Reading) heat(sys string) {
 // stalled reads the "some" line of a pressure file: its share of the last minute.
 func stalled(file string) int {
 	first, _, _ := strings.Cut(text(file), "\n")
-	for _, field := range strings.Fields(first) {
+	for _, field := range base.Words(first) {
 		if v, ok := strings.CutPrefix(field, "avg60="); ok {
 			if share, err := strconv.ParseFloat(v, 64); err == nil && share >= 0 {
 				return int(share)
@@ -104,7 +106,7 @@ func stalled(file string) int {
 
 func (r *Reading) memory(file string) {
 	for line := range strings.Lines(text(file)) {
-		f := strings.Fields(line)
+		f := base.Words(line)
 		if len(f) < 2 {
 			continue
 		}

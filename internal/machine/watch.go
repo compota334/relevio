@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/compota334/relevio/internal/base"
 )
 
 const (
@@ -66,7 +68,7 @@ func (m memory) String() string { return fmt.Sprintf("%d %d %s\n", m.at, m.slowe
 
 func recall(file string) memory {
 	content, _ := os.ReadFile(file)
-	f := strings.Fields(string(content))
+	f := base.Words(string(content))
 	if len(f) < 2 {
 		return memory{}
 	}
