@@ -408,7 +408,7 @@ func TestAPullInBatchesGoesOn(t *testing.T) {
 	}
 }
 
-// A date and an error message keep their colons and parentheses on the screen,
+// A date and an error message keep their punctuation on the screen,
 // while anything a terminal would obey is still taken out.
 func TestDatesAndMessagesAreReadable(t *testing.T) {
 	m, cloud := withCopy(t)
@@ -417,10 +417,12 @@ func TestDatesAndMessagesAreReadable(t *testing.T) {
 	if !regexp.MustCompile(`written \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\.`).MatchString(other.screen) {
 		t.Error("the catalog's date: ", other.screen)
 	}
-	const message, shown = "copy failed: disk full (28)\x1b[8m", "copy failed: disk full (28)?"
-	for _, step := range []string{"status", "remote.status"} {
-		m.write("home/"+step, "state fail\nat 1\npid 0\nscope all\ncounts none\nmessage "+message+"\n")
+	const message, shown = "copy failed (exit 2); disk: full\x1b[8m", "copy failed (exit 2); disk: full?"
+	a, _ := m.open("")
+	if err := a.writeStatus("fail", message); err != nil {
+		t.Fatal(err)
 	}
+	a.stepStatus("remote", "fail", message)
 	m.refuses("last run: FAILING", "", "status")
 	if n := strings.Count(m.screen, shown); n < 2 || strings.Contains(m.screen, "\x1b[8m") {
 		t.Errorf("shown %d times: %s", n, m.screen)

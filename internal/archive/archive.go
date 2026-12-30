@@ -396,7 +396,7 @@ func (a *archive) stepField(step, field string) string {
 func safeMessage(s string) string {
 	b := []byte(s)
 	for i, c := range b {
-		if !base.IsLetter(c) && (c < '0' || c > '9') && !strings.ContainsRune(" ._/:(),-", rune(c)) {
+		if !base.IsLetter(c) && (c < '0' || c > '9') && !strings.ContainsRune(" ._/:;(),-", rune(c)) {
 			b[i] = '?'
 		}
 	}
