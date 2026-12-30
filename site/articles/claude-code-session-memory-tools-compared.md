@@ -21,7 +21,7 @@ The short version, by situation:
 - One running document of learnings and dead ends: handover.
 - One handoff per session committed to git, with per-branch lanes for a team, and compaction and the 30-day deletion turned off: relevio.
 
-Disclosure: I built relevio. To keep this fair, every description below comes from each tool's own README or docs, read on December 3, 2026. Star counts are from the GitHub API, December 2026.
+Disclosure: I built relevio. To keep this fair, every description below comes from each tool's own README or docs, read on December 3, 2026 (relevio's was updated on December 30). Star counts are from the GitHub API, December 2026.
 
 ## Built-in: CLAUDE.md and auto memory
 
@@ -71,19 +71,19 @@ Install by asking Claude to install it from the repository, or copy the skill fi
 
 ## relevio
 
-Mine, so read this one with that in mind ([README](https://github.com/compota334/relevio)). Every session ends with a written handoff, one dated file per session in `docs/handoff/`, committed to git. The header (date, branch, commit range, touched areas, the `claude --resume` command) is computed from git rather than written by the model, and a generated `INDEX.md` lists every handoff on every branch.
+Mine, so read this one with that in mind ([README](https://github.com/compota334/relevio)). Every session ends with a written handoff, one dated file per session in `docs/handoff/`, committed to git. The header (date, branch, commit range, touched areas, the `claude --resume` command) is computed from git rather than written by the model, and a generated index, kept out of your commits, lists every handoff on every branch.
 
 It also changes two Claude Code defaults: it sets `cleanupPeriodDays` to 36500 so conversations are not deleted after 30 days, and it turns off the three automatic compactions. It tells the agent its context usage in tokens about every 10%, and the close-out checklist arrives at 80%. An optional archive keeps an age-encrypted copy of every conversation in `~/.relevio/`.
 
-To start, `/relevio:kickoff` reads the latest handoff of your branch and goes on from it, and asks which branch to continue only when your last work was left on another one. On a team each branch is its own lane ([teams](https://github.com/compota334/relevio/blob/main/docs/teams.md)). Runs on Linux, macOS and Windows; needs a git repository. MIT.
+To start, `/relevio:kickoff` reads the latest handoff of your branch and goes on from it, and asks which branch to continue only when your last work was left on another one. On a team each branch is its own lane ([teams](https://github.com/compota334/relevio/blob/main/docs/teams.md)). Runs on Linux, macOS and Windows; needs a git repository. Besides Claude Code it works in ZCode, and in Codex as an experiment. MIT.
 
 ## When relevio is the wrong pick
 
 - You want to search past sessions. relevio has no semantic or full-text search; `/relevio:revisit` finds sessions through the handoff index. claude-mem has keyword and semantic search.
 - You want memory that writes itself. relevio writes a handoff only when a session ends, when you ask for it or its 80% warning prompts the agent. Auto memory, claude-mem and claude-remember record as you go.
-- You are not in a git repository. relevio keeps everything in git.
+- You are not in a git repository. relevio's handoffs live in git.
 - You want long sessions to keep going on their own. relevio turns compaction off on purpose, so a session that fills its window stops instead of being summarized ([why](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)).
-- You use agents other than Claude Code and ZCode. claude-mem covers Codex, Cursor, OpenCode and others.
+- You use Cursor, OpenCode or another agent besides Claude Code and ZCode. relevio's Codex support is experimental: tried inside a real Codex on Linux with a simulated model, not yet in daily work, and the encrypted archive does not keep Codex conversations. claude-mem covers Codex, Cursor, OpenCode and others.
 
 ## Mixing them
 

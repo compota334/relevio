@@ -102,7 +102,7 @@ It sets `cleanupPeriodDays` to 36500 in your user settings and tells you what th
 
 It also offers an optional encrypted archive of every conversation in `~/.relevio/`, outside `~/.claude`, encrypted with [age](https://age-encryption.org). Each session is archived when it ends, and each session start sweeps for any that were missed. `restore <id>` checks every file before moving anything, follows the rules in the list above, and prints the `cd ... && claude --resume <id>` line to run ([how the archive works](https://github.com/compota334/relevio/blob/main/docs/archive.md)).
 
-What it will not do: bring back anything deleted before the archive existed. And the archive is set up from your own terminal, where you choose a passphrase and get a recovery key shown once. Lose both and the archive cannot be opened by anyone, relevio included.
+What it will not do: bring back anything deleted before the archive existed. And the archive is off until you set it up, in one of two ways. With a passphrase, you choose it in your own terminal and get a recovery key shown once; lose both and the archive cannot be opened by anyone, relevio included. With `setup --keychain` there is nothing to type, because the keys stay in your computer's keychain; lose the computer and you lose the archive, unless you first saved keys of your own and set up a copy elsewhere.
 
 ```
 /plugin marketplace add compota334/relevio

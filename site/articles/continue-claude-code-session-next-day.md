@@ -83,6 +83,7 @@ I wrote [relevio](https://compota334.github.io/relevio/), a free, open source Cl
 - Writes handoffs to `docs/handoff/YYYY-MM-DD_<short-title>.md` and builds an index of all of them.
 - `/relevio:kickoff` opens a session from the latest handoff of your branch; `/relevio:handoff` writes one.
 - Each handoff records the `claude --resume <session-id>` command for its conversation, and `/relevio:revisit <topic>` finds an old session for you.
+- Has the agent stop its subagents, timers and background tasks before closing, or write down in the handoff the ones you want kept. On Linux it also names any process a closed session left running.
 - Turns off Claude Code's three automatic compactions, raises `cleanupPeriodDays` to 36500, and can optionally keep an encrypted copy of every conversation.
 
 It doesn't change what `--resume` restores, and the handoff is still written by the agent, so it is only as good as what the session knew. What relevio adds is the timing and the routine: the warning comes while there is still room to write it.
