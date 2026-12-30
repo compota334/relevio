@@ -382,7 +382,8 @@ new session, first message: /kickoff, with your task if you have one
      window: finish and polish what is open, new requests welcome at any
      size; the handoff is explicitly NOT asked for yet
   -> hook at 80%: the full close-out checklist arrives, its first appearance,
-     starting with closing the agents still running;
+     starting with closing the agents and background tasks still running,
+     or handing over the ones you want kept;
      there are still ~200k free tokens, so it says no rushing, and the
      commit comes AFTER the handoff, never cutting work mid-change
   -> agent writes docs/handoff/YYYY-MM-DD_<short-title>.md (same title as the

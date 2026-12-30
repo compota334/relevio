@@ -267,7 +267,9 @@ func (o *opening) namesSession(id string) (bool, error) {
 }
 
 // openSessions: Claude Code keeps one file per open conversation, named by its
-// process id. A file whose process is gone is left over from a crash.
+// process id. A file whose process is gone is left over from a crash. The file also
+// lists the names the window had, each with the session of that time: only the field
+// of the file itself says which conversation is open now.
 func openSessions(claude string) map[string]bool {
 	live := map[string]bool{os.Getenv("CLAUDE_CODE_SESSION_ID"): true}
 	files, _ := os.ReadDir(filepath.Join(claude, "sessions"))
@@ -277,8 +279,12 @@ func openSessions(claude string) map[string]bool {
 		if !is || err != nil || !base.Alive(pid) {
 			continue
 		}
-		if content, err := os.ReadFile(filepath.Join(claude, "sessions", f.Name())); err == nil {
-			live[lastField(content, "sessionId")] = true
+		var open struct {
+			ID string `json:"sessionId"`
+		}
+		content, err := os.ReadFile(filepath.Join(claude, "sessions", f.Name()))
+		if err == nil && json.Unmarshal(content, &open) == nil {
+			live[open.ID] = true
 		}
 	}
 	return live

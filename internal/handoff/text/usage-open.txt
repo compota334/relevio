@@ -11,6 +11,8 @@ block that is missing means there is nothing to say about it:
   UNFINISHED  files nobody committed, a merge or rebase left half way, or a
               session that stopped before handing off, with the command that
               reopens it
+  RUNNING     processes that a closed session of this project left running
+              (Linux only)
   FORK        two real ways to go on, the recommended one first
   NOTICE      something is wrong: relevio out of date, no network, a handoff
               that cannot be read

@@ -54,6 +54,12 @@ what git already knows.
      own code block: that conversation knows more than you can rebuild. It is
      theirs to resume, not yours. With a task, say it and go on, unless the task
      is that same work. If they do not want it back, run the `--dismiss` line.
+   - `RUNNING`: processes that a closed session of this project started and
+     nobody is watching. They are yours to look after now. Tell the user in one
+     line each. Find out what each one is (the handoff should say; `ps` shows it,
+     but never repeat its arguments, which can hold a password). Leave it running
+     and follow it if the handoff says so; stop it if the handoff says it can be
+     stopped, or if the user agrees. Never stop one you cannot identify.
    - `FORK`: two real ways to go on, the first with its own handoff under it.
      No `FORK`, no question about the branch.
    - `NOTICE`: something is wrong. One line each to the user.
@@ -74,7 +80,7 @@ what git already knows.
      the handoff, the user wins, and you mention it; ask first only if it
      would undo a decision the handoff records.
    - **There is no task.** Show where it stood, what is left (numbered, in the
-     handoff's order) and anything from `UNFINISHED` or `NOTICE`. End by
+     handoff's order) and anything from `UNFINISHED`, `RUNNING` or `NOTICE`. End by
      offering to go on with the first pending item, and wait. Do not start.
    - **There is a `FORK`.** A task that has nothing to do with the other branch
      settles it: stay and start (when unsure, run step 4 on the files the task
