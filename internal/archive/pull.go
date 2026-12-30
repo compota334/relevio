@@ -52,7 +52,10 @@ func (a *archive) cmdPull(args []string) error {
 	if err := a.needTerminal(); err != nil {
 		return err
 	}
-	if a.isSetUp() && !a.pulling() {
+	// One that relevio set up by itself, whose keys the user never had, is no reason
+	// to stop: it only holds what is still on this computer.
+	replaces := a.isSetUp() && !a.pulling()
+	if replaces && !a.onlyInKeychain() {
 		return base.Failf("this machine already has an archive in %s. pull is for an empty one (a new or reinstalled computer): if this one is new and holds nothing you need, move that folder away and run pull again. To check the copy from here, use verify.", a.home)
 	}
 	if err := oneLine(t.target); err != nil {
@@ -82,15 +85,23 @@ func (a *archive) cmdPull(args []string) error {
 	if err := t.chooseHash(); err != nil {
 		return err
 	}
+	machine, err := chooseMachine(t, machine)
+	if err != nil {
+		return err
+	}
+	if replaces {
+		if err := a.moveAside(); err != nil {
+			return err
+		}
+	}
 	if err := a.makeHome(); err != nil {
 		return err
 	}
 	if err := a.lockOr(busy); err != nil {
 		return err
 	}
-	machine, err := chooseMachine(t, machine)
-	if err != nil {
-		return err
+	if a.isSetUp() && !a.pulling() {
+		return base.Failf("another session set up an archive in %s at this very moment. Run pull again.", a.home)
 	}
 	t.base = t.target + "/machines/" + machine
 	a.say("Bringing back the archive of machine %s from %s.", machine, safeMessage(t.target))
@@ -140,6 +151,21 @@ func (a *archive) cmdPull(args []string) error {
 	a.say("Done: %d bundle(s) back in %s, every one checked by sha256.", n, a.home)
 	a.say("Put any conversation back with: %s restore <session id>   (list shows them)", a.self)
 	a.say("This machine now continues the same copy. If the old computer still runs relevio, run 'remote off' there.")
+	return nil
+}
+
+// moveAside keeps the archive that is here under another name, whole: its keys stay
+// in the keychain, so it still opens.
+func (a *archive) moveAside() error {
+	if err := a.lockOr(busy); err != nil {
+		return err
+	}
+	aside := a.home + ".before-pull-" + utcStamp()
+	if err := rename(a.home, aside); err != nil {
+		return base.Failf("the archive in %s could not be moved aside: %v", a.home, err)
+	}
+	_ = os.RemoveAll(aside + "/lock") // it went along with the folder
+	a.say("This computer already had an archive of its own, set up with its keys in the keychain. It is kept in %s, and the conversations still here are archived again with the next session.", aside)
 	return nil
 }
 

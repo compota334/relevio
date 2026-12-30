@@ -108,8 +108,8 @@ the archive without a passphrase.
 
 To have relevio do this by itself at the first session, set
 `"env": {"RELEVIO_ARCHIVE_AUTO": "1"}` in `~/.claude/settings.json`. It is off by
-default. On a new computer where you mean to `pull` an existing copy, do that
-before turning it on.
+default. On a new computer it does not get in the way of `pull`: the archive it
+made there is moved aside, whole, to `~/.relevio.before-pull-<date>`.
 
 ## A copy off this machine
 
