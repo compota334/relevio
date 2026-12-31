@@ -5,20 +5,19 @@
 
 Updated: 2026-12-31
 Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. Qué es y cómo se usa: `README.md`
-Goal: publicar la 0.33.0 (PR 38), después el README en ocho idiomas y los artículos, y después el panel en la 0.34.0. Publicada la 0.31.0
-In charge: 31-12-26 relevio 0330 lista, panel, idiomas y articulos (claude --resume 0d07b417-a30a-4a89-8350-556109f44ec4)
+Goal: el README en ocho idiomas y los artículos, y después el panel en la 0.34.0. Publicada la 0.33.0
+In charge: 31-12-26 relevio 0330 publicada, idiomas y panel (claude --resume cdfd6d43-8c38-4e81-b2d3-4947ceea9758)
 Read first: 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md
-Taken in: d3b8d3692ae20510d4b6619a61065221020b928a, 2026-12-31_relevio-modo-agentico-y-state.md@2f299f90ae02, 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md@335dffa5af98
+Taken in: 64396f807f97e7f2b62bdc57ca3bf7334426c9a1, 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md@eeaa7330ed8d
 
 ## Open work
 
 | ID | What | Owner | Branch | Next step | Due | Read |
 |---|---|---|---|---|---|---|
-| R-14 | Publicar la 0.33.0 | quien tenga el mando | welcome | PR 38: con Windows y Mac en verde, subir los seis programas al borrador, publicar y recién entonces mergear. NICO ya dio el OK si da verde | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
-| R-20 | README y sitio en ocho idiomas, y tres artículos sobre varios agentes | quien tenga el mando | languages | Después de la 0.33.0: PR propio con la cuenta compota334 | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
+| R-20 | README y sitio en ocho idiomas, y tres artículos sobre varios agentes | quien tenga el mando | languages | PR propio a main. NICO decide el merge | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-21 | Codex y ZCode: probarlos de verdad y achicar lo que falta ahí; un modo básico para cualquier agente con AGENTS.md | nadie | - | Codex primero. Diseño en el handoff | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-16 | Avisar antes de borrar algo que el proyecto usa, `relevio check` para el CI, e índice publicado en todo el equipo | nadie | - | Diseño en la sección 4 del blueprint | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
-| R-02 | Panel en el chat y al costado, con datos medidos | quien tenga el mando | panel | Hecho y revisado, sin subir. Traerle welcome. Falta que NICO lo pruebe. Iría en la 0.34.0 | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
+| R-02 | Panel en el chat y al costado, con datos medidos | quien tenga el mando | panel | Hecho, revisado y subido. Traerle la 0.33.0. Falta que NICO lo pruebe. Iría en la 0.34.0 | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-03 | Sueño chico: rescatar pendientes, marcar contradicciones y podar, solo con handoffs nuevos | orquestador | - | Después de R-02 | - | - |
 | R-04 | Línea de la computadora en macOS y Windows | nadie | - | Ver qué se puede leer sin permisos de administrador | - | - |
 | R-05 | GIF nuevo del README: la bienvenida y el modo equipo | NICO | - | Abrir `claude` una vez en `tools/demo/shop-api`; después `tools/demo/make-gif.sh` | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
@@ -39,9 +38,7 @@ Taken in: d3b8d3692ae20510d4b6619a61065221020b928a, 2026-12-31_relevio-modo-agen
 
 | What | Since | Source |
 |---|---|---|
-| Las tres versiones listas salen juntas como una sola 0.33.0, con la cuenta compota334. Publicar y mergear espera otro OK | 2026-12-31 | A "¿Preparo la 0.33.0 como una sola versión, con la cuenta compota334?", NICO: "Sí, preparala" |
 | relevio se presenta como "la memoria compartida de tu equipo de agentes", y no como un framework | 2026-12-31 | A esa pregunta, NICO: "Sí, con esa idea" |
-| La 0.33.0 se publica y se mergea si el PR da verde en los tres sistemas | 2026-12-31 | NICO: "si da verde, sí, pero antes de eso hagamos mas mejoras" |
 | El panel usa piezas de tamaño fijo, con estilo de cajas, y se conecta a datos medidos | 2026-12-31 | NICO: "Sí, piezas fijas", "b- cajas." y "Sí, conectalo" |
 | No se publica, mergea ni abre un PR sin el OK de NICO, versión por versión | 2026-12-30 | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
 | NICO actualiza relevio en sus proyectos, uno por uno. Desde acá no se tocan | 2026-12-31 | NICO: "yo los actualizare por mi cuneta uuno por uno" |
