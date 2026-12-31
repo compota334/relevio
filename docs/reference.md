@@ -155,7 +155,8 @@ recommendation. It gets no permission it did not have.
 
 From then on a turn has to end in one of two ways: **working**, with something of its
 own running that will wake it, or **put away**, with its last work in a handoff that is
-committed and pushed, and nothing left running. Claude Code tells relevio, at the end of each turn, which tasks and clocks the
+committed and pushed, and nothing left running. What looks missing there is said once: a
+file or a commit may be somebody else's. Claude Code tells relevio, at the end of each turn, which tasks and clocks the
 session has. When there is none and no handoff, relevio sends the agent back once, with
 what to do: go on with other work, or close. A clock is enough the first time; one that
 wakes the agent again with nothing changed in the project is not.

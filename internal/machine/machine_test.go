@@ -1,8 +1,11 @@
 package machine
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -65,6 +68,45 @@ func TestWatchSaysEachChangeOnce(t *testing.T) {
 
 	step("short memory", "memory is short", func(r *Reading) { r.Stalled = 10 })
 	step("full disk", "only 1.9 GB of disk", func(r *Reading) { r.DiskFree = 1_999_000_000 })
+}
+
+// Tool calls that end together ask at the same time.
+func TestWatchSaysItOnceToManyAtOnce(t *testing.T) {
+	battery := func() Reading {
+		time.Sleep(2 * time.Millisecond)
+		return reading(func(r *Reading) { r.Plugged, r.Battery = 0, 50 })
+	}
+	for round := range 40 {
+		file := filepath.Join(t.TempDir(), "computer")
+		if round%2 == 1 { // with a memory from before, already old
+			Watch(file, time.Now().Add(-time.Hour), LowBattery, func() Reading { return unread() })
+		}
+		var said atomic.Int32
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				if Watch(file, time.Now(), LowBattery, battery) != "" {
+					said.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if said.Load() != 1 {
+			t.Fatalf("round %d: said %d times", round, said.Load())
+		}
+	}
+}
+
+func TestWatchSurvivesOneThatWasKilled(t *testing.T) {
+	file, now := filepath.Join(t.TempDir(), "computer"), time.Now()
+	if err := os.WriteFile(file+".lock", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	look := func() Reading { return reading(func(r *Reading) { r.Plugged, r.Battery = 0, 50 }) }
+	Watch(file, now.Add(2*time.Minute), LowBattery, look)
+	if Watch(file, now.Add(2*time.Minute), LowBattery, look) == "" {
+		t.Error("an old lock silences it for good")
+	}
 }
 
 func TestWatchLooksOnceAMinute(t *testing.T) {

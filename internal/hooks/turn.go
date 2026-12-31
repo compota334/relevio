@@ -3,6 +3,7 @@ package hooks
 import (
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/compota334/relevio/internal/alone"
@@ -39,17 +40,27 @@ func turnEnd(p payload, out io.Writer) error {
 		return nil
 	}
 	if handoff := closedBy(project, session); handoff != "" {
-		var missing []string
-		if why := notDelivered(project, handoff); why != "" {
-			missing = append(missing, why)
+		missing := notDelivered(folderOf(p.text("cwd"), project), session, handoff)
+		left := len(base.LaunchedBy(session))
+		if clocks+left > 0 {
+			missing = append(missing, "Something of yours is still there: "+count(clocks, "clock", "clocks")+" and "+count(left, "process", "processes")+". Nobody will watch them: stop them. Two may stay: a job the user wants running, named in the handoff ("+base.HandOver+"), and one clock while you wait for the next session to begin.")
 		}
-		if left := len(base.LaunchedBy(session)); clocks+left > 0 {
-			missing = append(missing, "Something of yours is still there: "+count(clocks, "clock", "clocks")+" and "+count(left, "process", "processes")+". Nobody will watch them: stop them, or, if the user wants one left running, name it in the handoff ("+base.HandOver+"). Only a clock that waits for the next session to begin may stay.")
+		// Said once for each state of things: some of it may be right as it is, and
+		// only the agent can know.
+		told := alone.Sum(append(missing, handoff, alone.Look(project))...)
+		if len(missing) > 0 && s.Seen != told {
+			s.Seen = told
+			if s.Save() != nil {
+				return nil
+			}
+			return sendBack(out, "You are working alone and your handoff ("+handoff+") is written, but this session does not look put away yet. "+strings.Join(missing, " ")+" What is right as it is, leave: this is said once.")
 		}
-		if len(missing) == 0 {
-			return nil
+		if clocks == 0 {
+			// It ended: it is no longer the one in charge.
+			s.On, s.Seen = false, ""
+			_ = s.Save()
 		}
-		return sendBack(out, "You are working alone and your handoff ("+handoff+") is written, but this session is not put away yet. "+strings.Join(missing, " "))
+		return nil
 	}
 	if clocks == 0 {
 		return sendBack(out, "You are working alone, and this turn leaves nothing of yours running and no clock: nobody would ever wake this session. "+whatNow())
@@ -63,36 +74,71 @@ func turnEnd(p payload, out io.Writer) error {
 	return sendBack(out, "You are working alone, and since the last time your clock woke you nothing changed in the project: no commit, no file. A clock that only waits spends tokens and gets nothing done. "+whatNow())
 }
 
-// notDelivered says what a handoff lacks for the next session to find it and to be
-// able to trust it, or "".
-func notDelivered(project, name string) string {
-	commit, err := base.Git(project, "log", "--all", "-1", "--format=%H", "--", "docs/handoff/"+name)
-	if err != nil {
+// folderOf is where the session works, if that is a checkout of the project: it may
+// have moved to a worktree of its own.
+func folderOf(cwd, project string) string {
+	if cwd == "" {
+		return project
+	}
+	here, err := base.StateDir(cwd)
+	if there, err2 := base.StateDir(project); err != nil || err2 != nil || here != there {
+		return project
+	}
+	return cwd
+}
+
+// notDelivered says what is missing for the next session to find this one's last work
+// and its handoff.
+func notDelivered(dir, session, name string) (missing []string) {
+	file := "docs/handoff/" + name
+	// Two branches can hold different handoffs under one name.
+	mine := func(commit string) bool {
+		text, err := base.Git(dir, "show", commit+":"+file)
+		return err == nil && slices.ContainsFunc(strings.Split(text, "\n"), func(line string) bool {
+			return base.ResumesSession(line, session)
+		})
+	}
+	holding := func(is func(string) bool, where string) string {
+		out, _ := base.Git(dir, "log", "--format=%H", where, "--", ":(top)"+file)
+		for _, commit := range base.Words(out) {
+			if is(commit) {
+				return commit
+			}
+		}
 		return ""
 	}
+	// The line of work it stands on goes first: a merge may have put a copy elsewhere.
+	commit, from := holding(mine, "HEAD"), []string{"HEAD"}
 	if commit == "" {
-		return "The handoff is not committed: commit it, and push it if the project has a remote."
-	}
-	tips, _ := base.Git(project, "for-each-ref", "--contains", commit, "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes")
-	// The local branch says whether work went on: its copy on the remote may only be
-	// behind.
-	last, local, sent := false, false, false
-	for line := range strings.Lines(tips) {
-		tip, ref, _ := strings.Cut(strings.TrimSpace(line), " ")
-		if strings.HasPrefix(ref, "refs/remotes/") {
-			sent = true
-			continue
+		if commit = holding(mine, "--all"); commit == "" {
+			return []string{"The handoff is not committed: commit it, and push it if the project has a remote."}
 		}
-		local = true
-		last = last || tip == commit
+		branches, _ := base.Git(dir, "for-each-ref", "--contains", commit, "--format=%(refname)", "refs/heads")
+		from = base.Words(branches)
 	}
-	if local && !last {
-		return "There are commits after it: if they are yours, bring it up to date, and commit and push it."
+	if top, err := base.Git(dir, "rev-parse", "--show-toplevel"); err == nil {
+		if n := len(alone.Changed(top)); n > 0 {
+			missing = append(missing, "There are uncommitted files ("+num(int64(n))+") in "+base.Printable(top)+": commit yours, and leave the ones that are not.")
+		}
 	}
-	if remotes, _ := base.Git(project, "remote"); remotes != "" && !sent {
-		return "It is not on the remote: push it. If there is no network, leave it and say so in the handoff."
+	if me, _ := base.Git(dir, "config", "user.email"); len(from) > 0 && me != "" {
+		// Merges, and what other people commit on a shared branch, are not its work.
+		later, _ := base.Git(dir, append(append([]string{"log", "--no-merges", "--format=%ce"}, from...), "^"+commit)...)
+		if slices.Contains(strings.Split(later, "\n"), me) {
+			missing = append(missing, "There are commits after the handoff: if they are yours, bring it up to date.")
+		}
 	}
-	return ""
+	if remotes, _ := base.Git(dir, "remote"); remotes != "" {
+		version := func(commit string) string {
+			blob, _ := base.Git(dir, "rev-parse", commit+":"+file)
+			return blob
+		}
+		here := version(commit)
+		if holding(func(sent string) bool { return version(sent) == here }, "--remotes") == "" {
+			missing = append(missing, "This version of the handoff is not on the remote: push it. If there is no network, leave it.")
+		}
+	}
+	return missing
 }
 
 // workingAlone says whether the user left this session by itself. Only Claude Code

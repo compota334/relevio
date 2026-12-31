@@ -30,17 +30,16 @@ import (
 // judgement to the agent. A host it cannot read at all is said out loud, once:
 // an agent must not wait for reports that cannot come.
 type meter struct {
-	out     io.Writer
-	marks   marks
-	host    string
-	kickoff string
-	index   string // the command that rebuilds the index
-	header  string // the command that prints a handoff's header
-	project string
-	session string
-	// reported says that the message is a context report, which carries the line
-	// about the computer. The STOP at 99% is not one: nothing may dilute it.
-	reported bool
+	out      io.Writer
+	marks    marks
+	host     string
+	kickoff  string
+	index    string // the command that rebuilds the index
+	header   string // the command that prints a handoff's header
+	project  string
+	session  string
+	reported bool // the message is a context report, which carries the line about the computer
+	stop     bool // it is the STOP at 99%: nothing may dilute it
 
 	used  int64
 	model string
@@ -89,7 +88,7 @@ func contextWarn(p payload, out io.Writer) error {
 // and at any other moment only what just changed for the worse. RELEVIO_COMPUTER=off
 // turns it off.
 func (m *meter) withComputer(message string) string {
-	if os.Getenv("RELEVIO_COMPUTER") == "off" {
+	if m.stop || os.Getenv("RELEVIO_COMPUTER") == "off" {
 		return message
 	}
 	low, ok := int64(machine.LowBattery), true
@@ -268,7 +267,7 @@ func (m *meter) band(name string, pct int64, soft, hard string) string {
 	free := num(max(m.limit-m.used, 0))
 	count := num(pct) + "% of your context window used: " + num(m.used) + " of " + num(m.limit) + " tokens, "
 	still := "CONTEXT: " + count + free + " still free"
-	m.reported = name != "g99"
+	m.reported, m.stop = name != "g99", name == "g99"
 	switch name {
 	case "":
 		return ""

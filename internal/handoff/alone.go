@@ -44,6 +44,10 @@ func runAlone(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	if do == "on" && !isRecorded(session) {
+		here, _ := os.Getwd()
+		return base.Failf("this session did not start in the repository of %s, so the mode would be kept where nobody looks. Run it from the folder of this session's project.", base.Printable(here))
+	}
 	if do != "status" {
 		s.On, s.Seen = do == "on", ""
 		if err := s.Save(); err != nil {
@@ -62,6 +66,16 @@ func runAlone(out *bufio.Writer, args []string) error {
 	return nil
 }
 
+// isRecorded says whether relevio saw the session start in this repository.
+func isRecorded(session string) bool {
+	state, err := base.StateDir(".")
+	if err != nil {
+		return false
+	}
+	_, err = os.Lstat(filepath.Join(state, "sessions", session))
+	return err == nil
+}
+
 // inCharge names the other sessions of this project that are open and work alone.
 // Whoever hands over looks here to know that the next one has begun, and whoever
 // begins, that somebody else was already leading: there must be one, and only one.
@@ -70,19 +84,27 @@ func inCharge(out *bufio.Writer, me string) {
 	if err != nil {
 		return
 	}
+	began := func(id string) int64 {
+		content, _ := os.ReadFile(filepath.Join(state, "sessions", id))
+		start, _, _, _ := startRecord(string(content))
+		return start
+	}
+	mine := began(me)
 	var lines []string
 	for id := range openSessions(base.ConfigDir()) {
 		if id == me {
 			continue
 		}
-		content, err := os.ReadFile(filepath.Join(state, "sessions", id))
-		if err != nil {
+		start := began(id)
+		if start == 0 {
 			continue // of another project
 		}
-		s, err := alone.Of(".", id)
-		start, _, _, ok := startRecord(string(content))
-		if err == nil && ok && s.On {
-			lines = append(lines, fmt.Sprintf("  %s, open for %s", id, age(time.Since(time.Unix(start, 0)))))
+		if s, err := alone.Of(".", id); err == nil && s.On {
+			which := "opened before this one"
+			if start >= mine {
+				which = "opened after this one"
+			}
+			lines = append(lines, fmt.Sprintf("  %s, open for %s, %s", id, age(time.Since(time.Unix(start, 0))), which))
 		}
 	}
 	if len(lines) == 0 {
@@ -90,5 +112,5 @@ func inCharge(out *bufio.Writer, me string) {
 		return
 	}
 	slices.Sort(lines)
-	fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over to one of them, it has begun: stop your clocks and end. If you did not expect it, do not lead both: read its handoff and its branch, and ask it.\n", strings.Join(lines, "\n"))
+	fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over, look for the session you started, opened after this one: when it is here it has begun, so stop your clock and end. One opened before is another matter: if it is not the one that handed over to you and is about to end, do not lead both: read its handoff and its branch first.\n", strings.Join(lines, "\n"))
 }

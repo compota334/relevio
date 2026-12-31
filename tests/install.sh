@@ -3584,6 +3584,7 @@ check "turn-end: the installer registers it, and the uninstaller takes it away" 
   "$(jq -r '.hooks.Stop[0].hooks[0].command' "$d/.claude/settings.json" | grep -c 'turn-end.sh')" "1"
 quiet() { printf '{"session_id":"s-1","transcript_path":"/t/s-1.jsonl","stop_hook_active":false,"background_tasks":[],"session_crons":[]}' \
   | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/turn-end.sh"; }
+mkdir -p "$d/.git/relevio/sessions"; printf '%s x\n' "$(( $(date +%s) - 600 ))" > "$d/.git/relevio/sessions/s-1"
 aln() { ( cd "$d" && CLAUDE_CODE_SESSION_ID=s-1 bash .claude/scripts/relevio-alone.sh "$@" 2>&1 ); }
 check "turn-end: with a user there it says nothing" "$(quiet)" ""
 check "alone: on says how to work until the user is back" "$(contains "$(aln on)" 'ON for this session'):$(contains "$(aln status)" 'ON for this session')" "yes:yes"
@@ -3605,6 +3606,16 @@ check "alone: ... and then says who, and since when" "$(contains "$(alc status)"
 check "alone: turning it on says that another one is already in charge" "$(contains "$(alc on)" 's-2, open for 5 min')" "yes"
 rm -rf "$acc"
 check "alone: ... and one that is no longer open does not count" "$(contains "$(aln status)" 's-2')" "no"
+elsewhere="$(fixture '')"
+check "alone: turned on from another repository, it says so instead of doing nothing" \
+  "$( ( cd "$elsewhere" && CLAUDE_CODE_SESSION_ID=s-1 bash "$d/.claude/scripts/relevio-alone.sh" on 2>&1 ) | grep -c 'did not start in the repository')" "1"
+rm -rf "$elsewhere"
+stop="$(printf '{"type":"assistant","message":{"model":"claude-opus-5","usage":{"input_tokens":995000}}}\n' > "$d/t.jsonl"
+  printf '{"transcript_path":"%s","session_id":"s-stop"}' "$d/t.jsonl" | RELEVIO_COMPUTER='' RELEVIO_BATTERY_LOW=lots CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/context-warn.sh" | jq -r .hookSpecificOutput.additionalContext)"
+check "context-warn: nothing about the computer dilutes the STOP" "$(contains "$stop" '^STOP: '):$(printf '%s' "$stop" | grep -cE 'COMPUTER|BATTERY')" "yes:0"
+compacted="$(printf '{"source":"compact","session_id":"s-1","transcript_path":"/t/s-1.jsonl"}' | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/session-start.sh" | jq -r .hookSpecificOutput.additionalContext)"
+check "session-start: a session that works alone still knows it after a compaction" \
+  "$(contains "$compacted" 'THE USER IS AWAY'):$(contains "$compacted" 'Recommend closing')" "yes:no"
 check "alone: off brings back the questions" "$(contains "$(aln off)" 'every question you wrote down'):$(quiet)" "yes:"
 check "alone: with no session id it says what is missing" \
   "$( ( cd "$d" && env -u CLAUDE_CODE_SESSION_ID bash .claude/scripts/relevio-alone.sh on 2>&1 ) | grep -c 'SESSION ID')" "1"

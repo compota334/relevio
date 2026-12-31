@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
@@ -36,8 +37,8 @@ type State struct {
 	file string
 	// On says the user left it working alone.
 	On bool
-	// Seen is what the project looked like the last time a turn ended with
-	// nothing but a clock.
+	// Seen is what the last turn that ended with nothing of its own running left:
+	// the same again means that the agent was told already, or did nothing since.
 	Seen string
 }
 
@@ -71,30 +72,49 @@ func (s State) Save() error {
 	return base.ReplaceWith(s.file, 0o644, []byte(strings.TrimSpace(mode+" "+s.Seen)+"\n"))
 }
 
-// Look sums up the project's work: every branch and every uncommitted file. Two
-// equal looks mean that nothing was done in between.
+// Look sums up the project's work: every branch, and every uncommitted file of every
+// folder it is checked out in. Two equal looks mean that nothing was done in between.
 func Look(dir string) string {
 	refs, err := base.Git(dir, "for-each-ref", "--format=%(refname) %(objectname)")
 	if err != nil {
 		return ""
 	}
-	top, err := base.Git(dir, "rev-parse", "--show-toplevel")
-	if err != nil {
-		return ""
-	}
-	changed, err := base.GitBytes(dir, nil, "status", "--porcelain", "--no-renames", "-z") // so that each entry is one path
+	folders, err := base.GitBytes(dir, nil, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return ""
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s", refs, changed)
-	for entry := range strings.SplitSeq(string(changed), "\x00") {
-		if len(entry) < 4 {
-			continue
+	fmt.Fprintf(h, "%s\x00", refs)
+	for field := range strings.SplitSeq(string(folders), "\x00") {
+		if commit, is := strings.CutPrefix(field, "HEAD "); is {
+			fmt.Fprintf(h, "%s\x00", commit) // a commit on no branch counts too
 		}
-		if info, err := os.Lstat(filepath.Join(top, filepath.FromSlash(entry[3:]))); err == nil {
-			fmt.Fprintf(h, "%d %d\x00", info.Size(), info.ModTime().UnixNano())
+		if top, is := strings.CutPrefix(field, "worktree "); is {
+			for _, file := range Changed(top) {
+				fmt.Fprintf(h, "%s\x00", file)
+				if info, err := os.Lstat(filepath.Join(top, filepath.FromSlash(file[3:]))); err == nil {
+					fmt.Fprintf(h, "%d %d\x00", info.Size(), info.ModTime().UnixNano())
+				}
+			}
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// Changed lists the uncommitted files of a folder that is the top of a checkout,
+// each after git's two letters and a space.
+func Changed(top string) []string {
+	// Every file by its name: a new folder is otherwise one entry, whatever happens
+	// inside it. And no renames, so that each entry is one path.
+	out, err := base.GitBytes(top, nil, "status", "--porcelain", "--untracked-files=all", "--no-renames", "-z")
+	if err != nil {
+		return nil // a folder that was deleted by hand
+	}
+	return slices.DeleteFunc(strings.Split(string(out), "\x00"), func(entry string) bool { return len(entry) < 4 })
+}
+
+// Sum makes one short mark of several texts.
+func Sum(texts ...string) string {
+	h := sha256.Sum256([]byte(strings.Join(texts, "\x00")))
+	return hex.EncodeToString(h[:])[:16]
 }

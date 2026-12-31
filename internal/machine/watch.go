@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -30,27 +31,31 @@ const (
 // until it gets better. It remembers in file, and looks at most once a minute: it
 // is asked after every tool call. low is the battery charge to warn at.
 func Watch(file string, now time.Time, low int, look func() Reading) string {
-	if info, err := os.Stat(file); err == nil && now.Sub(info.ModTime()).Abs() < betweenLooks {
+	old := func(name string) bool {
+		info, err := os.Stat(name)
+		return err != nil || now.Sub(info.ModTime()).Abs() >= betweenLooks
+	}
+	if !old(file) {
 		return ""
 	}
-	// Tool calls that end together ask at the same moment: the one that gets to
-	// move the file away is the one that looks.
-	mine := file + "." + strconv.Itoa(os.Getpid())
-	if err := os.Rename(file, mine); err != nil {
-		f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err != nil {
-			return ""
+	// Tool calls that end together ask at the same moment, and only one may answer.
+	lock := file + ".lock"
+	f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) && old(lock) {
+			_ = os.Remove(lock) // of one that was killed: the next call looks
 		}
-		f.Close()
+		return ""
 	}
-	was := recall(mine) // empty at the first look
-	_ = os.Remove(mine)
-	// Back at once: a tool call that ends meanwhile must not find nothing and take
-	// everything for news.
-	_ = os.WriteFile(file, []byte(was.String()), 0o600)
-	r := look()
-	is, message := was.next(r, now, low)
-	_ = os.WriteFile(file, []byte(is.String()), 0o600)
+	f.Close()
+	defer os.Remove(lock)
+	if !old(file) { // another one looked between the question and the lock
+		return ""
+	}
+	is, message := recall(file).next(look(), now, low)
+	if os.WriteFile(file, []byte(is.String()), 0o600) != nil {
+		return "" // what cannot be remembered would be said every time
+	}
 	_ = os.Chtimes(file, now, now)
 	return message
 }
