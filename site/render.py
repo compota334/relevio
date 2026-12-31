@@ -38,7 +38,9 @@ class Markdown:
         for m in re.finditer(r"`([^`]+)`|\*\*(.+?)\*\*|" + LINK, text):
             out.append(html.escape(text[pos:m.start()]))
             if m.group(1) is not None:
-                out.append("<code>" + html.escape(m.group(1)) + "</code>")
+                code = m.group(1)
+                # A short command stays whole: browsers break a line after a hyphen, and "--resume" is not two words.
+                out.append('<code%s>%s</code>' % (' class="whole"' if len(code) <= 24 else "", html.escape(code)))
             elif m.group(2) is not None:
                 out.append("<strong>" + self.inline(m.group(2)) + "</strong>")
             else:

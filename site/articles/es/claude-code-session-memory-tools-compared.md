@@ -47,7 +47,7 @@ No hay nada que instalar, y convive con todas las herramientas de abajo. Está p
 
 ## claude-mem
 
-La más pesada del grupo, con 121.580 estrellas. Según su README, "ejecuta a su lado un segundo agente que toma notas mientras trabaja" ([README](https://github.com/thedotmack/claude-mem)). Unos hooks entregan cada llamada a una herramienta a un proceso local, un observador convierte esa actividad en observaciones y el agente las busca con herramientas MCP y una skill llamada mem-search. Una sesión nueva recibe un índice compacto de las observaciones relevantes y pide los detalles cuando los necesita. La inyección de memoria empieza en la segunda sesión de un proyecto.
+El peso pesado del grupo, con 121.580 estrellas. Según su README, "ejecuta a su lado un segundo agente que toma notas mientras trabaja" ([README](https://github.com/thedotmack/claude-mem)). Unos hooks entregan cada llamada a una herramienta a un proceso local, un observador convierte esa actividad en observaciones y el agente las busca con herramientas MCP y una skill llamada mem-search. Una sesión nueva recibe un índice compacto de las observaciones relevantes y pide los detalles cuando los necesita. La inyección de memoria empieza en la segunda sesión de un proyecto.
 
 El almacenamiento es SQLite en `~/.claude-mem/claude-mem.db`, con Chroma para sumar búsqueda semántica a la búsqueda por palabras clave. La sincronización en la nube es opcional. Las estadísticas de uso anónimas vienen activadas y se pueden desactivar, algo que conviene saber antes de instalar.
 
@@ -87,7 +87,7 @@ Se instala pidiéndole a Claude que lo instale desde el repositorio, o copiando 
 
 Es mío, así que lee esta parte teniéndolo en cuenta ([README](https://github.com/compota334/relevio)). Cada sesión termina con un handoff escrito, un archivo fechado por sesión en `docs/handoff/`, con commit en git. El encabezado (fecha, rama, rango de commits, áreas tocadas y el comando `claude --resume`) se calcula a partir de git, no lo escribe el modelo, y un índice generado, que queda fuera de tus commits, lista todos los handoffs de todas las ramas.
 
-También cambia dos valores por defecto de Claude Code: pone `cleanupPeriodDays` en 36500 para que las conversaciones no se borren a los 30 días, y desactiva las tres compactaciones automáticas. Le informa al agente su uso de contexto en tokens más o menos cada 10%, y la lista de cierre llega al 80%. Un historial opcional guarda en `~/.relevio/` una copia de cada conversación cifrada con age.
+También cambia dos valores por defecto de Claude Code: pone `cleanupPeriodDays` en 36500 para que las conversaciones no se borren a los 30 días, y desactiva las tres compactaciones automáticas. Le informa al agente su uso de contexto en tokens más o menos cada 10%, y la lista de cierre llega al 80%. Una copia opcional, cifrada con age, conserva cada conversación en `~/.relevio/`.
 
 Para empezar, `/relevio:kickoff` lee el último handoff de tu rama y sigue desde ahí, y solo pregunta qué rama continuar cuando tu último trabajo quedó en otra. En un equipo, cada rama es su propio carril ([equipos](https://github.com/compota334/relevio/blob/main/docs/teams.md)). Funciona en Linux, macOS y Windows; necesita un repositorio de git. Además de Claude Code funciona en ZCode, y en Codex a modo experimental. MIT.
 
@@ -97,7 +97,7 @@ Para empezar, `/relevio:kickoff` lee el último handoff de tu rama y sigue desde
 - Quieres una memoria que se escriba sola. relevio escribe un handoff solo cuando termina una sesión, cuando lo pides o cuando su aviso del 80% empuja al agente a hacerlo. La memoria automática, claude-mem y claude-remember van registrando sobre la marcha.
 - No estás en un repositorio de git. Los handoffs de relevio viven en git.
 - Quieres que las sesiones largas sigan solas. relevio desactiva la compactación a propósito, así que una sesión que llena su ventana se detiene en lugar de resumirse ([por qué](https://compota334.github.io/relevio/es/articles/claude-code-disable-auto-compact/)).
-- Usas Cursor, OpenCode u otro agente aparte de Claude Code y ZCode. El soporte de relevio para Codex es experimental: se probó dentro de un Codex real en Linux con un modelo simulado, todavía no en el trabajo diario, y el historial cifrado no guarda las conversaciones de Codex. claude-mem cubre Codex, Cursor, OpenCode y otros.
+- Usas Cursor, OpenCode u otro agente aparte de Claude Code y ZCode. El soporte de relevio para Codex es experimental: se probó dentro de un Codex real en Linux con un modelo simulado, todavía no en el trabajo diario, y la copia cifrada no guarda las conversaciones de Codex. claude-mem cubre Codex, Cursor, OpenCode y otros.
 
 ## Combinarlas
 

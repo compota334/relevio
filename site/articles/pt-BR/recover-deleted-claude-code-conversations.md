@@ -25,7 +25,7 @@ O Claude Code guarda cada conversa como um arquivo comum, `~/.claude/projects/<p
 
 Uma etapa de limpeza apaga esses arquivos quando eles ficam mais antigos que `cleanupPeriodDays`. O padrão são 30 dias. O mínimo é 1, e `0` é rejeitado como inválido ([documentação do Claude Code: dados da aplicação](https://code.claude.com/docs/en/claude-directory#application-data)). Não há aviso. Simon Willison chamou isso de "um comportamento padrão péssimo" em outubro de 2025 ([Don't let Claude Code delete your session logs](https://simonwillison.net/2025/Oct/22/claude-code-logs/)).
 
-Desde o Claude Code v2.1.248, sessões que você iniciou ou continuou pela última vez no aplicativo de desktop do Claude são mantidas com qualquer idade, a menos que as configurações gerenciadas definam `cleanupPeriodDays`. As apagadas são as sessões do terminal e da IDE.
+Desde o Claude Code v2.1.248, sessões que você iniciou ou continuou pela última vez no aplicativo de desktop do Claude são mantidas com qualquer idade, a menos que as configurações gerenciadas definam `cleanupPeriodDays`. As sessões apagadas são as do terminal e da IDE.
 
 ## Ela ainda aparece na lista, mas o resume diz "session not found"
 
@@ -95,9 +95,9 @@ Portanto, se uma conversa importa, mantenha uma cópia fora de `~/.claude/projec
 
 Mais sobre a limpeza em si: [O Claude Code apaga conversas após 30 dias: a correção de uma linha](https://compota334.github.io/relevio/pt-br/articles/claude-code-deletes-conversations/). Se o que você perdeu foi o contexto dentro de uma sessão que ainda existe, isso é o auto-compact, outro problema: [como desativar o auto-compact](https://compota334.github.io/relevio/pt-br/articles/claude-code-disable-auto-compact/).
 
-## Se você quer isso automatizado
+## Se você quer automatizar isso
 
-Aviso de interesse: criei o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito para o Claude Code, sob a licença MIT, depois de perder conversas dessa forma. Para esse problema, ele faz duas coisas.
+Transparência: criei o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito para o Claude Code, sob a licença MIT, depois de perder conversas dessa forma. Para esse problema, ele faz duas coisas.
 
 Ele define `cleanupPeriodDays` como 36500 nas suas configurações de usuário e informa qual era o valor anterior.
 

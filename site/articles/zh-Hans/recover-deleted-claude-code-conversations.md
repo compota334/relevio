@@ -27,11 +27,11 @@ Claude Code 把每个对话存成一个普通文件 `~/.claude/projects/<project
 
 自 Claude Code v2.1.248 起，在 Claude 桌面应用里发起或最后一次继续的会话，无论多久都会保留，除非托管设置里指定了 `cleanupPeriodDays`。会被删除的是终端和 IDE 会话。
 
-## 列表里还有，恢复时却提示 “session not found”
+## 列表里还有，恢复时却提示“session not found”
 
 列表条目只是元数据。对话内容存在 `.jsonl` 文件里，文件没了，列表并不知道。有两份报告能说明这能离谱到什么程度：
 
-- 在 [anthropics/claude-code#62959](https://github.com/anthropics/claude-code/issues/62959)（Windows 上的 Claude Desktop，Claude Code 2.1.149）中，侧边栏一直显示已被 30 天清理删掉的会话，点击任意一个都得到 “session not found on disk”。报告者数出 38 条里有 26 条是坏的。一个机器人以长期无活动为由关闭了该 issue；问题并未修复。
+- 在 [anthropics/claude-code#62959](https://github.com/anthropics/claude-code/issues/62959)（Windows 上的 Claude Desktop，Claude Code 2.1.149）中，侧边栏一直显示已被 30 天清理删掉的会话，点击任意一个都得到“session not found on disk”。报告者数出 38 条里有 26 条是坏的。一个机器人以长期无活动为由关闭了该 issue；问题并未修复。
 - 在 [#41458](https://github.com/anthropics/claude-code/issues/41458) 中，`sessions-index.json` 文件里仍列着 490 个会话，它们的 `.jsonl` 文件却全部缺失。
 
 如果文件不在磁盘上，列表条目救不回它。
@@ -101,9 +101,9 @@ cd ~/work/my-repo && claude --resume <session-id>
 
 它在你的用户设置里把 `cleanupPeriodDays` 设为 36500，并告诉你原来的值。
 
-它还提供一个可选的加密归档，把每个对话用 [age](https://age-encryption.org) 加密后存到 `~/.claude` 之外的 `~/.relevio/`。每个会话在结束时归档，每个会话开始时还会扫一遍，补上遗漏的。`restore <id>` 在移动任何东西之前检查每个文件，遵循上面列表里的规则，并打印出要运行的 `cd ... && claude --resume <id>` 命令（[归档的工作原理](https://github.com/compota334/relevio/blob/main/docs/archive.md)）。
+它还提供一个可选的加密备份，把每个对话用 [age](https://age-encryption.org) 加密后存到 `~/.claude` 之外的 `~/.relevio/`。每个会话在结束时备份，每个会话开始时还会扫一遍，补上遗漏的。`restore <id>` 在移动任何东西之前检查每个文件，遵循上面列表里的规则，并打印出要运行的 `cd ... && claude --resume <id>` 命令（[加密备份的工作原理](https://github.com/compota334/relevio/blob/main/docs/archive.md)）。
 
-它做不到的事：找回归档建立之前就已删除的任何内容。而且在你设置之前，归档是关闭的。设置方式有两种。用口令（passphrase）方式时，你在自己的终端里选定口令，并得到一个只显示一次的恢复密钥；两者都丢失，任何人都打不开归档，relevio 也不例外。用 `setup --keychain` 方式则无需输入任何东西，因为密钥保存在电脑的钥匙串里；电脑丢了归档也就没了，除非你事先保存了自己的密钥，并在别处另设了副本。
+它做不到的事：找回备份建立之前就已删除的任何内容。而且在你设置之前，备份是关闭的。设置方式有两种。用口令（passphrase）方式时，你在自己的终端里选定口令，并得到一个只显示一次的恢复密钥；两者都丢失，任何人都打不开备份，relevio 也不例外。用 `setup --keychain` 方式则无需输入任何东西，因为密钥保存在电脑的钥匙串里；电脑丢了备份也就没了，除非你事先保存了自己的密钥，并在别处另设了副本。
 
 ```
 /plugin marketplace add compota334/relevio

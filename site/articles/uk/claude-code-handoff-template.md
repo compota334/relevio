@@ -7,7 +7,7 @@ tags: claudecode, ai, productivity, devtools
 canonical_url: https://compota334.github.io/relevio/uk/articles/claude-code-handoff-template/
 ---
 
-Вставте це наприкінці сесії Claude Code, поки все ще завантажено в її контекст:
+Вставте це наприкінці сесії Claude Code, поки в її контексті ще все є:
 
 ```text
 Напиши handoff для наступної сесії в docs/handoff/YYYY-MM-DD_<topic>.md і
@@ -86,7 +86,7 @@ canonical_url: https://compota334.github.io/relevio/uk/articles/claude-code-hand
 
 ## Заголовок, який пропускають
 
-«Not verified» (не перевірено) звучить як зізнання. А саме воно не дає здогаду перетворитися на факт.
+«Not verified» (не перевірено) звучить як зізнання. Але саме цей заголовок не дає здогаду перетворитися на факт.
 
 Сесія пише «збірка для Windows працює». Малося на увазі, що збірка завершилася. Наступна сесія читає «працює», каже вам, що Windows підтримується, а ще наступна вносить це в README. Ніхто ніде не збрехав. Якби в першій нотатці було «компілюється під Windows; там її ніхто не запускав», ланцюжок обірвався б.
 

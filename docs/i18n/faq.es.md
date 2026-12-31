@@ -13,10 +13,10 @@ son 30 días, sin avisar y en todos los proyectos de la máquina. Después de es
 `~/.claude/settings.json` (por ejemplo `"cleanupPeriodDays": 36500`, 100
 años); relevio lo hace por ti y te dice qué valor tenía antes. Un error de Claude Code
 aún sin corregir puede seguir borrando algunas conversaciones, por eso relevio también
-ofrece un [historial cifrado](../archive.md) que guarda una
-copia de cada una.
+ofrece una [copia cifrada](../archive.md) que conserva
+todas y cada una.
 
-### ¿Cómo hago una copia de respaldo de mis conversaciones de Claude Code?
+### ¿Cómo hago una copia de seguridad de mis conversaciones de Claude Code?
 
 Con relevio, di "configura la copia cifrada". Empieza con las que ya
 tienes, y agrega cada nueva cuando termina su sesión. Se cifran en tu
@@ -85,6 +85,6 @@ ningún lado. Tal como viene, abrir una sesión hace dos llamadas de red: un `gi
 fetch` de los remotos de tu propio proyecto, y la lectura en GitHub del número de
 la última versión publicada de relevio, para avisarte cuando hay una actualización. La
 primera sesión de cada versión también descarga el programa de relevio desde su release de
-GitHub. El historial cifrado se queda en `~/.relevio/`, salvo que elijas guardar una copia
+GitHub. La copia cifrada se queda en `~/.relevio/`, salvo que elijas guardar otra
 fuera de la máquina o actives los sellos de tiempo (que solo envían huellas, nunca el
 contenido). relevio es gratis y de código abierto, bajo la licencia [MIT](../../LICENSE).

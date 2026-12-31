@@ -15,7 +15,7 @@ tar -czf - -C ~/.claude projects | age -p -o claude-chats-$(date +%F).tar.gz.age
 
 Ele pede uma frase secreta, ou inventa uma se você apertar Enter. Guarde-a em um gerenciador de senhas: sem ela, ninguém consegue abrir o arquivo. Instale o age com `sudo apt install age` ou `brew install age`.
 
-Isso é uma cópia de hoje. A seguir: como impedir o Claude Code de apagar os originais, como fazer a cópia se criar sozinha, como restaurar uma conversa e um plugin que faz tudo isso.
+Isso é só a cópia de hoje. A seguir: como impedir o Claude Code de apagar os originais, como automatizar a cópia, como restaurar uma conversa e um plugin que faz tudo isso.
 
 ## Primeiro, pare a exclusão
 
@@ -33,7 +33,7 @@ São 100 anos. Nunca use `0`: não é um valor válido. [Mais sobre essa configu
 
 Uma conversa contém o que o Claude leu: seu código, a saída de comandos, às vezes uma senha que estava em um arquivo. Em `~/.claude`, tudo isso é texto legível. Uma cópia no Google Drive ou em um disco USB leva esse texto para fora do seu computador, então criptografe antes que ele saia.
 
-## Faça a cópia se criar sozinha
+## Automatize a cópia
 
 Uma frase secreta precisa de alguém para digitá-la. Para uma cópia feita sem ninguém por perto, use um par de chaves. A pública criptografa, e só a privada abre:
 

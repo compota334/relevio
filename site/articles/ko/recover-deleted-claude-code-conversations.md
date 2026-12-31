@@ -57,7 +57,7 @@ ls -ltr ~/.claude/projects/-home-user-work-my-repo/*.jsonl | head
 grep -l 'a phrase you remember' ~/.claude/projects/*/*.jsonl
 ```
 
-정리 기능이 건드리지 않는 파일이 하나 있습니다. `~/.claude/history.jsonl`입니다. 직접 입력한 프롬프트를 타임스탬프, 프로젝트 경로와 함께 직접 지우기 전까지 보관합니다(문서에는 예외가 하나 있는데, HIPAA 구성에서는 이 파일도 잘라 냅니다). Claude의 답변이나 도구 출력은 전혀 없지만, 어떤 세션이 있었고 거기서 무엇을 물었는지는 알 수 있어서 백업을 뒤질 때 도움이 됩니다.
+정리 기능이 건드리지 않는 파일이 하나 있습니다. `~/.claude/history.jsonl`입니다. 입력한 프롬프트를 타임스탬프, 프로젝트 경로와 함께, 사용자가 지우기 전까지 보관합니다(문서에는 예외가 하나 있는데, HIPAA 구성에서는 이 파일도 잘라 냅니다). Claude의 답변이나 도구 출력은 전혀 없지만, 어떤 세션이 있었고 거기서 무엇을 물었는지는 알 수 있어서 백업을 뒤질 때 도움이 됩니다.
 
 ```bash
 grep 'my-repo' ~/.claude/history.jsonl | tail -20
@@ -84,7 +84,7 @@ grep 'my-repo' ~/.claude/history.jsonl | tail -20
 cd ~/work/my-repo && claude --resume <session-id>
 ```
 
-## 이 설정이 보장은 아닙니다
+## 이 설정이 완벽한 보장은 아닙니다
 
 `cleanupPeriodDays`를 늘리면 30일마다 일어나는 정기 삭제는 멈춥니다. 하지만 모든 삭제가 멈춘 것은 아닙니다.
 

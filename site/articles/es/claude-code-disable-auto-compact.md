@@ -51,7 +51,7 @@ La conversación anterior queda entera en el disco, así que puedes reabrirla co
 
 ## Si quieres que te lo dejen configurado
 
-Escribí [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito y de código abierto para Claude Code, para que los pasos de arriba sean lo normal. Pone las tres claves en `false`, sube `cleanupPeriodDays` y te dice qué valores tenían antes. Le informa al agente el uso del contexto en tokens más o menos cada 10% y, al 80%, le da la lista de pasos para cerrar con un handoff. `/relevio:handoff` escribe uno y `/relevio:kickoff` empieza la sesión siguiente a partir del más reciente. Hay además un historial cifrado opcional que guarda una copia de cada conversación fuera de `~/.claude`.
+Creé [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito y de código abierto para Claude Code, para que los pasos de arriba sean lo normal. Pone las tres claves en `false`, sube `cleanupPeriodDays` y te dice qué valores tenían antes. Le informa al agente el uso del contexto en tokens más o menos cada 10% y, al 80%, le da la lista de pasos para cerrar con un handoff. `/relevio:handoff` escribe uno y `/relevio:kickoff` empieza la sesión siguiente a partir del más reciente. Hay además una copia cifrada opcional, que conserva cada conversación fuera de `~/.claude`.
 
 ```
 /plugin marketplace add compota334/relevio

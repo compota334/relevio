@@ -18,14 +18,14 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/claude-code
 - `Context limit reached · /compact or /clear to continue` 是最常见的情况。压缩或清空即可。
 - 同样的消息若以 `auto-compact is off · /config to turn it on` 结尾，表示你的设置里关闭了自动压缩。手动压缩仍然可用。
 - `Prompt is too long · automatic compaction failed: <some other error>` 表示压缩已经运行，但撞上了别的问题，比如模型不可用或认证失败。按照[错误参考](https://code.claude.com/docs/en/errors)的说法，在你修好那个错误之前，`/compact` 会一直因为它而失败，所以要先解决消息里点名的错误。
-- 如果消息说对话 “cannot be compacted”（无法压缩），说明只有一轮问答，前面没有可总结的内容。运行 `/clear`，然后少贴一些文字、缩小附件或减少工具，再重新发送。
+- 如果消息说对话“cannot be compacted”（无法压缩），说明只有一轮问答，前面没有可总结的内容。运行 `/clear`，然后少贴一些文字、缩小附件或减少工具，再重新发送。
 - `Input is too long for requested model` 是 Amazon Bedrock 上的同一种错误。
 
 如果你在 Claude 压缩时中断了它，那么什么都没有被压缩。对话原样未动，仍然需要压缩。
 
 ## 自动压缩为什么没有触发
 
-自动压缩默认开启，本应在你走到这一步之前就把对话总结好。但有时它没有，这并不是你的错觉。有公开的问题报告：
+自动压缩默认开启，本应在你走到这一步之前就把对话总结好。但有时它并没有触发，这不是你的错觉。已经有公开的问题报告：
 
 - [#66144](https://github.com/anthropics/claude-code/issues/66144)（未关闭，v2.1.168）：上下文达到 100%，没有自动压缩，会话卡住，直到手动执行 `/compact`。报告者说这种情况已经持续了大约 12 个版本，在 `CLAUDE.md` 里写指令也无济于事。
 - [#63015](https://github.com/anthropics/claude-code/issues/63015)（未关闭，v2.1.153）：状态栏显示已用 100%，而报告者按 200K 自行统计约为 90%，且没有发生压缩。手动 `/compact` 有效。

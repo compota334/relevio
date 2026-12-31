@@ -26,8 +26,8 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/claude-code
 你能搜到的回答大多只提 `autoCompactEnabled`。这样还有另外两种自动压缩在运行，而这三种默认全部开启：
 
 - `autoCompactEnabled`：上下文窗口填满时总结对话。
-- `precomputeCompactionEnabled`：在用到之前，先在后台写好摘要。如果你见过 “Compacted using a summary written while you were away”，说的就是它。
-- `idleCompaction`（自 v2.1.290 起）：长对话闲置约一小时后，在提示缓存过期前不久对它进行压缩。表现为 “Compacted while idle”。
+- `precomputeCompactionEnabled`：在用到之前，先在后台写好摘要。如果你见过“Compacted using a summary written while you were away”，说的就是它。
+- `idleCompaction`（自 v2.1.290 起）：长对话闲置约一小时后，在提示缓存过期前不久对它进行压缩。表现为“Compacted while idle”。
 
 如果你的 Claude Code 版本较旧、不认识其中某个键，也照样加上。旧版本会忽略不认识的键，先写在那里，日后更新就不会悄悄重新开始压缩。
 
@@ -35,9 +35,9 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/claude-code
 
 关闭压缩后，填满上下文窗口的会话会以错误停止。不会有谁把它总结一下再接着跑。这就是交换条件：你保住了完整对话，同时也失去了安全网。
 
-麻烦在于，模型看不到自己的窗口用了多少。你可以在状态栏里看到，它却不能，所以它会在 85% 时兴冲冲地开始大规模重构，做到一半空间用尽，让一处只改了一半的修改成为会话里的最后一件事。
+麻烦在于，模型看不到自己的窗口用了多少。你可以在状态栏里看到，它却不能，所以它会在 85% 时兴冲冲地开始大规模重构，做到一半空间用尽，结果会话就停在一处只改了一半的改动上。
 
-关掉这些键也不保证长会话能保留每一个细节。有报告称，长会话中旧的工具结果会被一种不受这些设置控制的机制清除（[anthropics/claude-code#42542](https://github.com/anthropics/claude-code/issues/42542)）。
+把这些键设为 `false`，也不保证长会话能保留每一个细节。有报告称，长会话中旧的工具结果会被一种不受这些设置控制的机制清除（[anthropics/claude-code#42542](https://github.com/anthropics/claude-code/issues/42542)）。
 
 ## 自己主动结束会话
 
@@ -51,7 +51,7 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/claude-code
 
 ## 如果想让工具帮你配好
 
-我写了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费、开源的 Claude Code 插件，让上面这些步骤成为默认做法。它把三个键设为 `false` 并调大 `cleanupPeriodDays`，同时告诉你原来的值。它大约每 10% 以 token 数向智能体报告一次上下文用量，到 80% 时给它用交接文档收尾的检查清单。`/relevio:handoff` 写一份交接文档，`/relevio:kickoff` 从最新的那份开启下一个会话。另外还有可选的加密归档，在 `~/.claude` 之外为每个对话保留一份副本。
+我写了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费、开源的 Claude Code 插件，让上面这些步骤成为默认做法。它把三个键设为 `false` 并调大 `cleanupPeriodDays`，同时告诉你原来的值。它大约每 10% 以 token 数向智能体报告一次上下文用量，到 80% 时给它用交接文档收尾的检查清单。`/relevio:handoff` 写一份交接文档，`/relevio:kickoff` 从最新的那份开启下一个会话。另外还有可选的加密备份，在 `~/.claude` 之外为每个对话保留一份副本。
 
 ```
 /plugin marketplace add compota334/relevio

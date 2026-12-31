@@ -2,7 +2,7 @@
 ---
 title: "並列AIエージェントの上書き・競合を防ぐ方法"
 published: false
-description: "2つのエージェントが同じファイルを触ると、片方の作業が消えます。フォルダーの分離、編集前の確認、きれいなマージの落とし穴を解説します。"
+description: "2つのエージェントが同じファイルを触ると、片方の作業が消えることがあります。フォルダーの分離、編集前の確認、きれいなマージの落とし穴を解説します。"
 tags: claudecode, ai, productivity, devtools
 canonical_url: https://compota334.github.io/relevio/ja/articles/stop-parallel-ai-agents-overwriting-work/
 ---

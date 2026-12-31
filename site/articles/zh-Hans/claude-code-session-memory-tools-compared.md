@@ -35,7 +35,7 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/claude-code
 | **handover** | 智能体，在你输入 `/handover` 时 | 单个文件 `.claude/handover.md` |
 | **relevio** | 智能体，会话结束时 | `docs/handoff/`，提交进 git |
 
-利益声明：relevio 是我做的。为求公平，下面每段介绍都出自各工具自己的 README 或文档，阅读日期为 2026 年 12 月 3 日（relevio 部分更新于 12 月 30 日）。star 数取自 GitHub API，时间为 2026 年 12 月。
+利益声明：relevio 是我做的。为求公平，下面每段介绍都出自各工具自己的 README 或文档，查阅日期为 2026 年 12 月 3 日（relevio 部分更新于 12 月 30 日）。star 数取自 GitHub API，时间为 2026 年 12 月。
 
 ## 内置功能：CLAUDE.md 和自动记忆
 
@@ -57,17 +57,17 @@ Claude Code 自带两套机制（[文档](https://code.claude.com/docs/en/memory
 
 自动保存会话，经 Haiku 压缩成分层的每日摘要，再由一个 SessionStart hook 在你不必开口的情况下加载回来（[README](https://github.com/Digital-Process-Tools/claude-remember)）。文件位于项目内的 `.remember/`（外部存储模式下为 `~/.remember/<slug>/`）：`remember.md` 是上一个会话留下的笔记，其后是 `now.md`、`today-*.md`、`recent.md` 和 `archive.md`。
 
-安装：先 `/plugin marketplace add Digital-Process-Tools/claude-marketplace`，再 `/plugin install remember@dpt-plugins`。需要 Python 3.9+、`jq` 以及可访问 Haiku 的 Claude CLI；README 估计每次保存会话的费用低于 0.01 美元。许可证是自定义的 “Community License”，按其 LICENSE 文件，个人、教育和企业内部业务用途免费，如果这点对你重要请自行阅读。219 个 star。
+安装：先 `/plugin marketplace add Digital-Process-Tools/claude-marketplace`，再 `/plugin install remember@dpt-plugins`。需要 Python 3.9+、`jq` 以及可访问 Haiku 的 Claude CLI；README 估计每次保存会话的费用低于 0.01 美元。许可证是自定义的“Community License”，按其 LICENSE 文件，个人、教育和企业内部业务用途免费，如果这点对你重要请自行阅读。219 个 star。
 
 ## claude-handoff (392fyc)
 
-一个 `/handoff` 技能，把对话变成一份自成一体的 “Starting Prompt”（[README](https://github.com/392fyc/claude-handoff)）。它把内容保存到自动记忆文件夹里的 `~/.claude/projects/<encoded-cwd>/memory/session-handoff.md`。它可以打开一个运行 `claude` 的新终端标签页，由一个 SessionStart hook 在那里注入交接内容。只有当你输入 `/handoff` 时它才运行。
+一个 `/handoff` 技能，把对话变成一份自成一体的“Starting Prompt”（[README](https://github.com/392fyc/claude-handoff)）。它把内容保存到自动记忆文件夹里的 `~/.claude/projects/<encoded-cwd>/memory/session-handoff.md`。它可以打开一个运行 `claude` 的新终端标签页，由一个 SessionStart hook 在那里注入交接内容。只有当你输入 `/handoff` 时它才运行。
 
 安装：先 `claude plugin marketplace add 392fyc/claude-handoff`，再 `claude plugin install claude-handoff@claude-handoff`。需要 Python 3.8+，只用标准库。MIT 许可证。
 
 ## cc-handoff (rhuss)
 
-`/handoff` 写一份叙述式文档，分五节：Session Summary、Key Decisions、Unfinished Work、Context & Gotchas 和 Next Steps（[README](https://github.com/rhuss/cc-handoff)）。交接文档放在 `~/.claude/handoffs/<project>/`，带 YAML 前置元数据（项目、时间戳、分支、摘要），因此不会进入你的仓库。会话开始时，一个 hook 告诉你有多少份待处理，你说 “load handoff” 或 “load latest handoff”。已加载的会移到 `consumed/`；保留上限可配置。
+`/handoff` 写一份叙述式文档，分五节：Session Summary、Key Decisions、Unfinished Work、Context & Gotchas 和 Next Steps（[README](https://github.com/rhuss/cc-handoff)）。交接文档放在 `~/.claude/handoffs/<project>/`，带 YAML 前置元数据（项目、时间戳、分支、摘要），因此不会进入你的仓库。会话开始时，一个 hook 告诉你有多少份待处理，你说“load handoff”或“load latest handoff”。已加载的会移到 `consumed/`；保留上限可配置。
 
 安装方法是克隆仓库后运行 `make install`。Apache-2.0 许可证。
 
@@ -87,7 +87,7 @@ handover 不是每个会话一个文件，而是维护一份持续更新的文�
 
 这是我自己的，阅读时请把这一点考虑进去（[README](https://github.com/compota334/relevio)）。每个会话以一份书面交接文档结束，每个会话一个带日期的文件，放在 `docs/handoff/`，提交进 git。文件头（日期、分支、提交范围、涉及区域、`claude --resume` 命令）由 git 计算得出，而不是模型写的；另有一个自动生成、不进入你提交的索引，列出每个分支上的每份交接文档。
 
-它还改动 Claude Code 的两项默认行为：把 `cleanupPeriodDays` 设为 36500，使对话不会在 30 天后被删除；并关闭三种自动压缩。它大约每 10% 以 token 数告诉智能体一次上下文用量，收尾检查清单在 80% 时送达。可选的归档功能在 `~/.relevio/` 里为每个对话保存一份 age 加密副本。
+它还改动 Claude Code 的两项默认行为：把 `cleanupPeriodDays` 设为 36500，使对话不会在 30 天后被删除；并关闭三种自动压缩。它大约每 10% 以 token 数告诉智能体一次上下文用量，收尾检查清单在 80% 时送达。可选的加密备份功能在 `~/.relevio/` 里为每个对话保存一份 age 加密副本。
 
 开始时，`/relevio:kickoff` 读取你当前分支最新的交接文档并接着做，只有当你上次的工作留在另一个分支上时，才询问要继续哪个分支。在团队里，每个分支各成一线（[团队使用](https://github.com/compota334/relevio/blob/main/docs/teams.md)）。可在 Linux、macOS 和 Windows 上运行；需要 git 仓库。除 Claude Code 外，它也支持 ZCode，对 Codex 的支持为实验性。MIT 许可证。
 
@@ -97,7 +97,7 @@ handover 不是每个会话一个文件，而是维护一份持续更新的文�
 - 你想要不用管、自动写好的记忆。relevio 只在会话结束时写交接文档，触发条件是你开口要求，或 80% 提醒促使智能体去写。自动记忆、claude-mem 和 claude-remember 则是边做边记。
 - 你的工作目录不是 git 仓库。relevio 的交接文档存在 git 里。
 - 你希望长会话自己一直跑下去。relevio 有意关闭压缩，所以填满窗口的会话会停下来，而不是被总结（[原因](https://compota334.github.io/relevio/zh-hans/articles/claude-code-disable-auto-compact/)）。
-- 你用 Cursor、OpenCode 或 Claude Code 与 ZCode 之外的其他智能体。relevio 对 Codex 的支持是实验性的：在 Linux 上的真实 Codex 里用模拟模型试过，尚未用于日常工作，而且加密归档不保存 Codex 的对话。claude-mem 覆盖 Codex、Cursor、OpenCode 等。
+- 你用 Cursor、OpenCode 或 Claude Code 与 ZCode 之外的其他智能体。relevio 对 Codex 的支持是实验性的：在 Linux 上的真实 Codex 里用模拟模型试过，尚未用于日常工作，而且加密备份不保存 Codex 的对话。claude-mem 覆盖 Codex、Cursor、OpenCode 等。
 
 ## 组合使用
 

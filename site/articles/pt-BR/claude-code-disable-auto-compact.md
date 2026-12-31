@@ -29,7 +29,7 @@ A maioria das respostas que você vai encontrar menciona `autoCompactEnabled` e 
 - `precomputeCompactionEnabled` escreve esse resumo em segundo plano, antes de ele ser necessário. Se você já viu "Compacted using a summary written while you were away", é essa.
 - `idleCompaction` (desde a v2.1.290) compacta uma conversa longa que você deixou parada por cerca de uma hora, pouco antes de o cache de prompt dela expirar. Aparece como "Compacted while idle".
 
-Se a sua versão do Claude Code é mais antiga e não conhece uma dessas chaves, adicione-a mesmo assim. Versões antigas ignoram chaves que não reconhecem, e tê-la no lugar significa que uma atualização futura não vai voltar a compactar sem você perceber.
+Se a sua versão do Claude Code é mais antiga e não conhece uma dessas chaves, adicione-a mesmo assim. Versões antigas ignoram chaves que não reconhecem, e já deixá-la configurada significa que uma atualização futura não vai voltar a compactar sem você perceber.
 
 ## Do que você abre mão
 

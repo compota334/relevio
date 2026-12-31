@@ -44,13 +44,13 @@ claude --resume auth-refactor
 
 ## 为什么不宜在长会话里接着开工
 
-一个在上下文窗口接近顶部时结束的会话，恢复时也接近顶部。全部重新加载要花成本，之后留给今天任务的空间又所剩无几。文档甚至提到，在 Pro、Max 和 Ultra 套餐上，长时间中断后恢复一个长对话时，可能弹出 “Resume this conversation?” 对话框，并估计这会用掉你 5 小时用量限额中的多少。
+一个在上下文窗口接近顶部时结束的会话，恢复时也接近顶部。全部重新加载要花成本，之后留给今天任务的空间又所剩无几。文档甚至提到，在 Pro、Max 和 Ultra 套餐上，长时间中断后恢复一个长对话时，可能弹出“Resume this conversation?”对话框，并估计这会用掉你 5 小时用量限额中的多少。
 
 所以：想向旧会话问点什么时（“当时为什么放弃了队列方案？”），就恢复它。要做新工作，则开一个新会话，给它一份简短的现状书面摘要。
 
 ## 跨天传递上下文的两类文件
 
-每个会话都从空白的上下文窗口开始。需要延续的内容，[记忆文档](https://code.claude.com/docs/en/memory)指向 `CLAUDE.md`。把你知道的东西分成两类：
+每个会话都从空白的上下文窗口开始。哪些内容需要延续下去，[记忆文档](https://code.claude.com/docs/en/memory)的建议是写进 `CLAUDE.md`。把你知道的东西分成两类：
 
 **下个月仍然成立的事实**放进 `CLAUDE.md`（位于 `./CLAUDE.md` 或 `./.claude/CLAUDE.md`）：构建和测试命令、代码约定、架构决定。文档建议控制在大约 200 行以内。`/init` 生成它，`/memory` 编辑它。
 
@@ -74,7 +74,7 @@ claude --resume auth-refactor
 
 第二天早上开一个新会话，第一条消息写：“动任何代码之前，先读 `docs/handoff/` 里最新的交接文档。”昨天的对话仍在，有问题可以用 `claude --resume` 去问。
 
-截至本文撰写时，还没有内置的交接功能。相关请求是 2025 年 11 月提出的 [anthropics/claude-code#11455](https://github.com/anthropics/claude-code/issues/11455)，标题为 “Session Handoff / Continuity Support”。
+截至本文撰写时，还没有内置的交接功能。相关请求是 2025 年 11 月提出的 [anthropics/claude-code#11455](https://github.com/anthropics/claude-code/issues/11455)，标题为“Session Handoff / Continuity Support”。
 
 ## 不想手动做的话
 

@@ -19,7 +19,7 @@ São 100 anos. Se o arquivo já tem outras chaves, deixe-as como estão e acresc
 
 Alguns detalhes que costumam atrapalhar:
 
-1. **Ela precisa ficar nas suas configurações de usuário**, e não no `.claude/settings.json` de um projeto. A limpeza percorre todos os projetos da máquina, então um valor definido em um projeto deixa os outros desprotegidos.
+1. **A configuração precisa ficar nas suas configurações de usuário**, e não no `.claude/settings.json` de um projeto. A limpeza percorre todos os projetos da máquina, então um valor definido em um projeto deixa os outros desprotegidos.
 2. **Use um número inteiro puro.** Nada de `"30"` entre aspas, nem fração. `0` é rejeitado como inválido.
 3. **Se a sua empresa gerencia o Claude Code, o valor dela prevalece.** Um `cleanupPeriodDays` em `managed-settings.json` ou enviado pelo console de administração substitui o que você colocar no seu próprio arquivo.
 

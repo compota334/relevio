@@ -31,7 +31,7 @@ y conserva todas las conversaciones, con una copia cifrada si la quieres.
 - **Una copia cifrada de tus chats** (opcional). Di "configura la copia cifrada". Empieza
   con las conversaciones que ya tienes, y agrega cada nueva cuando termina su sesión.
   Todo se cifra en tu computadora. Tú eliges si además va una copia a tu propio Google
-  Drive, Dropbox, Backblaze B2 o S3 (a través de una carpeta sincronizada, o con `rclone`, un programa gratuito), con hasta los nombres cifrados, y puedes traer todo
+  Drive, Dropbox, Backblaze B2 o S3 (a través de una carpeta sincronizada, o con `rclone`, un programa gratuito), con los nombres también cifrados, y puedes traer todo
   de vuelta en una computadora nueva. Hay dos claves, una frase de contraseña y una clave de recuperación, y solo tú
   las tienes: si pierdes las dos, nadie puede abrirla. [Cómo funciona](../archive.md).
 - **Una sola historia para todo el equipo.** Los handoffs viajan con el código, en git. Una vez que hiciste push del tuyo,
@@ -43,7 +43,7 @@ y conserva todas las conversaciones, con una copia cifrada si la quieres.
   completo: qué sigue abierto, quién dirige, qué se decidió y qué depende de ti. relevio te dice
   qué líneas están desactualizadas. Las personas que trabajan cada una por su cuenta no lo necesitan. [Dos formas de trabajar](#dos-formas-de-trabajar).
 - **Trabajo que sigue cuando te vas.** Di "me voy, sigue por tu cuenta". El agente no recibe
-  permisos nuevos, así que uno que tenga que pedir todavía puede detenerlo.
+  permisos nuevos, así que un permiso que tenga que pedir todavía puede detenerlo.
 - **Un agente que sabe cuánto espacio le queda.** No puede verlo por sí mismo. relevio
   se lo dice, para que no empiece algo grande sin espacio para terminarlo.
 
@@ -144,13 +144,13 @@ para usarlo en ZCode o Codex: [docs/install.md](../install.md).
 | **Qué agrega** | Un handoff por sesión, en `docs/handoff/` | Un archivo más, `docs/STATE.md`, que relevio revisa para que no quede desactualizado |
 
 La instalación es la misma para los dos, y puedes cambiar de opinión: si borras `docs/STATE.md`,
-termina el modo equipo. relevio no lanza agentes ni les da órdenes. De eso se encargan tú,
-Claude Code o la herramienta que ya uses. relevio evita que se pierda lo que saben.
+termina el modo equipo. relevio no lanza agentes ni les da órdenes. Eso queda en tus manos,
+en las de Claude Code o en las de la herramienta que ya uses. relevio evita que se pierda lo que saben.
 [Más sobre el modo equipo](../reference.md#team-mode-a-project-led-by-one-agent).
 
 ## Dónde funciona
 
-| | Handoffs y modo equipo | Avisos de contexto | Sigue trabajando sin ti, historial cifrado |
+| | Handoffs y modo equipo | Avisos de contexto | Sigue trabajando sin ti, copia cifrada |
 |---|---|---|---|
 | **Claude Code** | Sí | Sí | Sí |
 | **ZCode** | Sí; no puede saber si la sesión que dirige sigue abierta | Sí, cuando actives sus hooks; necesita `python3` | No |
@@ -171,7 +171,7 @@ Claude Code o la herramienta que ya uses. relevio evita que se pierda lo que sab
 - [Cómo funciona, en el día a día](../how-it-works.md)
 - [Equipos: ramas, tablero y quién tocó qué](../teams.md)
 - [Referencia: cada mensaje, ajuste y límite](../reference.md)
-- [El historial cifrado](../archive.md)
+- [La copia cifrada](../archive.md)
 - [Preguntas](faq.es.md)
 - [Cómo se midió la adaptación a ZCode](../2026-08-26_zcode-investigation.md)
 

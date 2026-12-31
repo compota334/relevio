@@ -44,7 +44,7 @@ du -sh ~/.claude/projects
 
 설정을 바꿔도 지워진 것은 돌아오지 않습니다. 현실적인 방법은 파일이 삭제되기 전에 만들어 둔 `~/.claude/projects` 백업(Time Machine, 디스크 스냅샷, 동기화 폴더)뿐입니다. [백업을 찾아 복원하는 방법](https://compota334.github.io/relevio/ko/articles/recover-deleted-claude-code-conversations/)은 따로 정리해 두었습니다.
 
-## 이 설정이 보장은 아닙니다
+## 이 설정이 완벽한 보장은 아닙니다
 
 이 방법은 30일마다 일어나는 정기 삭제를 막습니다. 모든 경우를 막지는 못합니다. 아직 열려 있는 [anthropics/claude-code#41458](https://github.com/anthropics/claude-code/issues/41458)에는 값을 36500 이상으로 설정했는데도 대화 기록이 삭제됐다는 보고가 있으며, 업데이트와 재시작 무렵에 일어난 것으로 보입니다.
 

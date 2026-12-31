@@ -30,7 +30,7 @@ Todas usam mais tokens que uma sessão só. Isso compensa em tarefas independent
 
 ## Divida o trabalho para que as sessões não esperem umas pelas outras
 
-Uma tarefa serve para ter a própria sessão quando você consegue dizer estas três coisas sobre ela:
+Uma tarefa merece uma sessão própria quando você consegue dizer estas três coisas sobre ela:
 
 - Como é o resultado pronto, de um jeito que possa ser verificado: um teste que passa, uma página que carrega.
 - Quais pastas ela pode mudar.
@@ -62,7 +62,7 @@ Responsável: <a única sessão que edita este arquivo>
 
 Três regras o mantêm útil:
 
-1. **Uma sessão o escreve.** As outras colocam o que precisa mudar na anotação que deixam ao terminar. Com dois redatores, você tem duas versões, e nenhuma está certa.
+1. **Só uma sessão escreve nele.** As outras colocam o que precisa mudar na anotação que deixam ao terminar. Com duas sessões escrevendo, você tem duas versões, e nenhuma está certa.
 2. **Só o que é verdade agora.** O que foi feito é apagado. O git e as anotações guardam o histórico.
 3. **Não escreva o que o git sabe.** "Ainda sem merge" pode ser falso uma hora depois. Pergunte ao git.
 
@@ -82,7 +82,7 @@ Se você quer que a próxima sessão comece bem, faça cada uma terminar com um 
 
 ## Se você prefere não fazer isso à mão
 
-Criei o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito para o Claude Code, porque meus próprios arquivos de estado viviam ficando desatualizados. Quando você fecha uma sessão, o agente escreve um handoff e faz commit dele no repositório. O modo equipe acrescenta um `docs/STATE.md` como o de cima. Quando uma sessão abre com `/relevio:kickoff`, o relevio diz o que ficou para trás nele: uma branch que já teve merge, uma data que passou, um handoff que a sessão responsável ainda não incorporou. Ele não percebe que duas decisões se contradizem, e não inicia nem comanda agentes: para isso, use qualquer uma das opções acima.
+Criei o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito para o Claude Code, porque meus próprios arquivos de estado viviam ficando desatualizados. Quando você fecha uma sessão, o agente escreve um handoff e faz commit dele no repositório. O modo equipe acrescenta um `docs/STATE.md` como o de cima. Quando uma sessão abre com `/relevio:kickoff`, o relevio diz o que ficou desatualizado nele: uma branch que já teve merge, uma data que passou, um handoff que a sessão responsável ainda não incorporou. Ele não percebe que duas decisões se contradizem, e não inicia nem comanda agentes: para isso, use qualquer uma das opções acima.
 
 ```
 /plugin marketplace add compota334/relevio

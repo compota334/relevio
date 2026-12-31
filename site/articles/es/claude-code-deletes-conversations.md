@@ -58,7 +58,7 @@ Una transcripción conservada solo sirve si todavía tiene el detalle. Cuando un
 
 Perdía sesiones de esta manera una y otra vez, así que creé [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito y de código abierto para Claude Code. En la primera sesión pone `cleanupPeriodDays` en 36500, desactiva las tres compactaciones y te dice cuáles eran los valores anteriores. Además hace que el agente termine cada sesión con una nota de handoff fechada en tu repo, que la siguiente sesión lee primero, y puede guardar fuera de `~/.claude` una copia cifrada de cada conversación que puedes restaurar para que `claude --resume` la abra de nuevo.
 
-Lo que no puede hacer: pisar un valor que tu organización fije en la configuración administrada, ni recuperar una conversación que se borró antes de que configuraras el historial.
+Lo que no puede hacer: pisar un valor que tu organización fije en la configuración administrada, ni recuperar una conversación que se borró antes de que configuraras la copia cifrada.
 
 ```
 /plugin marketplace add compota334/relevio

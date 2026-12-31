@@ -7,7 +7,7 @@ tags: claudecode, ai, productivity, devtools
 canonical_url: https://compota334.github.io/relevio/uk/articles/back-up-claude-code-conversations/
 ---
 
-Ваші розмови - це звичайні файли в `~/.claude/projects/`. З [age](https://age-encryption.org), невеликим інструментом шифрування, одна команда робить зашифровану копію всіх них (Linux і macOS):
+Ваші розмови - це звичайні файли в `~/.claude/projects/`. За допомогою [age](https://age-encryption.org), невеликого інструмента шифрування, одна команда робить зашифровану копію їх усіх (Linux і macOS):
 
 ```bash
 tar -czf - -C ~/.claude projects | age -p -o claude-chats-$(date +%F).tar.gz.age

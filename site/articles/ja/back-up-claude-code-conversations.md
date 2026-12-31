@@ -63,7 +63,7 @@ age -d claude-chats-2026-12-31.tar.gz.age | tar -xzf - -C restored
 
 鍵のペアを使った場合は、`age -d -i claude-backup-key.txt`です。次に、ファイル`<session-id>.jsonl`と、同じ名前のフォルダーがあればそれも、`~/.claude/projects/`内の同じプロジェクトのフォルダーにコピーします。そのプロジェクトのフォルダーで`claude --resume <session-id>`を実行すると、会話が開きます。どれがその会話かわからない場合は、`grep -l 'a phrase you remember' restored/projects/*/*.jsonl`で、覚えている言葉から探せます。
 
-終わったら`restored`を削除してください。必要になる前に、一度ここまでの手順を試しておきましょう。一度も開いたことのないバックアップは、使えるかどうかは推測でしかありません。
+終わったら`restored`を削除してください。必要になる前に、一度ここまでの手順を試しておきましょう。一度も開いたことのないバックアップが使えるかどうかは、推測でしかありません。
 
 ## 自動で任せたい場合
 

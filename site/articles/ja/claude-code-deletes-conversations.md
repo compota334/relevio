@@ -48,7 +48,7 @@ du -sh ~/.claude/projects
 
 この対処で、30日ごとの定期的な削除は止まります。ただし、すべてを防げるわけではありません。今も未解決の[anthropics/claude-code#41458](https://github.com/anthropics/claude-code/issues/41458)では、値を36500以上にしていても会話記録が削除されたと報告されています。更新や再起動の前後で起きているようです。
 
-本当に大事な会話なら、`~/.claude/projects`の外のどこかにコピーを残してください。Claude Codeのクリーンアップは、それ以外の場所を一切見ません。
+本当に大事な会話なら、`~/.claude/projects`の外のどこかにコピーを残してください。Claude Codeのクリーンアップは、`~/.claude/projects`の外を一切見ません。
 
 ## 関連する落とし穴：自動コンパクト
 

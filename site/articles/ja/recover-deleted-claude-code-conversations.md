@@ -29,7 +29,7 @@ Claude Code v2.1.248以降、Claudeデスクトップアプリで開始した、
 
 ## 一覧にはあるのに「session not found」になる場合
 
-一覧の項目は、メタデータにすぎません。会話の中身は`.jsonl`ファイルにあり、一覧はそのファイルがなくなったことに気づきません。これがどこまで起こるかを示す報告が2つあります。
+一覧の項目は、メタデータにすぎません。会話の中身は`.jsonl`ファイルにあり、一覧はそのファイルがなくなったことに気づきません。どれほど深刻かを示す報告が2つあります。
 
 - [anthropics/claude-code#62959](https://github.com/anthropics/claude-code/issues/62959)（Windows版Claude Desktop、Claude Code 2.1.149）では、30日のクリーンアップで削除されたセッションがサイドバーに表示され続け、クリックすると「session not found on disk」と出ました。報告者によると、38件中26件の項目が壊れていました。このissueは、活動がないためボットによってクローズされました。修正されたわけではありません。
 - [#41458](https://github.com/anthropics/claude-code/issues/41458)では、`sessions-index.json`ファイルに490件のセッションが載ったままなのに、その`.jsonl`ファイルはすべてなくなっていました。

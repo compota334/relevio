@@ -40,7 +40,7 @@ Al retomar se cargan el historial de la conversación (mensajes, llamadas a herr
 
 No restaura algunas opciones de arranque, como `--mcp-config`, `--add-dir`, `--settings` y `--allowedTools`. Pásalas otra vez. Las tareas de Bash en segundo plano y las de monitoreo tampoco vuelven.
 
-Y si la sesión se compactó, se abre en una línea `Conversation compacted`. Lo que quedó resumido no se vuelve a cargar. En ese resumen suele haber ido a parar la parte útil: qué probaste, qué falló, por qué elegiste un camino y no otro ([cómo desactivar auto-compact](https://compota334.github.io/relevio/es/articles/claude-code-disable-auto-compact/)).
+Y si la sesión se compactó, se abre a partir de una línea `Conversation compacted`. Lo que quedó resumido no se vuelve a cargar. En ese resumen suele haber ido a parar la parte útil: qué probaste, qué falló, por qué elegiste un camino y no otro ([cómo desactivar auto-compact](https://compota334.github.io/relevio/es/articles/claude-code-disable-auto-compact/)).
 
 ## Por qué reabrir una sesión larga es un mal punto de partida
 
@@ -78,7 +78,7 @@ Al momento de escribir esto no existe una función de handoff incorporada. El pe
 
 ## Si prefieres no hacerlo a mano
 
-Escribí [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito y de código abierto para Claude Code, para que esta rutina sea automática. Qué hace:
+Creé [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito y de código abierto para Claude Code, para que esta rutina sea automática. Qué hace:
 
 - Le dice al agente cuán llena está su ventana de contexto, en tokens, más o menos cada 10%, y al 80% le da la lista de pasos para cerrar la sesión con un handoff.
 - Escribe los handoffs en `docs/handoff/YYYY-MM-DD_<short-title>.md` y arma un índice de todos.

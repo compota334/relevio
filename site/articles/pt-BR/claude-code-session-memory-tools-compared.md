@@ -35,7 +35,7 @@ As oito lado a lado:
 | **handover** | O agente, quando você digita `/handover` | Um arquivo, `.claude/handover.md` |
 | **relevio** | O agente, quando a sessão termina | `docs/handoff/`, com commit no git |
 
-Aviso de interesse: fui eu que criei o relevio. Para que a comparação seja justa, cada descrição abaixo vem do README ou da documentação da própria ferramenta, lidos em 3 de dezembro de 2026 (a do relevio foi atualizada em 30 de dezembro). As contagens de estrelas vêm da API do GitHub, em dezembro de 2026.
+Transparência: fui eu que criei o relevio. Para que a comparação seja justa, cada descrição abaixo vem do README ou da documentação da própria ferramenta, lidos em 3 de dezembro de 2026 (a do relevio foi atualizada em 30 de dezembro). As contagens de estrelas vêm da API do GitHub, em dezembro de 2026.
 
 ## Nativo: CLAUDE.md e memória automática
 

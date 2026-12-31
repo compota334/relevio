@@ -78,7 +78,7 @@ claude --worktree login
 
 一次合并一个分支，每合并一个就跑一次测试。两个分支可能各自通过，合在一起却失败，而且没有任何冲突：一个改了某个函数的名字，另一个新增了一处对旧名字的调用。
 
-想让下一个会话开好头，就在关闭每个会话前让它写一份[交接笔记](https://compota334.github.io/relevio/zh-hans/articles/claude-code-handoff-template/)。
+想让下一个会话开好头，就在关闭每个会话前让它写一份[交接文档](https://compota334.github.io/relevio/zh-hans/articles/claude-code-handoff-template/)。
 
 ## 不想手动做的话
 
