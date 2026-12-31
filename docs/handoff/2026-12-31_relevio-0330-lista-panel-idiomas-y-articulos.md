@@ -11,16 +11,15 @@ Summary: La 0.33.0 junta tres versiones y está en el PR 38 con el borrador del 
 ## Where it stands
 
 La **0.33.0** junta las tres versiones que estaban listas y suma el modo equipo recomendado, el README corto y un aviso de choques que ve ramas sin handoff.
-Está en `welcome` (`a5b698c`), con el [PR 38](https://github.com/compota334/relevio/pull/38) abierto y el release v0.33.0 en borrador. El último arreglo
-(el mensaje de inicio pasaba el tope en Windows) **está en la rama local y todavía hay que subirlo**, si el cierre de esta sesión no llegó a hacerlo.
+Está en `welcome` (`a5b698c`), con el [PR 38](https://github.com/compota334/relevio/pull/38) abierto y el release v0.33.0 en borrador. El PR **dio
+verde en Linux, Windows y Mac** sobre `a5b698c`, y los seis programas del borrador coinciden con las sumas. **Solo falta publicar y mergear.**
 
 Encima hay dos ramas sin PR: **`languages`**, con el README y el sitio en ocho idiomas y tres artículos, y **`panel`**, con el panel conectado a datos
-medidos. Las dos salieron de `welcome`.
+medidos. Las dos salieron de `welcome` y están subidas a GitHub.
 
 ## Pending, in order
 
-1. R-14: publicar la 0.33.0. NICO ya dio el OK si da verde. Comprobar que `origin/welcome` sea `a5b698c`; que el PR dé verde en Windows y Mac (Mac se cayó
-   una vez por falta de máquinas de GitHub); que los seis archivos del borrador coincidan con `scripts/relevio-checksums.txt` de esa rama. Entonces publicar
+1. R-14: publicar la 0.33.0. NICO ya dio el OK si da verde, y dio verde. Comprobar que `origin/welcome` siga en `a5b698c` y que los seis archivos del borrador coincidan con `scripts/relevio-checksums.txt` de esa rama. Entonces publicar
    el release y recién después mergear. Todo con la cuenta compota334.
 2. R-20: PR de `languages` a `main`, después de la 0.33.0. No toca el programa: solo documentos, sitio y pruebas.
 3. R-02: el panel. NICO todavía no lo probó. Traer `welcome` a la rama: chocan `welcome.go` (los textos van por `say`), `news.md` (hay que pasar al español
@@ -59,7 +58,6 @@ Todo de NICO, 31 de diciembre.
 
 ## Not verified
 
-- Windows y Mac con el último arreglo.
 - El panel en la app de escritorio, y por NICO en la terminal.
 - Las traducciones, por una persona nativa.
 - En los artículos: `comm` en macOS y zsh, y las reglas `deny` en una sesión real.
@@ -79,8 +77,8 @@ frena todo si la computadora pasa de 85 grados. Go está en `~/.local/share/go1.
 | Rama | Qué | Estado |
 |---|---|---|
 | `welcome` | 0.33.0 | PR 38 |
-| `languages` | `docs/i18n/`, `site/i18n.json`, `site/translations.py`, tres artículos | Local. Sale de `welcome` |
-| `panel` | `relevio-panel.sh`, `internal/handoff/panel.go`, la extensión en `panel/` | Local. Sale de `51c4c27` |
+| `languages` | `docs/i18n/`, `site/i18n.json`, `site/translations.py`, tres artículos | Subida, sin PR. Sale de `welcome` |
+| `panel` | `relevio-panel.sh`, `internal/handoff/panel.go`, la extensión en `panel/` | Subida, sin PR. Sale de `51c4c27` |
 
 Al cambiar `README.md` o `docs/faq.md` hay que poner al día las traducciones y marcarlas con `site/translations.py stamp <idioma>`: si no, el sitio no se
 arma. Los revisores independientes encontraron fallas reales en las cinco pasadas, con la batería en verde: conviene mantenerlos.
