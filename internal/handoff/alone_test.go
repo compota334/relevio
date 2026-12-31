@@ -98,6 +98,27 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 		t.Errorf("status after the end: %q", got)
 	}
 
+	// Neither the user's git settings nor where the identity comes from change it.
+	run("on")
+	git("config", "color.ui", "always")
+	git("config", "grep.patternType", "fixed")
+	end("with settings of the user", ended, "s-1", "--as-is")
+	run("on")
+	end("the same, with nothing to excuse", ended)
+	git("config", "--unset", "user.email")
+	t.Setenv("GIT_COMMITTER_EMAIL", "env@t")
+	t.Setenv("GIT_COMMITTER_NAME", "env")
+	cmd := exec.Command("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "later")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	run("on")
+	end("an identity from the environment", "commits after the handoff")
+	git("reset", "-q", "--hard", "HEAD~1")
+	os.Unsetenv("GIT_COMMITTER_EMAIL")
+	os.Unsetenv("GIT_COMMITTER_NAME")
+	git("config", "user.email", "t@t")
+
 	run("on") // the handoff is of this same second or later: still good
 	git("switch", "-q", "-c", "next", "main~1")
 	git("commit", "-q", "--allow-empty", "-m", "another task")
@@ -116,6 +137,14 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	git("rm", "-q", handoff)
 	git("commit", "-qm", "gone")
 	end("no handoff of its own", "names this session")
+	end("which nothing excuses", "cannot be skipped", "--as-is")
+
+	// The mode of a session with no start record can still be turned off.
+	git("config", "relevio.alone", "true")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-9")
+	if got := run("off"); !strings.Contains(got, "OFF for this session") {
+		t.Errorf("it cannot be turned off: %q", got)
+	}
 
 	if got := run("end", "--as-is", "--other"); !strings.Contains(got, "usage:") {
 		t.Errorf("an unknown option was taken: %q", got)

@@ -59,7 +59,7 @@ func turnEnd(p payload, out io.Writer) error {
 	if s.Save() != nil || !same {
 		return nil
 	}
-	return sendBack(out, "You are working alone, and since the last time your clock woke you nothing changed in the project: no commit, no file. A clock that only waits spends tokens and gets nothing done, unless it waits for the next session to begin. "+whatNow())
+	return sendBack(out, "You are working alone, and since the last time your clock woke you nothing changed in the project: no commit, no file. A clock that only waits spends tokens and gets nothing done. If you wait for a session you started and it has not begun by now, leave it proposed for the user and end. Otherwise: "+whatNow())
 }
 
 // workingAlone says whether the user left this session by itself. Only Claude Code

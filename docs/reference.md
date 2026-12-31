@@ -155,9 +155,10 @@ recommendation. It gets no permission it did not have.
 
 From then on a turn has to end in one of two ways: **working**, with something of its
 own running that will wake it, or **ended**, after `relevio-alone.sh end`. That command
-checks that the work was put away (nothing uncommitted, nothing left running, a handoff
+checks that the work was put away (nothing uncommitted, no process left running where relevio can see them, which is Linux, a handoff
 that names the session, newer than the work and on the remote) and refuses while something
-is missing. The agent, who knows what is its own, can accept what is right as it is.
+is missing. The agent, who knows what is its own, can accept what is right as it is, but
+never the lack of a handoff.
 
 Claude Code tells relevio, at the end of each turn, which tasks and clocks the session
 has. When there is none and it did not end, relevio sends the agent back once, with what
