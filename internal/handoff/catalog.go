@@ -407,7 +407,13 @@ func (r *repo) judge(cat *catalog, bad []refused, sessions map[identity][]listed
 		if err != nil {
 			return err
 		}
-		if mine && shallow == "true" && !writing[b.path] && len(sessions[b.identity]) > 0 {
+		now := ""
+		if r.mainID != "" {
+			if now, err = r.blobAt(r.mainID, b.path); err != nil {
+				return err
+			}
+		}
+		if mine && shallow == "true" && !writing[b.path] && now != b.id && len(sessions[b.identity]) > 0 {
 			reason += " (its session is listed from another file, and this clone does not have the whole history, so relevio cannot tell whether this is an old copy: git fetch --unshallow)"
 			mine = false
 		}
@@ -438,7 +444,7 @@ func (r *repo) asCommitted(c copied) (id string, writing bool, err error) {
 	if err != nil || committed == c.id {
 		return c.id, false, err
 	}
-	changed, err := base.Git(r.top, "status", "--porcelain", "--ignored", "--untracked-files=all", "--", ":(top,literal)"+c.path)
+	changed, err := base.Git(r.top, "--no-optional-locks", "status", "--porcelain", "--ignored", "--untracked-files=all", "--", ":(top,literal)"+c.path)
 	if err != nil {
 		return "", false, base.Failf("git could not say whether %s has changes: %v", base.Safe(c.path), err)
 	}
