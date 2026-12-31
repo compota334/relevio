@@ -55,6 +55,8 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	}
 	pushed := func() { t.Helper(); git("update-ref", "refs/remotes/origin/x", "HEAD") }
 	const ended = "ENDED"
+	// Turned on before the handoffs of this test, whatever second they fall in.
+	on := func() { t.Helper(); run("on"); put(".git/relevio/alone/s-1", "on 1700000000\n") }
 
 	git("init", "-q", "-b", "main", project)
 	t.Chdir(project)
@@ -99,11 +101,11 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	}
 
 	// Neither the user's git settings nor where the identity comes from change it.
-	run("on")
+	on()
 	git("config", "color.ui", "always")
 	git("config", "grep.patternType", "fixed")
 	end("with settings of the user", ended, "s-1", "--as-is")
-	run("on")
+	on()
 	end("the same, with nothing to excuse", ended)
 	git("config", "--unset", "user.email")
 	t.Setenv("GIT_COMMITTER_EMAIL", "env@t")
@@ -112,28 +114,28 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	run("on")
+	on()
 	end("an identity from the environment", "commits after the handoff")
 	git("reset", "-q", "--hard", "HEAD~1")
 	os.Unsetenv("GIT_COMMITTER_EMAIL")
 	os.Unsetenv("GIT_COMMITTER_NAME")
 	git("config", "user.email", "t@t")
 
-	run("on") // the handoff is of this same second or later: still good
+	on()
 	git("switch", "-q", "-c", "next", "main~1")
 	git("commit", "-q", "--allow-empty", "-m", "another task")
-	end("work on a branch cut from before the handoff", "from before")
+	end("work on a branch cut from before the handoff", "commits after the handoff")
 	git("switch", "-q", "main")
 	git("switch", "-q", "--detach")
 	git("commit", "-q", "--allow-empty", "-m", "on no branch")
 	end("a commit on no branch", "commits after the handoff")
 	end("and the agent knows better", ended, "--as-is")
 
-	run("on")
+	on()
 	git("switch", "-q", "main")
 	gitAs("other@t", "commit", "-q", "--allow-empty", "-m", "of somebody else")
 	end("others went on", ended)
-	run("on")
+	on()
 	git("rm", "-q", handoff)
 	git("commit", "-qm", "gone")
 	end("no handoff of its own", "names this session")
@@ -149,7 +151,7 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	// A git that cannot answer is never "nothing is missing".
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-1")
 	git("reset", "-q", "--hard", "HEAD~1")
-	run("on")
+	on()
 	index, err := os.ReadFile(".git/index")
 	if err != nil {
 		t.Fatal(err)
