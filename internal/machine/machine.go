@@ -6,6 +6,7 @@ package machine
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Reading is one look at the computer. A field that could not be read is -1.
@@ -85,3 +86,7 @@ func gb(bytes int64) string {
 	}
 	return fmt.Sprint(bytes / one)
 }
+
+// RestartedSince says whether the computer started after that moment. It is false
+// when either time is not known.
+func RestartedSince(t time.Time) bool { return !t.IsZero() && t.Before(started()) }

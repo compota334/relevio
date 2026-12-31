@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
@@ -19,7 +18,7 @@ import (
 //go:embed text
 var texts embed.FS
 
-// Text is what the agent is told when the mode goes "on" or "off".
+// Text is what the agent is told when the mode goes "on" or "off", and when it has to "close".
 func Text(mode string) string {
 	b, err := texts.ReadFile("text/" + mode + ".txt")
 	if err != nil {
@@ -31,8 +30,6 @@ func Text(mode string) string {
 
 // Setting makes every session of a project start in the mode.
 const Setting = "relevio.alone"
-
-var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // State is the mode of one session.
 type State struct {
@@ -46,7 +43,7 @@ type State struct {
 
 // Of reads the state of a session of the project that dir belongs to.
 func Of(dir, session string) (State, error) {
-	if !sessionID.MatchString(session) {
+	if !base.SessionID.MatchString(session) {
 		return State{}, base.Failf("there is no session id to keep the mode under")
 	}
 	state, err := base.StateDir(dir)
@@ -67,14 +64,11 @@ func Of(dir, session string) (State, error) {
 
 // Save writes the state down.
 func (s State) Save() error {
-	if err := os.MkdirAll(filepath.Dir(s.file), 0o755); err != nil {
-		return err
-	}
 	mode := "off"
 	if s.On {
 		mode = "on"
 	}
-	return os.WriteFile(s.file, []byte(strings.TrimSpace(mode+" "+s.Seen)+"\n"), 0o644)
+	return base.ReplaceWith(s.file, 0o644, []byte(strings.TrimSpace(mode+" "+s.Seen)+"\n"))
 }
 
 // Look sums up the project's work: every branch and every uncommitted file. Two
@@ -88,7 +82,7 @@ func Look(dir string) string {
 	if err != nil {
 		return ""
 	}
-	changed, err := base.GitBytes(dir, nil, "status", "--porcelain", "-z")
+	changed, err := base.GitBytes(dir, nil, "status", "--porcelain", "--no-renames", "-z") // so that each entry is one path
 	if err != nil {
 		return ""
 	}

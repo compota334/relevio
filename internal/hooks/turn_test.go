@@ -70,7 +70,7 @@ func TestATurnThatWorksAloneNeverGoesQuiet(t *testing.T) {
 
 	write(t, project+"/docs/handoff/2026-01-01_x.md", "Resume: claude --resume s-1\n")
 	step("put away", none, "")
-	step("put away, with a clock left", clock, "1 clock and no process")
+	step("put away, with a clock left", clock, "1 clock and no processes")
 	set(false)
 	step("the user is back", none, "")
 

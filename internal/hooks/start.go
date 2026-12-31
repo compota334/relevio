@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/archive"
 	"github.com/compota334/relevio/internal/base"
 	"github.com/compota334/relevio/internal/machine"
@@ -59,8 +58,8 @@ func sessionStart(p payload, out io.Writer) error {
 
 	switch o.source {
 	case "resume":
-		closedBy, restarted := o.closedBy(), o.restarted()
-		if closedBy == "" {
+		handoff, restarted := closedBy(o.project, o.session), o.restarted()
+		if handoff == "" {
 			return o.core("RESUMED, NOT ARCHIVED: this conversation was resumed, but no handoff was ever written for it, so it is not a session from the archive: most likely the app or the computer restarted in the middle of the work. If it already holds earlier work, carry on where it stopped: being resumed is not, by itself, a reason to suggest a new session. Reports on the window arrive separately, and those reports, not this message, decide whether new work still fits. If it is empty, it is simply a new session: start with "+o.kickoff+"."+restarted, where, subagent)
 		}
 		o.archive(false)
@@ -68,7 +67,7 @@ func sessionStart(p payload, out io.Writer) error {
 		if o.session != "" {
 			id = " The session id of this conversation is " + o.session + "."
 		}
-		return o.say("relevio: this conversation was resumed, and a handoff names its session id in its Resume field: docs/handoff/" + closedBy + `. That USUALLY means it was closed with that handoff and is now reopened from the archive, but check it against your own conversation before acting on it, because the same evidence appears in two situations where the session is still live.
+		return o.say("relevio: this conversation was resumed, and a handoff names its session id in its Resume field: docs/handoff/" + handoff + `. That USUALLY means it was closed with that handoff and is now reopened from the archive, but check it against your own conversation before acting on it, because the same evidence appears in two situations where the session is still live.
 - If your conversation ENDS with writing that handoff and its close-out, this is a REOPENED conversation from the session archive. Its purpose is answering questions about what happened here, not doing new work: it sits near the top of its context window, and auto-compact would destroy the detail that makes it valuable. Keep answers brief, avoid reading files or starting tasks that consume significant context, and if the user wants new work done, suggest opening a fresh session with ` + o.kickoff + `.
 - If you KEPT WORKING after writing that handoff, or that handoff describes work this conversation never did (a session that recorded the wrong id), this is NOT the archive: the app or the computer restarted in the middle of the work. Say so to the user in one line and carry on where you stopped. Context reports arrive on your tool calls as usual, and they, not this message, say how much room is left.` + restarted + "\n" + where + id + " " + subagent)
 	case "compact":
@@ -85,8 +84,7 @@ func sessionStart(p payload, out io.Writer) error {
 // restarted tells a resumed conversation that the computer went off after its last
 // message. It cannot see that by itself, and waits for tasks that no longer exist.
 func (o *opening) restarted() string {
-	on, last := machine.Started(), transcriptEnd(o.transcript)
-	if on.IsZero() || last.IsZero() || !last.Before(on) {
+	if !machine.RestartedSince(transcriptEnd(o.transcript)) {
 		return ""
 	}
 	return " THE COMPUTER RESTARTED after the last message of this conversation, so nothing it had running survived: background commands, agents, timers, local servers, and maybe the files in temporary folders. If there was unfinished work, do not wait for any of them: check what is really there (git, the files, the remote) before you go on, start again only what is still needed, and tell the user in one line what was lost."
@@ -142,11 +140,14 @@ func (o *opening) core(first, where, subagent string) error {
 	leaving := ""
 	if isClaude(o.host) && o.scripts != "" {
 		leaving = "IF THE USER LEAVES and wants you to go on alone, first run relevio-alone.sh on (same folder)."
-		if s, err := alone.Of(o.project, o.session); err == nil && s.On {
+		if _, on := workingAlone(o.host, o.project, o.session); on {
 			leaving = "THE USER IS AWAY and left you working alone: first run relevio-alone.sh status (same folder), which says how."
 		}
 	}
 	prune(marksDir(), 2) // only read during their own session
+	if state, err := base.StateDir(o.project); err == nil {
+		prune(state+"/alone", 30) // as long as the records of the sessions
+	}
 
 	var blocks []string
 	for _, block := range []string{
@@ -199,34 +200,34 @@ func (o *opening) archive(notice bool) string {
 //
 // Every branch is searched, not just this checkout: a handoff lives on the
 // branch that wrote it. The folder is searched too, for one not committed yet.
-func (o *opening) closedBy() string {
-	if o.session == "" {
+func closedBy(project, session string) string {
+	if session == "" {
 		return ""
 	}
 	newest := ""
 	found := func(name, line string) {
-		if base.ResumesSession(line, o.session) {
+		if base.ResumesSession(line, session) {
 			newest = max(newest, name)
 		}
 	}
-	entries, _ := os.ReadDir(o.project + "/docs/handoff")
+	entries, _ := os.ReadDir(project + "/docs/handoff")
 	for _, e := range entries {
 		name := e.Name()
 		if name[0] < '0' || name[0] > '9' || !strings.HasSuffix(name, ".md") || !strings.Contains(name, "_") {
 			continue
 		}
-		data, _ := os.ReadFile(o.project + "/docs/handoff/" + name)
+		data, _ := os.ReadFile(project + "/docs/handoff/" + name)
 		for line := range strings.Lines(string(data)) {
 			found(name, line)
 		}
 	}
-	refs, _ := base.Git(o.project, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")
+	refs, _ := base.Git(project, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")
 	// In batches: a command line has a length limit, and Windows' is short.
 	for batch := range slices.Chunk(base.Words(refs), 200) {
 		args := append([]string{"-c", "grep.lineNumber=false", "-c", "grep.column=false",
 			"grep", "--no-color", "-z", "^Resume:"}, batch...)
 		// The error is not read: git also fails when nothing matches.
-		out, _ := base.GitBytes(o.project, nil, append(args, "--", "docs/handoff/")...)
+		out, _ := base.GitBytes(project, nil, append(args, "--", "docs/handoff/")...)
 		for line := range strings.Lines(string(out)) {
 			where, text, _ := strings.Cut(line, "\x00")
 			if _, name, ok := strings.Cut(where, ":docs/handoff/"); ok {
@@ -314,10 +315,8 @@ func transcriptStart(transcript string) int64 {
 	lines := bufio.NewReaderSize(f, 1<<20)
 	for {
 		line, err := lines.ReadBytes('\n')
-		var record map[string]json.RawMessage
-		if bytes.Contains(line, []byte(`"timestamp"`)) && json.Unmarshal(line, &record) == nil {
-			at, bad := time.Parse("2006-01-02T15:04:05Z", rawText(record["timestamp"]))
-			if s := at.Unix(); bad == nil && s > 0 && (first == 0 || s < first) {
+		if at, ok := lineTime(line); ok {
+			if s := at.Unix(); s > 0 && (first == 0 || s < first) {
 				first = s
 			}
 		}
@@ -329,17 +328,19 @@ func transcriptStart(transcript string) int64 {
 
 // transcriptEnd is the time of the last message, or the zero time.
 func transcriptEnd(transcript string) (last time.Time) {
-	_ = fromTheEnd(transcript, func(line []byte) bool {
-		var record map[string]json.RawMessage
-		if !bytes.Contains(line, []byte(`"timestamp"`)) || json.Unmarshal(line, &record) != nil {
-			return false
-		}
-		at, err := time.Parse("2006-01-02T15:04:05Z", rawText(record["timestamp"]))
-		if err != nil {
-			return false
-		}
-		last = at
-		return true
+	_ = fromTheEnd(transcript, func(line []byte) (ok bool) {
+		last, ok = lineTime(line)
+		return ok
 	})
 	return last
+}
+
+// lineTime is when a line of a transcript was written.
+func lineTime(line []byte) (time.Time, bool) {
+	var record map[string]json.RawMessage
+	if !bytes.Contains(line, []byte(`"timestamp"`)) || json.Unmarshal(line, &record) != nil {
+		return time.Time{}, false
+	}
+	at, err := time.Parse("2006-01-02T15:04:05Z", rawText(record["timestamp"]))
+	return at, err == nil
 }

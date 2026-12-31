@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/compota334/relevio/internal/base"
@@ -14,9 +13,8 @@ import (
 // Read looks at the computer. folder is where the project is.
 func Read(folder string) Reading {
 	r := readFrom("/")
-	var disk syscall.Statfs_t
-	if syscall.Statfs(folder, &disk) == nil {
-		r.DiskFree = int64(disk.Bavail) * disk.Bsize
+	if n, err := base.FreeBytes(folder); err == nil {
+		r.DiskFree = n
 	}
 	return r
 }
@@ -124,8 +122,8 @@ func (r *Reading) memory(file string) {
 	}
 }
 
-// Started is when the computer started, or the zero time when that is not known.
-func Started() time.Time { return startedIn("/proc/stat") }
+// started is when the computer started, or the zero time when that is not known.
+func started() time.Time { return startedIn("/proc/stat") }
 
 func startedIn(file string) time.Time {
 	for line := range strings.Lines(text(file)) {

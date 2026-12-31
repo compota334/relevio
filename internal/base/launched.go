@@ -1,6 +1,10 @@
 package base
 
-import "time"
+import (
+	"regexp"
+	"slices"
+	"time"
+)
 
 // HandOver is what a handoff says of a job left running on purpose, for the next
 // session to take it over. Every message that asks for it uses these words.
@@ -16,3 +20,11 @@ type Launched struct {
 	Age     time.Duration
 	Session string
 }
+
+// LaunchedBy is what one session left running.
+func LaunchedBy(session string) []Launched {
+	return slices.DeleteFunc(LaunchedBySessions(), func(p Launched) bool { return p.Session != session })
+}
+
+// SessionID is the form of a session's id, checked before it becomes a file name.
+var SessionID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)

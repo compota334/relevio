@@ -123,7 +123,7 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 		return nil, nil
 	}
 	until := ended.Unix()
-	h.restarted = ended.Before(machine.Started())
+	h.restarted = machine.RestartedSince(ended)
 	during := func(at int64) bool { return at >= start && at <= until }
 
 	me := o.config["user.email"]

@@ -16,47 +16,48 @@ import (
 // runAlone turns the mode on and off for this session. The agent runs it, and what
 // it prints is how to work until the user is back.
 func runAlone(out *bufio.Writer, args []string) error {
+	const usage = "usage: relevio-alone.sh on|off|status|close [session-id]"
 	do, session := "status", os.Getenv("CLAUDE_CODE_SESSION_ID")
-	switch {
-	case len(args) > 0 && (args[0] == "-h" || args[0] == "--help"):
-		return errHelp
-	case len(args) > 2:
-		return base.Failf("usage: relevio-alone.sh on|off|status [session-id]")
-	case len(args) == 2:
-		session = args[1]
-	}
-	if len(args) > 0 {
+	switch len(args) {
+	case 2:
+		do, session = args[0], args[1]
+	case 1:
 		do = args[0]
+	case 0:
+	default:
+		return base.Failf("%s", usage)
+	}
+	switch do {
+	case "-h", "--help":
+		return errHelp
+	case "close":
+		out.WriteString(alone.Text("close"))
+		return nil
+	case "on", "off", "status":
+	default:
+		return base.Failf("unknown argument: %s (%s)", base.Printable(do), usage)
 	}
 	if session == "" {
-		return base.Failf("this host does not say which session this is: give the id of relevio's \"SESSION ID\" line, as in relevio-alone.sh %s <session-id>", base.Printable(do))
+		return base.Failf("this host does not say which session this is: give the id of relevio's \"SESSION ID\" line, as in relevio-alone.sh %s <session-id>", do)
 	}
 	s, err := alone.Of(".", session)
 	if err != nil {
 		return err
 	}
-	switch do {
-	case "status":
-		if !s.On {
-			out.WriteString("relevio-alone: off for this session.\n")
-			return nil
+	if do != "status" {
+		s.On, s.Seen = do == "on", ""
+		if err := s.Save(); err != nil {
+			return base.Failf("the mode could not be written down: %v", err)
 		}
+	}
+	switch {
+	case s.On:
 		out.WriteString(alone.Text("on"))
 		inCharge(out, session)
-		return nil
-	case "on":
-		s.On, s.Seen = true, ""
-	case "off":
-		s.On, s.Seen = false, ""
+	case do == "off":
+		out.WriteString(alone.Text("off"))
 	default:
-		return base.Failf("unknown argument: %s (usage: relevio-alone.sh on|off|status [session-id])", base.Printable(do))
-	}
-	if err := s.Save(); err != nil {
-		return base.Failf("the mode could not be written down: %v", err)
-	}
-	out.WriteString(alone.Text(do))
-	if s.On {
-		inCharge(out, session)
+		out.WriteString("relevio-alone: off for this session.\n")
 	}
 	return nil
 }

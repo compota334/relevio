@@ -36,20 +36,15 @@ func Watch(file string, now time.Time, low int, look func() Reading) string {
 	// Tool calls that end together ask at the same moment: the one that gets to
 	// move the file away is the one that looks.
 	mine := file + "." + strconv.Itoa(os.Getpid())
-	first := false
 	if err := os.Rename(file, mine); err != nil {
 		f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			return ""
 		}
 		f.Close()
-		first = true
 	}
-	was := memory{}
-	if !first {
-		was = recall(mine)
-		_ = os.Remove(mine)
-	}
+	was := recall(mine) // empty at the first look
+	_ = os.Remove(mine)
 	r := look()
 	is, message := was.next(r, now, low)
 	_ = os.WriteFile(file, []byte(is.String()), 0o600)

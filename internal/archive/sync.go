@@ -168,7 +168,7 @@ func (a *archive) needRoom() (total int, bytes int64, err error) {
 	need := (bytes*13/40 + 1023) / 1024
 	free := a.knobs.freeKB
 	if free < 0 {
-		n, err := freeBytes(a.home)
+		n, err := base.FreeBytes(a.home)
 		if err != nil {
 			return 0, 0, base.Failf("the free space on the disk holding %s cannot be read: %v", a.home, err)
 		}
