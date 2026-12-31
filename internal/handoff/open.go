@@ -96,6 +96,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if err := o.unfinished(); err != nil {
 		return err
 	}
+	o.leftRunning()
 	if err := o.fork(); err != nil {
 		return err
 	}

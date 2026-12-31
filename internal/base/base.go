@@ -12,7 +12,7 @@ import (
 )
 
 // Version is the one the VERSION file and every other stamp carry.
-const Version = "0.29.0"
+const Version = "0.30.0"
 
 var drive = regexp.MustCompile(`^[A-Za-z]:/`)
 
@@ -56,6 +56,12 @@ func GitBytes(dir string, stdin []byte, args ...string) ([]byte, error) {
 // text as its commit.
 func Words(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' })
+}
+
+// ResumesSession says whether a line of a handoff names a session as the one that
+// wrote it. The session start and relevio-open.sh both ask it, and must agree.
+func ResumesSession(line, id string) bool {
+	return id != "" && strings.HasPrefix(line, "Resume:") && strings.Contains(line, id)
 }
 
 // ExitCode is a finished process's code, or -1 when it never ran.

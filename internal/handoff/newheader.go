@@ -79,6 +79,9 @@ func runHeader(out *bufio.Writer, args []string) error {
 	}
 	// Said out loud, because a mistyped --since is still a date git accepts.
 	fmt.Fprintf(os.Stderr, "relevio-header: counting your commits since %s\n", time.Unix(start, 0).Format("2006-01-02 15:04"))
+	if id != "" {
+		warnRunning(id)
+	}
 	ours, err := r.ownCommits(start, startedOn)
 	if err != nil {
 		return err

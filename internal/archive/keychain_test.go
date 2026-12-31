@@ -174,3 +174,46 @@ func TestTheArchiveSetsItselfUpOnlyWhenAsked(t *testing.T) {
 		t.Error("said twice: ", m.screen)
 	}
 }
+
+// A new computer that set its archive up by itself still takes the copy, and what
+// it had is kept and opens.
+func TestPullOverAnArchiveThatSetItselfUp(t *testing.T) {
+	m, cloud := withCopy(t)
+	other, _ := withKeychain(t)
+	other.transcript("-q", two, `{"cwd":"/w"}`+"\n")
+	other.must("", "setup", "--keychain")
+	const gone = "33333333-0000-4000-8000-000000000003"
+	other.transcript("-q", gone, `{"cwd":"/w"}`+"\n")
+	other.must("", "sync", "--all")
+	other.must(gone[:8]+"\n", "forget", gone)
+
+	// A mistake in the command moves nothing.
+	empty := other.dir + "/empty"
+	os.Mkdir(empty, 0o700)
+	other.refuses("no relevio copy found", "", "pull", "folder", empty)
+	if left, _ := filepath.Glob(other.dir + "/home.before-pull-*"); len(left) != 0 {
+		t.Fatal("moved for nothing: ", left)
+	}
+
+	other.must(m.key.String()+"\n", "pull", "folder", cloud, "--only-recovery")
+	aside := other.only(other.dir + "/home.before-pull-*")
+	if exists(aside+"/lock") || !exists(aside+"/archive/-q/"+two+".tgz.age") || exists(other.dir+"/home/archive/-q") {
+		t.Error("the two archives are mixed")
+	}
+	other.must(m.key.String()+"\n", "restore", one, "--recovery")
+
+	// What was forgotten here is not archived again, not even after the pull.
+	other.must("", "sync", "--all")
+	if exists(other.dir+"/home/archive/-q/"+gone+".tgz.age") || !exists(other.dir+"/home/archive/-q/"+two+".tgz.age") {
+		t.Error("what was forgotten came back, or the rest was not archived")
+	}
+
+	// One whose keys the user has is never moved.
+	m.refuses("already has an archive", "", "pull", "folder", cloud, "--only-recovery")
+
+	// The helpers always work on "home", so what was moved takes its place.
+	os.RemoveAll(other.dir + "/home")
+	os.Rename(aside, other.dir+"/home")
+	os.RemoveAll(other.dir + "/cc/projects/-q")
+	other.must("", "restore", two)
+}

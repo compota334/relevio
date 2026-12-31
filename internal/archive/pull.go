@@ -52,7 +52,10 @@ func (a *archive) cmdPull(args []string) error {
 	if err := a.needTerminal(); err != nil {
 		return err
 	}
-	if a.isSetUp() && !a.pulling() {
+	// One that relevio set up by itself, whose keys the user never had, is no reason
+	// to stop: it only holds what is still on this computer.
+	replaces := a.isSetUp() && !a.pulling()
+	if replaces && !a.onlyInKeychain() {
 		return base.Failf("this machine already has an archive in %s. pull is for an empty one (a new or reinstalled computer): if this one is new and holds nothing you need, move that folder away and run pull again. To check the copy from here, use verify.", a.home)
 	}
 	if err := oneLine(t.target); err != nil {
@@ -82,15 +85,23 @@ func (a *archive) cmdPull(args []string) error {
 	if err := t.chooseHash(); err != nil {
 		return err
 	}
+	machine, err := chooseMachine(t, machine)
+	if err != nil {
+		return err
+	}
+	if replaces {
+		if err := a.moveAside(); err != nil {
+			return err
+		}
+	}
 	if err := a.makeHome(); err != nil {
 		return err
 	}
 	if err := a.lockOr(busy); err != nil {
 		return err
 	}
-	machine, err := chooseMachine(t, machine)
-	if err != nil {
-		return err
+	if a.isSetUp() && !a.pulling() {
+		return base.Failf("another session set up an archive in %s at this very moment. Run pull again.", a.home)
 	}
 	t.base = t.target + "/machines/" + machine
 	a.say("Bringing back the archive of machine %s from %s.", machine, safeMessage(t.target))
@@ -127,6 +138,9 @@ func (a *archive) cmdPull(args []string) error {
 	if err := a.installCatalog(t, machine, tmp+"/catalog.age", files); err != nil {
 		return err
 	}
+	if err := a.keepForgotten(); err != nil {
+		return err
+	}
 	a.say("Catalog #%s, written %s. Fetching the bundles...", a.config("catalog_seq"), safeMessage(valueIn(files["META"], "written ")))
 	if err := a.fetchBundles(); err != nil {
 		return err
@@ -141,6 +155,62 @@ func (a *archive) cmdPull(args []string) error {
 	a.say("Put any conversation back with: %s restore <session id>   (list shows them)", a.self)
 	a.say("This machine now continues the same copy. If the old computer still runs relevio, run 'remote off' there.")
 	return nil
+}
+
+const asideMark = ".before-pull-"
+
+// moveAside keeps the archive that is here under another name, whole: its keys stay
+// in the keychain, so it still opens.
+func (a *archive) moveAside() error {
+	if err := a.lockOr(busy); err != nil {
+		return err
+	}
+	aside := a.home + asideMark + utcStamp()
+	if err := rename(a.home, aside); err != nil {
+		return base.Failf("the archive in %s could not be moved aside: %v", a.home, err)
+	}
+	_ = os.RemoveAll(aside + "/lock") // it went along with the folder
+	a.say("This computer already had an archive of its own, set up with its keys in the keychain. It is kept in %s, and the conversations still here are archived again with the next session.", aside)
+	return nil
+}
+
+// keepForgotten adds to the list that came from the copy what the user asked to
+// forget in an archive that was moved aside: those conversations may still be on
+// this computer, and must not be archived again. It reads the folders themselves, so
+// that a pull that was cut and run again does it too.
+func (a *archive) keepForgotten() error {
+	a.loadForgotten()
+	file := a.home + "/forgotten.tsv"
+	list, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	before := len(list)
+	siblings, err := os.ReadDir(path.Dir(a.home))
+	if err != nil {
+		return err
+	}
+	for _, e := range siblings {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), path.Base(a.home)+asideMark) {
+			continue
+		}
+		old, err := os.ReadFile(path.Dir(a.home) + "/" + e.Name() + "/forgotten.tsv")
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return base.Failf("the list of forgotten sessions in %s cannot be read: %v", e.Name(), err)
+		}
+		for line := range strings.Lines(string(old)) {
+			line = strings.TrimSuffix(line, "\n")
+			f := strings.Split(line, "\t")
+			if valid("forgotten", f) && !a.forgot[f[0]] {
+				a.forgot[f[0]] = true
+				list = append(list, line+"\n"...)
+			}
+		}
+	}
+	if len(list) == before {
+		return nil
+	}
+	return writeFile(file, list)
 }
 
 func chooseMachine(t *transport, wanted string) (string, error) {

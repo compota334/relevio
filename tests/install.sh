@@ -1333,6 +1333,8 @@ for f in commands/handoff.md templates/handoff.md; do
   text="$(tr '\n' ' ' < "$REPO/$f" | tr -s ' ')"
   check "handoff: $f gives no close-out command while an agent runs" \
     "$(contains "$text" 'Never give the close-out commands while an agent is running')" "yes"
+  check "handoff: $f hands over a job left running, and says a timer cannot be" \
+    "$(contains "$text" 'how to stop it, and when it is over'):$(contains "$text" 'A timer cannot be handed over')" "yes:yes"
   check "handoff: $f covers a shared folder, a job left running and nobody there" \
     "$(contains "$text" "In THIS session's folder it commits nothing"):$(contains "$text" 'except a job the user wants left running'):$(contains "$text" 'If nobody is there to answer, write the handoff anyway')" "yes:yes:yes"
 done
@@ -2608,6 +2610,26 @@ check "open: main continues from the newest handoff that reached it, whoever wro
   "$(contains "$(block "$out" BATON)" 'docs/handoff/2026-09-02_feat-merged.md$')" "yes"
 check "open: it changes nothing: branch, files and refs are as they were" \
   "$([ "$before" = "$(git -C "$d" rev-parse HEAD; git -C "$d" status --porcelain; git -C "$d" for-each-ref)" ] && echo same)" "same"
+
+# What a closed session left running is handed to the next one. Only Linux shows
+# whose a process is; elsewhere the block never appears.
+if [ "$(uname -s)" = Linux ]; then
+  left=5f0c1d2e-0000-4000-8000-00000000aaaa
+  mkdir -p "$d/.git/relevio/sessions"; echo "$(date +%s)" > "$d/.git/relevio/sessions/$left"
+  ( cd "$d" && CLAUDE_CODE_SESSION_ID=$left CLAUDE_CODE_CHILD_SESSION=1 exec sleep 300 ) & bg=$!
+  sleep 0.3
+  out="$(opn "$d")"
+  check "open: a task that a closed session left running is named, with its process" \
+    "$(contains "$(block "$out" RUNNING)" "process $bg, sleep")" "yes"
+  check "open: ... and not while that session is open" \
+    "$(has_block "$(CLAUDE_CODE_SESSION_ID=$left opn "$d")" RUNNING)" "no"
+  err="$( (cd "$d" && bash "$HDR" "$left" 2>&1 >/dev/null) )"
+  check "header: the session that closes is told what it leaves running" \
+    "$(contains "$err" 'STILL RUNNING'):$(contains "$err" "process $bg, sleep")" "yes:yes"
+  kill $bg; wait $bg 2>/dev/null
+  check "open: ... and nothing is said once it is stopped" "$(has_block "$(opn "$d")" RUNNING)" "no"
+  rm "$d/.git/relevio/sessions/$left"
+fi
 
 # The user's last work is on another branch, not merged: the one real choice.
 git -C "$d" checkout -q feat-open; echo z >> "$d/lib/b.txt"

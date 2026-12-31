@@ -82,3 +82,19 @@ func TestNoTrackedTextHidesAnything(t *testing.T) {
 		}
 	}
 }
+
+// Text in the body that mentions a session does not close it.
+func TestWhichLineClosesASession(t *testing.T) {
+	const id = "11111111-2222-4333-8444-555555555555"
+	for line, want := range map[string]bool{
+		"Resume: claude --resume " + id: true, "Resume:claude --resume " + id: true,
+		"see claude --resume " + id: false, " Resume: " + id: false, "Resume: unknown": false,
+	} {
+		if ResumesSession(line, id) != want {
+			t.Errorf("%q: want %v", line, want)
+		}
+	}
+	if ResumesSession("Resume: anything", "") {
+		t.Error("no id matches every handoff")
+	}
+}
