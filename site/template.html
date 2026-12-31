@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Template of relevio's website. The words come from README.md and docs/faq.md: build with
      python3 site/build.py <out dir>. GitHub Pages does it on every push. -->
-<html lang="en">
+<html lang="{{LANG}}">
 <head>
 {{HEAD}}
 </head>
@@ -12,29 +12,30 @@
   <div class="name">relevio<span>.</span></div>
   <p class="lead">{{LEAD}}</p>
   <div class="cta">
-    <a class="btn primary" href="#install">Install</a>
-    <a class="btn" href="{{REPO}}">View on GitHub</a>
+    <a class="btn primary" href="#install">{{T_INSTALL}}</a>
+    <a class="btn" href="{{REPO}}">{{T_SOURCE}}</a>
   </div>
 </header>
 
 <figure class="demo">
-  <video src="demo.mp4" width="800" height="558" autoplay muted loop playsinline controls aria-label="{{DEMO}}">{{DEMO}}</video>
+  <video src="{{ROOT}}demo.mp4" width="800" height="558" autoplay muted loop playsinline controls aria-label="{{DEMO}}">{{DEMO}}</video>
 </figure>
 
-<h2 id="why">Why</h2>
+<h2 id="why">{{T_WHY}}</h2>
 {{WHY}}
 
-<h2 id="install">Install</h2>
+<h2 id="install">{{T_INSTALL}}</h2>
 {{QUICKSTART}}
-<p>Sharing it in one repo, ZCode and Codex: <a href="{{REPO}}/blob/main/docs/install.md">full install guide</a>. Several agents in one project: <a href="{{REPO}}#two-ways-to-work">team mode</a>.</p>
+<p>{{MORE}}</p>
 
-<h2 id="get">What you get</h2>
+<h2 id="get">{{T_GET}}</h2>
 {{GET}}
 
-<h2 id="faq">FAQ</h2>
+<h2 id="faq">{{T_FAQ}}</h2>
 {{FAQ}}
 
-<h2 id="articles">Articles</h2>
+<h2 id="articles">{{T_ARTICLES}}</h2>
+{{NOTE}}
 <ul class="articles">{{ARTICLES}}</ul>
 </main>
 {{FOOT}}
