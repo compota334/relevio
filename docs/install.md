@@ -84,7 +84,8 @@ it also writes a marked block to `.gitignore` so `.claude/` and
 1. **One person** runs the installer above in the repo, commits `.claude/` and pushes. Nobody
    else installs anything.
 2. **The others** pull and open a new Claude Code session. relevio is on. The first session on
-   each computer downloads its program.
+   each computer downloads its program, and sets `cleanupPeriodDays` in that person's own
+   settings, for all their projects. On Linux it needs `curl`, and on Windows, Git for Windows.
 3. **Everybody** works on a branch of their own, and says "write the handoff" at the end. The
    agent commits it and pushes it with the work.
 4. To go on from someone else's work, open a session on their branch and type `/kickoff`.

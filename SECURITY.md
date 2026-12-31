@@ -11,8 +11,9 @@ Only the latest version gets fixes.
 relevio's hooks are short shell scripts that run one program, written in Go. Its source is in
 this repository (`cmd/` and `internal/`). It is too big to keep in the repository once built, so
 `scripts/relevio.sh` downloads it from this repository's releases, once for each version, and
-runs it only if its SHA-256 is the one in `scripts/relevio-checksums.txt`. That file travels
-with the plugin and not with the download.
+keeps it only if its SHA-256 is the one in `scripts/relevio-checksums.txt`. That file travels
+with the plugin and not with the download. It is checked when it arrives, and not each time it
+runs.
 
 You do not have to believe that the program comes from this source. The build gives the same
 bytes on any computer, so you can check it. With the Go version that `go.mod` names:
@@ -28,7 +29,7 @@ check runs on every change. To use the one you built, set `RELEVIO_BIN` to its p
 
 ## What to know before you install it
 
-- It changes four settings of Claude Code for all your projects, and it does not put them back
-  when you uninstall it. [Which ones](docs/reference.md#claude-codes-automatic-compaction-is-turned-off).
+- It changes four settings of Claude Code and does not put them back when you uninstall it. The
+  plugin does it for all your projects; the script installer, only one of the four. [Which ones](docs/reference.md#claude-codes-automatic-compaction-is-turned-off).
 - It reads handoffs that other people wrote. [What it does about that](docs/reference.md#security-text-written-by-other-people).
 - What it reads, keeps and sends: [docs/privacy.md](docs/privacy.md).

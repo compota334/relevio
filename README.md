@@ -68,8 +68,8 @@ You can read it, correct it, and review it in a pull request like any other file
 | **Full conversations** | On your computer, where Claude Code keeps them | You | No |
 | **Encrypted backup** (optional) | On your computer, and in your own cloud if you want | Only someone with your keys | Yes. On your computer, a list of folder names and sizes is not |
 
-relevio does not share conversations between people: a teammate gets the handoff, and not the
-chat. It has no server and no account, and sends your code and conversations to nobody. Out of the box, it goes
+relevio does not share conversations between people: a teammate gets the handoff, which can
+quote what you decided, and not the chat. It has no server and no account, and sends your code and conversations to nobody. Out of the box, it goes
 online only to fetch from your own remotes, to see if there is a new version, and to download its
 program once per version. [More](docs/faq.md#does-it-send-my-code-or-conversations-anywhere).
 

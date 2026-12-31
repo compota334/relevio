@@ -1,4 +1,4 @@
-<!-- Translated from README.md 448fab1967a9. If they differ, the English one is right. -->
+<!-- Translated from README.md f85676b52c06. If they differ, the English one is right. -->
 # relevio
 
 **Memoria compartida para Claude Code.** Al final de cada sesión, el agente escribe en tu repo
@@ -69,8 +69,8 @@ Puedes leerlo, corregirlo y revisarlo en un pull request como cualquier otro arc
 | **Conversaciones completas** | En tu computadora, donde Claude Code las guarda | Tú | No |
 | **Copia cifrada** (opcional) | En tu computadora, y en tu propia nube si quieres | Solo alguien con tus claves | Sí. En tu computadora, una lista con nombres y tamaños de carpetas no lo está |
 
-relevio no comparte conversaciones entre personas: tu equipo recibe el handoff, y no el
-chat. No tiene servidor ni cuenta, y no le envía tu código ni tus conversaciones a nadie. Tal como viene, se conecta
+relevio no comparte conversaciones entre personas: tu equipo recibe el handoff, que puede
+citar lo que decidiste, y no el chat. No tiene servidor ni cuenta, y no le envía tu código ni tus conversaciones a nadie. Tal como viene, se conecta
 a internet solo para hacer fetch de tus propios remotos, para ver si hay una versión nueva y para descargar su
 programa una vez por versión. [Más](faq.es.md#envía-mi-código-o-mis-conversaciones-a-algún-lado).
 

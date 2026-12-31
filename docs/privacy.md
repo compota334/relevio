@@ -7,42 +7,51 @@ analytics. Its author receives nothing about you, your code or your conversation
 
 | What | Why |
 |---|---|
-| How many tokens the open conversation has used, from the file where Claude Code keeps it | To tell the agent how much room is left |
+| The files where Claude Code or Codex keeps this project's conversations, and ZCode's usage database: tokens, model, times, branch, folder and title. Out of the box, relevio keeps none of their text | To tell the agent how much room is left, and to name a session that stopped halfway |
 | Your repository: branches, commits and `docs/handoff/` | To say where the work stood, and who else changes the same files |
-| Which Claude Code sessions of this project are open, and their names | To name one that stopped halfway, and to say who leads |
-| The conversations of this computer, whole. **Only if you set up the encrypted copy** | To encrypt them for you |
-| On Linux: battery, temperature, memory and disk | To warn the agent. `"env": {"RELEVIO_COMPUTER": "off"}` turns it off |
+| Which Claude Code sessions of this project are open, and their names | To say who leads, and who else is working |
+| Claude Code's settings: yours, the project's and those your company manages | To see if a conversation will be deleted or summarized |
+| On Linux: the environment of your own running processes, only to find the ones that a Claude Code session started. Of those, the name, number, age and folder, and never their arguments. No setting turns this off | To name what a session left running |
+| The conversations of this computer, whole. **Only if you set up the encrypted copy**, or set `RELEVIO_ARCHIVE_AUTO=1`, which sets it up by itself | To encrypt them for you |
+| On Linux: battery, temperature, memory, disk and when the computer started | To warn the agent. `"env": {"RELEVIO_COMPUTER": "off"}` turns the first four off |
 
 ## What it keeps, where, and for how long
 
 | What | Where | Until |
 |---|---|---|
-| Handoffs and `docs/STATE.md` | Your repository, with your commits | You delete them |
-| When each session began, and the index of handoffs | `.git/relevio/`, never committed | You delete the folder |
-| Its program, and that you saw the welcome | relevio's folder in your user cache | You delete the folder |
-| The encrypted copy (optional) | `~/.relevio/` | You delete it, or `relevio-archive.sh forget <id>` for one conversation |
+| Handoffs, with your short name, the number of the session and your decisions in your own words, and `docs/STATE.md` | Your repository, with your commits | You delete them |
+| When each session began (about a month), whether it works alone, and the index of handoffs | `.git/relevio/`, never committed | You delete the folder |
+| Its program, that you saw the welcome, and small marks for each session (days) | `~/.cache/relevio/` | You delete the folder |
+| The encrypted copy (optional) | `~/.relevio/` | You delete it, or `relevio-archive.sh forget <id>` for one conversation. If you chose the keychain, its keys are there, and your cloud's key is in rclone's settings: delete those too |
 
-It also changes four settings in Claude Code, so that conversations are neither deleted nor
-summarized by themselves: [which ones, and how to undo it](reference.md#claude-codes-automatic-compaction-is-turned-off).
+It also changes four settings of Claude Code, so that conversations are neither deleted nor
+summarized by themselves. The plugin changes them for all your projects. The script installer
+changes three in the project and one, `cleanupPeriodDays`, for all your projects: [which ones, and how to undo it](reference.md#claude-codes-automatic-compaction-is-turned-off).
 Conversations then stay on your computer, readable, for as long as you keep them.
+
+On ZCode, which has no command to name a session, the handoff has the agent write the session's
+title in ZCode's own database.
 
 ## What goes out of your computer
 
 Out of the box:
 
-- `git fetch`, to the remotes that your project already has.
-- A request to GitHub for the number of relevio's last version, and the download of its program,
-  once for each version. GitHub sees your address, as with any download.
+- `git fetch --all --prune`, to the remotes that your project already has, each time work is
+  opened with `/kickoff`.
+- At that same moment, a request to GitHub for the number of relevio's last version. And once for
+  each version, the download of its program. GitHub sees your address, as with any download.
 - The handoffs that the agent pushes to your own remote with your work. In a public repository
   they are public, so do not put secrets in them.
 
 Only if you ask for it:
 
 - **A copy of the encrypted archive in your own cloud**, with [rclone](https://rclone.org) or a
-  folder that you already sync. It leaves encrypted, names included. relevio never gets the keys.
-- **Timestamps**, which send a fingerprint of each conversation, and never its text, to the public
-  calendars of [OpenTimestamps](https://opentimestamps.org). Checking one asks two public Bitcoin
-  explorers.
+  folder that you already sync. It leaves encrypted, names included. The keys are made and used on
+  your computer, and relevio's author never gets them. Your provider sees how many files there
+  are and how big.
+- **Timestamps**, which send one fingerprint for a group of conversations, and never their text,
+  to public calendars that follow [OpenTimestamps](https://opentimestamps.org): its own, Eternity
+  Wall's and Catallaxy's. Checking one asks blockstream.info and mempool.space.
 
 What you write to the agent goes to Anthropic, or to the model that you use, as it does without
 relevio. That is between you and them.
