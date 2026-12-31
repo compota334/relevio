@@ -77,7 +77,7 @@ func sessionStart(p payload, out io.Writer) error {
 			id = " " + id
 		}
 		last := "Recommend closing this session and opening a fresh one with " + o.kickoff + "."
-		if _, on := workingAlone(o.host, o.project, o.session); on {
+		if workingAlone(o.host, o.project, o.session) {
 			last = away + " Then put this session away as it says, and pass on what is left."
 		}
 		return o.say("relevio: auto-compact just happened in this conversation: the fine-grained detail before this point has been summarized away. Tell the user. Then:\n1. " + closeAgents + "\n2. If no handoff has been written for this session yet, write one now (docs/handoff/YYYY-MM-DD_<short-title>.md, then run relevio-index.sh, which checks its header) with whatever detail remains.\n3. " + last + "\n" + where + id + " " + subagent)
@@ -148,7 +148,7 @@ func (o *opening) core(first, where, subagent string) error {
 	leaving := ""
 	if isClaude(o.host) && o.scripts != "" {
 		leaving = "IF THE USER LEAVES you working alone, first run relevio-alone.sh on."
-		if _, on := workingAlone(o.host, o.project, o.session); on {
+		if workingAlone(o.host, o.project, o.session) {
 			leaving = away
 		}
 	}

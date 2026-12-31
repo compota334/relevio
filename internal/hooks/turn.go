@@ -3,8 +3,6 @@ package hooks
 import (
 	"encoding/json"
 	"io"
-	"slices"
-	"strings"
 
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
@@ -12,10 +10,10 @@ import (
 
 // turnEnd keeps a session that works alone from going quiet. Nothing wakes a
 // session that has no task and no clock: it stays open, with its work not handed
-// off, until somebody happens to look. So a turn of such a session has to end in
-// one of two ways:
-//   - working: something of its own is running and will wake it;
-//   - put away: a handoff names it, and it left nothing running.
+// off, until somebody happens to look. So a turn of such a session has to end with
+// something of its own running that will wake it, or after 'relevio-alone.sh end',
+// which checks that its work was put away. It does not try to tell that from here:
+// which files and commits are the session's own, only the agent knows.
 //
 // Any other end is stopped, once per turn, and the agent is told what to do. With a
 // user present it never speaks.
@@ -24,45 +22,35 @@ import (
 // app) on 2026-12-31: background_tasks and session_crons, both empty lists when
 // there is none.
 func turnEnd(p payload, out io.Writer) error {
-	// Already sent back once in this turn: insisting would be a loop.
-	if p.text("agent_id") != "" || p.text("stop_hook_active") == "true" {
+	if p.text("agent_id") != "" || !isClaude(hostOf(p)) {
 		return nil
 	}
 	tasks, ok := list(p["background_tasks"])
 	clocks, ok2 := list(p["session_crons"])
 	// A Claude Code from before it said so: a guess could order a working agent to stop.
-	if !ok || !ok2 || tasks > 0 {
+	if !ok || !ok2 {
 		return nil
 	}
-	session, project := p.text("session_id"), projectDir(p.text("cwd"))
-	s, on := workingAlone(hostOf(p), project, session)
-	if !on {
+	// Already sent back once in this turn: insisting would be a loop.
+	again := p.text("stop_hook_active") == "true"
+	if again && tasks+clocks > 0 {
 		return nil
 	}
-	if handoff := closedBy(project, session); handoff != "" {
-		missing := notDelivered(folderOf(p.text("cwd"), project), session, handoff)
-		left := len(base.LaunchedBy(session))
-		if clocks+left > 0 {
-			missing = append(missing, "Something of yours is still there: "+count(clocks, "clock", "clocks")+" and "+count(left, "process", "processes")+". Nobody will watch them: stop them. Two may stay: a job the user wants running, named in the handoff ("+base.HandOver+"), and one clock while you wait for the next session to begin.")
-		}
-		// Said once for each state of things: some of it may be right as it is, and
-		// only the agent can know.
-		told := alone.Sum(append(missing, handoff, alone.Look(project))...)
-		if len(missing) > 0 && s.Seen != told {
-			s.Seen = told
-			if s.Save() != nil {
-				return nil
-			}
-			return sendBack(out, "You are working alone and your handoff ("+handoff+") is written, but this session does not look put away yet. "+strings.Join(missing, " ")+" What is right as it is, leave: this is said once.")
-		}
-		if clocks == 0 {
-			// It ended: it is no longer the one in charge.
-			s.On, s.Seen = false, ""
-			_ = s.Save()
-		}
+	project := projectDir(p.text("cwd"))
+	s, err := alone.Of(project, p.text("session_id"))
+	switch {
+	case err != nil || s.Mode == alone.Off:
 		return nil
-	}
-	if clocks == 0 {
+	case s.Mode == alone.Ended:
+		// Its last turn. From the next one on, it is the user who writes.
+		s.Mode = alone.Off
+		if s.Save() != nil || tasks+clocks == 0 {
+			return nil
+		}
+		return sendBack(out, "You put your work away, and something of yours is still there: "+count(tasks, "background task", "background tasks")+" and "+count(clocks, "clock", "clocks")+". Stop them, except a job the user wants running that the handoff names ("+base.HandOver+").")
+	case tasks > 0 || again:
+		return nil
+	case clocks == 0:
 		return sendBack(out, "You are working alone, and this turn leaves nothing of yours running and no clock: nobody would ever wake this session. "+whatNow())
 	}
 	now := alone.Look(project)
@@ -71,84 +59,17 @@ func turnEnd(p payload, out io.Writer) error {
 	if s.Save() != nil || !same {
 		return nil
 	}
-	return sendBack(out, "You are working alone, and since the last time your clock woke you nothing changed in the project: no commit, no file. A clock that only waits spends tokens and gets nothing done. "+whatNow())
-}
-
-// folderOf is where the session works, if that is a checkout of the project: it may
-// have moved to a worktree of its own.
-func folderOf(cwd, project string) string {
-	if cwd == "" {
-		return project
-	}
-	here, err := base.StateDir(cwd)
-	if there, err2 := base.StateDir(project); err != nil || err2 != nil || here != there {
-		return project
-	}
-	return cwd
-}
-
-// notDelivered says what is missing for the next session to find this one's last work
-// and its handoff.
-func notDelivered(dir, session, name string) (missing []string) {
-	file := "docs/handoff/" + name
-	// Two branches can hold different handoffs under one name.
-	mine := func(commit string) bool {
-		text, err := base.Git(dir, "show", commit+":"+file)
-		return err == nil && slices.ContainsFunc(strings.Split(text, "\n"), func(line string) bool {
-			return base.ResumesSession(line, session)
-		})
-	}
-	holding := func(is func(string) bool, where string) string {
-		out, _ := base.Git(dir, "log", "--format=%H", where, "--", ":(top)"+file)
-		for _, commit := range base.Words(out) {
-			if is(commit) {
-				return commit
-			}
-		}
-		return ""
-	}
-	// The line of work it stands on goes first: a merge may have put a copy elsewhere.
-	commit, from := holding(mine, "HEAD"), []string{"HEAD"}
-	if commit == "" {
-		if commit = holding(mine, "--all"); commit == "" {
-			return []string{"The handoff is not committed: commit it, and push it if the project has a remote."}
-		}
-		branches, _ := base.Git(dir, "for-each-ref", "--contains", commit, "--format=%(refname)", "refs/heads")
-		from = base.Words(branches)
-	}
-	if top, err := base.Git(dir, "rev-parse", "--show-toplevel"); err == nil {
-		if n := len(alone.Changed(top)); n > 0 {
-			missing = append(missing, "There are uncommitted files ("+num(int64(n))+") in "+base.Printable(top)+": commit yours, and leave the ones that are not.")
-		}
-	}
-	if me, _ := base.Git(dir, "config", "user.email"); len(from) > 0 && me != "" {
-		// Merges, and what other people commit on a shared branch, are not its work.
-		later, _ := base.Git(dir, append(append([]string{"log", "--no-merges", "--format=%ce"}, from...), "^"+commit)...)
-		if slices.Contains(strings.Split(later, "\n"), me) {
-			missing = append(missing, "There are commits after the handoff: if they are yours, bring it up to date.")
-		}
-	}
-	if remotes, _ := base.Git(dir, "remote"); remotes != "" {
-		version := func(commit string) string {
-			blob, _ := base.Git(dir, "rev-parse", commit+":"+file)
-			return blob
-		}
-		here := version(commit)
-		if holding(func(sent string) bool { return version(sent) == here }, "--remotes") == "" {
-			missing = append(missing, "This version of the handoff is not on the remote: push it. If there is no network, leave it.")
-		}
-	}
-	return missing
+	return sendBack(out, "You are working alone, and since the last time your clock woke you nothing changed in the project: no commit, no file. A clock that only waits spends tokens and gets nothing done, unless it waits for the next session to begin. "+whatNow())
 }
 
 // workingAlone says whether the user left this session by itself. Only Claude Code
 // tells what a session has running, so the mode exists only there.
-func workingAlone(host, project, session string) (alone.State, bool) {
+func workingAlone(host, project, session string) bool {
 	if !isClaude(host) {
-		return alone.State{}, false
+		return false
 	}
 	s, err := alone.Of(project, session)
-	return s, err == nil && s.On
+	return err == nil && s.Mode == alone.On
 }
 
 // whatNow is what a session that would go quiet can do instead.

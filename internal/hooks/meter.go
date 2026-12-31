@@ -301,7 +301,7 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 // goodbye is the last step of the close-out. ZCode has no rename command, but
 // its database takes the new title (verified live, 2026-08-26).
 func (m *meter) goodbye() string {
-	if _, on := workingAlone(m.host, m.project, m.session); on {
+	if workingAlone(m.host, m.project, m.session) {
 		return strings.TrimSpace(alone.Text("close"))
 	}
 	if m.host == zcode {

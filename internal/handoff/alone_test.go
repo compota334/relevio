@@ -1,0 +1,123 @@
+package handoff
+
+import (
+	"bufio"
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A session ends only when the next one would find all of its work. Each case here is
+// one that was once taken for the other.
+func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
+	dir := t.TempDir()
+	project := filepath.Join(dir, "project")
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "cfg"))
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	gitAs := func(email string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=" + email}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git := func(args ...string) { t.Helper(); gitAs("t@t", args...) }
+	put := func(name, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) string {
+		t.Helper()
+		var b bytes.Buffer
+		out := bufio.NewWriter(&b)
+		err := runAlone(out, args)
+		out.Flush()
+		if err != nil {
+			return "REFUSED " + err.Error()
+		}
+		return b.String()
+	}
+	end := func(name, want string, args ...string) {
+		t.Helper()
+		if got := run(append([]string{"end"}, args...)...); !strings.Contains(got, want) {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+	pushed := func() { t.Helper(); git("update-ref", "refs/remotes/origin/x", "HEAD") }
+	const ended = "ENDED"
+
+	git("init", "-q", "-b", "main", project)
+	t.Chdir(project)
+	git("config", "user.email", "t@t")
+	git("remote", "add", "origin", "/nowhere")
+	git("commit", "-q", "--allow-empty", "-m", "a")
+	if got := run("on"); !strings.Contains(got, "no record of this session") {
+		t.Errorf("turned on where nobody looks: %q", got)
+	}
+	if got := run("off"); !strings.Contains(got, "no record of this session") {
+		t.Errorf("turned off where nobody looks: %q", got)
+	}
+	put(".git/relevio/sessions/s-1", "1700000000 x\n")
+	end("with a user there", "not working alone")
+
+	// An accent and a space in the name, a handoff of another session beside it.
+	const handoff = "docs/handoff/2026-12-31_sesión larga.md"
+	put(handoff, "Resume: claude --resume s-1\n")
+	put("docs/handoff/2026-12-31_other.md", "Resume: claude --resume s-2\n")
+	git("add", "-A")
+	t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(-time.Hour).Format(time.RFC3339))
+	git("commit", "-qm", "an old handoff")
+	os.Unsetenv("GIT_COMMITTER_DATE")
+	pushed()
+	run("on")
+	end("a handoff from before", "from before you began to work alone")
+
+	put(handoff, "Resume: claude --resume s-1\nmore\n")
+	end("the handoff was changed", "1 uncommitted file(s)")
+	git("commit", "-qam", "handoff")
+	end("not pushed", "not on the remote")
+	pushed()
+	put("new/a.txt", "x")
+	put("new/b.txt", "x")
+	end("new files", "2 uncommitted file(s)")
+	if err := os.RemoveAll("new"); err != nil {
+		t.Fatal(err)
+	}
+	end("all put away", ended)
+	if got := run("status"); !strings.Contains(got, ended) {
+		t.Errorf("status after the end: %q", got)
+	}
+
+	run("on") // the handoff is of this same second or later: still good
+	git("switch", "-q", "-c", "next", "main~1")
+	git("commit", "-q", "--allow-empty", "-m", "another task")
+	end("work on a branch cut from before the handoff", "from before")
+	git("switch", "-q", "main")
+	git("switch", "-q", "--detach")
+	git("commit", "-q", "--allow-empty", "-m", "on no branch")
+	end("a commit on no branch", "commits after the handoff")
+	end("and the agent knows better", ended, "--as-is")
+
+	run("on")
+	git("switch", "-q", "main")
+	gitAs("other@t", "commit", "-q", "--allow-empty", "-m", "of somebody else")
+	end("others went on", ended)
+	run("on")
+	git("rm", "-q", handoff)
+	git("commit", "-qm", "gone")
+	end("no handoff of its own", "names this session")
+
+	if got := run("end", "--as-is", "--other"); !strings.Contains(got, "usage:") {
+		t.Errorf("an unknown option was taken: %q", got)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
@@ -32,13 +33,21 @@ func Text(mode string) string {
 // Setting makes every session of a project start in the mode.
 const Setting = "relevio.alone"
 
+// The mode of a session.
+const (
+	Off   = "off"
+	On    = "on"    // the user left it working alone
+	Ended = "ended" // it put its work away, and relevio has not seen its last turn end
+)
+
 // State is the mode of one session.
 type State struct {
 	file string
-	// On says the user left it working alone.
-	On bool
-	// Seen is what the last turn that ended with nothing of its own running left:
-	// the same again means that the agent was told already, or did nothing since.
+	Mode string
+	// Since is when it was turned on, in seconds, or 0 when a setting of the project did.
+	Since int64
+	// Seen is what the project looked like the last time a turn ended with
+	// nothing but a clock.
 	Seen string
 }
 
@@ -51,25 +60,26 @@ func Of(dir, session string) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	s := State{file: filepath.Join(state, "alone", session)}
+	s := State{file: filepath.Join(state, "alone", session), Mode: Off}
 	content, err := os.ReadFile(s.file)
 	if err != nil {
-		always, _ := base.Git(dir, "config", "--type=bool", "--get", Setting)
-		s.On = always == "true"
+		if always, _ := base.Git(dir, "config", "--type=bool", "--get", Setting); always == "true" {
+			s.Mode = On
+		}
 		return s, nil
 	}
-	mode, seen, _ := strings.Cut(strings.TrimSpace(string(content)), " ")
-	s.On, s.Seen = mode == "on", seen
+	f := append(base.Words(string(content)), "", "", "")
+	if f[0] == On || f[0] == Ended {
+		s.Mode = f[0]
+	}
+	s.Since, _ = strconv.ParseInt(f[1], 10, 64)
+	s.Seen = f[2]
 	return s, nil
 }
 
 // Save writes the state down.
 func (s State) Save() error {
-	mode := "off"
-	if s.On {
-		mode = "on"
-	}
-	return base.ReplaceWith(s.file, 0o644, []byte(strings.TrimSpace(mode+" "+s.Seen)+"\n"))
+	return base.ReplaceWith(s.file, 0o644, []byte(strings.TrimSpace(fmt.Sprintf("%s %d %s", s.Mode, s.Since, s.Seen))+"\n"))
 }
 
 // Look sums up the project's work: every branch, and every uncommitted file of every
@@ -79,13 +89,13 @@ func Look(dir string) string {
 	if err != nil {
 		return ""
 	}
-	folders, err := base.GitBytes(dir, nil, "worktree", "list", "--porcelain", "-z")
+	folders, err := base.GitBytes(dir, nil, "worktree", "list", "--porcelain")
 	if err != nil {
 		return ""
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00", refs)
-	for field := range strings.SplitSeq(string(folders), "\x00") {
+	for field := range strings.SplitSeq(strings.ReplaceAll(string(folders), "\r\n", "\n"), "\n") {
 		if commit, is := strings.CutPrefix(field, "HEAD "); is {
 			fmt.Fprintf(h, "%s\x00", commit) // a commit on no branch counts too
 		}
@@ -104,17 +114,11 @@ func Look(dir string) string {
 // Changed lists the uncommitted files of a folder that is the top of a checkout,
 // each after git's two letters and a space.
 func Changed(top string) []string {
-	// Every file by its name: a new folder is otherwise one entry, whatever happens
+	// With no lock, because another session may be working there. Every file by its name: a new folder is otherwise one entry, whatever happens
 	// inside it. And no renames, so that each entry is one path.
-	out, err := base.GitBytes(top, nil, "status", "--porcelain", "--untracked-files=all", "--no-renames", "-z")
+	out, err := base.GitBytes(top, nil, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--no-renames", "-z")
 	if err != nil {
 		return nil // a folder that was deleted by hand
 	}
 	return slices.DeleteFunc(strings.Split(string(out), "\x00"), func(entry string) bool { return len(entry) < 4 })
-}
-
-// Sum makes one short mark of several texts.
-func Sum(texts ...string) string {
-	h := sha256.Sum256([]byte(strings.Join(texts, "\x00")))
-	return hex.EncodeToString(h[:])[:16]
 }
