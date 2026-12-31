@@ -690,24 +690,39 @@ func (r *repo) lastOf(session string) (string, error) {
 	if last != "" {
 		return written[last], nil
 	}
-	out, err := log(r.top, "--format=", "--name-only", "HEAD", "--", ":(top,literal)"+folder)
+	head, err := r.objects.commit("HEAD")
 	if err != nil {
-		return "", base.Failf("git could not say which handoff came last: %v", err)
+		return "", err
 	}
-	newest := []string{}
-	for path := range strings.Lines(out) {
-		if path = strings.TrimSpace(path); written[path] != "" {
-			newest = append(newest, path)
-			break
+	paths := map[string]bool{}
+	for path := range written {
+		paths[path] = true
+	}
+	if last, err = r.lastWritten(head, paths); err != nil {
+		return "", err
+	}
+	return written[last], nil
+}
+
+// lastWritten is which of some handoffs a commit's history changed last. The ones git
+// does not have yet, in a folder it names whole, go by their names.
+func (r *repo) lastWritten(commit string, paths map[string]bool) (string, error) {
+	if commit != "" && len(paths) > 1 {
+		out, err := log(r.top, "--format=", "--name-only", commit, "--", ":(top,literal)"+folder)
+		if err != nil {
+			return "", base.Failf("git could not say which handoff came last: %v", err)
+		}
+		for path := range strings.Lines(out) {
+			if path = strings.TrimSpace(path); paths[path] {
+				return path, nil
+			}
 		}
 	}
-	if len(newest) == 0 { // a new folder, which git names whole
-		for path := range written {
-			newest = append(newest, path)
-		}
-		slices.Sort(newest)
+	last := ""
+	for path := range paths {
+		last = max(last, path)
 	}
-	return written[newest[len(newest)-1]], nil
+	return last, nil
 }
 
 // items are the points of a list, without their numbers and with the lines that go on
@@ -997,8 +1012,18 @@ func (r *repo) stateOnMain() (string, error) {
 		return string(got.data), err
 	}
 	// This branch had it, so it was deleted here: that is how the mode is ended.
-	if had, err := r.versions(head); err != nil || len(had) > 0 {
+	// Another STATE.md, of the project's own, does not count.
+	had, err := r.versions(head)
+	if err != nil {
 		return "", err
+	}
+	for _, id := range had {
+		if strings.Trim(id, "0") == "" {
+			continue // the deletion itself
+		}
+		if old, err := r.objects.get(id); err != nil || isState(string(old.data)) {
+			return "", err
+		}
 	}
 	return string(got.data), nil
 }
@@ -1164,9 +1189,9 @@ func (o *opening) handedOff(s *projectState) (newest string, wentOn bool, err er
 		if err != nil {
 			return "", false, err
 		}
+		resumes, own := map[string]string{}, map[string]bool{}
 		for _, p := range list {
-			name := strings.TrimPrefix(p.path, folder+"/")
-			if name <= newest || !accepted(name) {
+			if !accepted(strings.TrimPrefix(p.path, folder+"/")) {
 				continue
 			}
 			content, err := o.read(p)
@@ -1174,8 +1199,16 @@ func (o *opening) handedOff(s *projectState) (newest string, wentOn bool, err er
 				return "", false, err
 			}
 			if s.ledBy(content) {
-				newest, at, resume = name, commit, resumeOf(content)
+				resumes[p.path], own[p.path] = resumeOf(content), true
 			}
+		}
+		last, err := o.lastWritten(commit, own)
+		if err != nil {
+			return "", false, err
+		}
+		// The branch's own goes first, unless the main one has a later day.
+		if name := strings.TrimPrefix(last, folder+"/"); last != "" && (newest == "" || name[:10] > newest[:10]) {
+			newest, at, resume = name, commit, resumes[last]
 		}
 	}
 	if newest == "" {
