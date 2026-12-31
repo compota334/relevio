@@ -3587,7 +3587,7 @@ ste init >/dev/null
 check "state: init writes it, and the opening shows it with what is missing" \
   "$(cd "$d" && bash .claude/scripts/relevio-open.sh --offline 2>&1 | grep -cE '^STATE|BEHIND|not filled in yet')" "6"
 check "state: the commands say when to read it and when to write it" \
-  "$(grep -c '`STATE`: this project is led' "$REPO/templates/kickoff.md"):$(grep -c 'relevio-state.sh" check --closing' "$REPO/templates/handoff.md")" "1:1"
+  "$(grep -c '`STATE`: where a project led' "$REPO/templates/kickoff.md"):$(grep -c 'relevio-state.sh" check --closing' "$REPO/templates/handoff.md")" "1:1"
 rm -rf "$d"
 # Working alone: only a session told so is ever sent back, through the installed doors.
 d="$(fixture '')"; ( cd "$d" && bash "$INSTALLER" >/dev/null 2>&1 )

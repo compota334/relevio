@@ -146,16 +146,16 @@ Also record any operational state that git does not capture: services or jobs
 left running, which database or environment is the source of truth right now,
 and any long process in progress with the information needed to resume it.
 
-If the project keeps its state in `docs/STATE.md` with relevio's mark at the top
-(the opening showed it under `STATE`), bring it up to date now, in the same commit
-as the handoff. Every item under "Pending, in order" starts with the ID of its row
-there. Delete the rows of what is done, move what the user answered to "In force"
-with their words, delete what it replaces, and change "Updated". Then:
+If the opening showed a `STATE` block, the project keeps its state in
+`docs/STATE.md`, and only the session named there under "In charge" writes in it.
+- **You are not that session:** do not touch the file. Start each item under
+  "Pending, in order" with the ID of its row, or with "new:" if it has none.
+- **You are:** bring it up to date now, in the same commit as the handoff. Delete the
+  rows of what is done, move what the user answered to "In force" with their words,
+  delete what that replaces, and change "Updated". Every item under "Pending, in
+  order" starts with the ID of its row. Then, until it says it is up to date:
 
-    bash "$S/relevio-state.sh" check --closing <session-id>
-
-It says what is old or missing: correct it and run it again. If it answers that
-another session is in charge, leave the file as it is.
+      bash "$S/relevio-state.sh" check --closing <session-id>
 
 After writing the handoff, run the index script. It checks the header you just
 wrote, and rebuilds the library index from the header of every handoff on every

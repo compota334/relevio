@@ -195,13 +195,17 @@ A file like this is only worth reading while it is true, so:
   changes in their handoffs;
 - it does not say whether a branch was merged. relevio works that out each time;
 - at the opening, relevio says what fell behind: a row whose branch was merged or is gone, a
-  date that passed, an ID that is there twice, a handoff that does not exist, and the
-  handoffs that arrived after the file was last written;
+  date that passed, an ID that is there twice, a handoff that does not exist, a newer
+  version of the file on the main branch, and anything written where nobody checks it;
+- it names every handoff that is not in the state yet, until the session in charge reads it
+  and says so with `relevio-state.sh taken <handoff>`. The file itself keeps which ones
+  are in. A date would not do: editing the file for something else is not reading them;
 - at the close, `relevio-state.sh check --closing <session-id>` also finds what the
-  handoff left pending with no row here. A session that works alone cannot end before that
+  newest handoff of that session left pending with no row here. A session that works alone cannot end before that
   is right.
 
-relevio finds what is old or repeated. It cannot see that two decisions, in different
+relevio finds what is old or repeated. A branch that was merged by a fast-forward looks the
+same as one not started, so it is only mentioned. And relevio cannot see that two decisions, in different
 words, say opposite things: that takes somebody who reads them.
 
 The file is the switch, and it is committed, so the whole team has it. Without it nothing

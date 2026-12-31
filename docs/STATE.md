@@ -1,5 +1,5 @@
 # State
-<!-- relevio:state v1. Only what is true now: what is done or replaced is deleted, and stays in git and in docs/handoff/. Only the session in charge writes here. Check it with relevio-state.sh check. -->
+<!-- relevio:state v1. Only what is true now, and only the session in charge writes here. How it works: relevio-state.sh -h -->
 
 ## Now
 
@@ -8,6 +8,7 @@ Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. 
 Goal: el modo agéntico, un paso por vez. Publicada la 0.31.0
 In charge: 30-12-26 relevio articulos al dia con 0300 (claude --resume a05337c1-b59c-4ec7-9772-75ad9b5e5aa9)
 Read first: 2026-12-30_relevio-articulos-al-dia-con-0300.md
+Taken in: d3b8d3692ae20510d4b6619a61065221020b928a
 
 ## Open work
 

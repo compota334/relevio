@@ -26,6 +26,7 @@ type opening struct {
 	folders []checkout
 	dirty   map[string][]change // uncommitted files of each folder, by its path
 	tops    map[string]string   // memo of checkoutOf
+	project *projectState       // nil when it keeps none
 	resumes []string            // the Resume line of every handoff, nil until asked for
 }
 
@@ -86,10 +87,20 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if err := o.gather(mainArg); err != nil {
 		return err
 	}
+	var why error
+	if o.project, why = o.readState(); why != nil {
+		o.notice("%v. The state of the project is not shown: tell the user.", why)
+	}
+	if o.project != nil && o.main != "" {
+		// All the branches of this run in one go: each round reads main's history.
+		if err := o.measure(append(o.project.branches(), o.branchNamesHere()...)); err != nil {
+			return err
+		}
+	}
 	if err := o.where(); err != nil {
 		return err
 	}
-	if err := o.showState(); err != nil {
+	if err := o.showState(o.project); err != nil {
 		return err
 	}
 	if err := o.baton(); err != nil {
@@ -252,6 +263,14 @@ func (o *opening) remote() {
 	default:
 		o.line("  remote: %s commit(s) to push, %s to pull", behindAhead[1], behindAhead[0])
 	}
+}
+
+// branchNamesHere is the branch checked out, if there is one that is not the main one.
+func (o *opening) branchNamesHere() []string {
+	if o.onMainLine() {
+		return nil
+	}
+	return []string{o.here}
 }
 
 // onMainLine: on the main branch, or on none, the handoff to continue is the

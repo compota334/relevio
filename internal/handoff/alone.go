@@ -174,7 +174,17 @@ func stateMissing(session string) ([]string, error) {
 	if err != nil || s == nil || !s.leads(session) {
 		return nil, err
 	}
-	return r.missingAtClose(s, session, "")
+	if err := r.loadRefs(); err != nil {
+		return nil, err
+	}
+	if err := r.resolveMain(""); err != nil {
+		return nil, err
+	}
+	v, err := r.reviewAll(s, session)
+	if err != nil {
+		return nil, err
+	}
+	return v.wrong, nil
 }
 
 // isRecorded says whether relevio saw the session start in this repository.

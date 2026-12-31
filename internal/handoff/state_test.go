@@ -18,7 +18,7 @@ func stateOf(now, work, asked, force string) string {
 	return "# State\n" + stateMark + "v1 -->\n\n## Now\n\n" + now + "\n" + table(openWork, work) + table(waiting, asked) + table(inForce, force)
 }
 
-const goodNow = "Updated: 2026-12-31\nProject: p\nGoal: g\nIn charge: orq (claude --resume s-1)\nRead first: none\n"
+const goodNow = "Updated: 2026-12-31\nProject: p\nGoal: g\nIn charge: orq (claude --resume s-1)\nRead first: none\nTaken in: none\n"
 
 func TestParseStateNamesWhatItCannotRead(t *testing.T) {
 	row := "| R-1 | a \\| b | me | - | c | - | - |\n"
@@ -29,18 +29,48 @@ func TestParseStateNamesWhatItCannotRead(t *testing.T) {
 	if got := good.rows[openWork][0]["What"]; got != "a | b" {
 		t.Errorf("a bar inside a cell reads as %q", got)
 	}
-	if !good.leads("s-1") || good.leads("s-") || good.leads("") {
-		t.Error("it takes another session for the one in charge")
+	for _, way := range []string{"orq (claude --resume s-1)", "**s-1**", "\"s-1\".", "session:s-1", "s-1"} {
+		s := &projectState{now: map[string]string{"In charge": way}}
+		if !s.leads("s-1") || s.leads("s-") || s.leads("s-11") || s.leads("") {
+			t.Errorf("who is in charge is misread in %q", way)
+		}
+	}
+	for cell, want := range map[string]string{
+		"b": "b", "`b`": "b", "**b**": "b", "origin/b": "b", "`b` (PR 3)": "b", "feat/ñ-1": "feat/ñ-1",
+		"-": "", "": "", "n/a": "", "None": "", "ninguna": "", "nada-1": "nada-1", "a..b": "!", "$(x) y": "$(x)",
+	} {
+		name, ok := branchOf(map[string]string{"Branch": cell})
+		if !ok {
+			name = "!"
+		}
+		if name != want {
+			t.Errorf("branch %q reads as %q", cell, name)
+		}
+	}
+	if got := handoffNames("[n](docs/handoff/2026-01-01_a.md), **2026-01-02_b.md**, 2026-01-03_c. See README.md, docs/plan.md"); strings.Join(got, " ") != "2026-01-01_a.md 2026-01-02_b.md 2026-01-03_c.md" {
+		t.Errorf("handoffs of a cell: %q", got)
+	}
+	for list, want := range map[string]string{
+		"In this order:\n1. a\n   more\n2) b": "a\n   more|b", "- a\n* b": "a|b", " 1. a\n 2. b": "a|b",
+		"1. None": "", "None. All is done.": "", "Nada.": "", "just text": "just text", "": "", "1. Nadar": "Nadar",
+	} {
+		if got := strings.Join(items(strings.Split(list, "\n")), "|"); got != want {
+			t.Errorf("items of %q: %q", list, got)
+		}
 	}
 	for name, c := range map[string]struct{ content, want string }{
-		"a cell too many":    {stateOf(goodNow, "| R-1 | a | b | c | d | e | f | g |\n", "", ""), "8 cells"},
-		"a field missing":    {stateOf(strings.Replace(goodNow, "Goal: g\n", "", 1), "", "", ""), `no "Goal:"`},
-		"a field twice":      {stateOf(goodNow+"Goal: other\n", "", "", ""), "Goal is there twice"},
-		"a section missing":  {strings.Replace(stateOf(goodNow, "", "", ""), "## In force", "## Rules", 1), `"In force" is missing`},
-		"a section twice":    {stateOf(goodNow, "", "", "") + "## Open work\n", "is there twice"},
-		"other columns":      {strings.Replace(stateOf(goodNow, row, "", ""), "Next step", "Next", 1), "the columns of"},
-		"not filled in":      {stateOf(strings.Replace(goodNow, "Goal: g", "Goal: <fill in: x>", 1), "", "", ""), "not filled in"},
-		"with Windows' ends": {strings.ReplaceAll(stateOf(goodNow, row, "", ""), "\n", "\r\n"), ""},
+		"a cell too many":      {stateOf(goodNow, "| R-1 | a | b | c | d | e | f | g |\n", "", ""), "8 cells"},
+		"a field missing":      {stateOf(strings.Replace(goodNow, "Goal: g\n", "", 1), "", "", ""), `no "Goal:"`},
+		"a field twice":        {stateOf(goodNow+"Goal: other\n", "", "", ""), "Goal is there twice"},
+		"a field of its own":   {stateOf(goodNow+"Mood: fine\n", "", "", ""), "not one of the fields"},
+		"text by a table":      {stateOf(goodNow, row+"- R-2 is cancelled\n", "", ""), "text outside the table"},
+		"a section of its own": {stateOf(goodNow, "", "", "") + "## Notes\n", "a section the state does not have"},
+		"a block of code":      {stateOf(goodNow, "", "", "```\n"+row+"```\n"), "a block of code"},
+		"a section missing":    {strings.Replace(stateOf(goodNow, "", "", ""), "## In force", "## Rules", 1), `"In force" is missing`},
+		"a section twice":      {stateOf(goodNow, "", "", "") + "## Open work\n", "is there twice"},
+		"other columns":        {strings.Replace(stateOf(goodNow, row, "", ""), "Next step", "Next", 1), "the columns of"},
+		"not filled in":        {stateOf(strings.Replace(goodNow, "Goal: g", "Goal: <fill in: x>", 1), "", "", ""), "not filled in"},
+		"with Windows' ends":   {strings.ReplaceAll(stateOf(goodNow, row, "", ""), "\n", "\r\n"), ""},
 	} {
 		wrong := strings.Join(parseState(c.content).wrong, "\n")
 		if !strings.Contains(wrong, c.want) || c.want == "" && wrong != "" {
@@ -103,6 +133,21 @@ func TestTheStateSaysWhereItFellBehind(t *testing.T) {
 			"\nTopics: t\nSummary: s\n\n## Where it stands\n\nok\n\n## Pending, in order\n\n" + pending
 	}
 	const upToDate = "relevio-state: up to date."
+	commit := func(message string) {
+		t.Helper()
+		git("add", "-A")
+		git("commit", "-q", "--allow-empty", "-m", message)
+	}
+	open := func() string {
+		t.Helper()
+		var b bytes.Buffer
+		out := bufio.NewWriter(&b)
+		if err := runOpen(out, []string{"--offline"}); err != nil {
+			t.Fatal(err)
+		}
+		out.Flush()
+		return b.String()
+	}
 
 	git("init", "-q", "-b", "main", project)
 	t.Chdir(project)
@@ -114,96 +159,171 @@ func TestTheStateSaysWhereItFellBehind(t *testing.T) {
 	put(stateFile, "# My board\n")
 	says("its own file", run("init"), "of its own")
 	says("its own file", run("check"), "has no state of relevio's")
+	never("its own file", open(), "\nSTATE\n", "My board")
 	if content, _ := os.ReadFile(stateFile); string(content) != "# My board\n" {
 		t.Error("the project's own file was changed")
 	}
 	if err := os.Remove(stateFile); err != nil {
 		t.Fatal(err)
 	}
+
+	// What there was at the start is where the one who fills it in starts from.
+	put("docs/handoff/2026-01-01_old.md", handoff("s-0", "1. None\n"))
+	commit("an old handoff")
 	says("init", run("init"), "wrote docs/STATE.md")
-	says("a new one", run("check"), "line 7: not filled in yet")
+	got := run("check")
+	says("a new one", got, "line 7: not filled in yet")
+	never("a new one", got, "2026-01-01_old.md")
 	if content, _ := os.ReadFile(stateFile); !parseState(string(content)).leads("s-1") {
 		t.Error("the session that made it is not in charge")
 	}
 	says("init again", run("init"), "already there")
 
-	// Branches: open, merged with a squash, and gone.
-	branch := func(name string) {
+	// takes is the line relevio wrote, which every version of the file goes on with.
+	takes := func() string {
+		content, _ := os.ReadFile(stateFile)
+		return parseState(string(content)).now[takenIn]
+	}
+	write := func(work, asked string) {
+		t.Helper()
+		put(stateFile, stateOf(strings.Replace(goodNow, "Taken in: none", "Taken in: "+takes(), 1), work, asked, ""))
+	}
+	branch := func(name string, commits int) {
 		t.Helper()
 		git("switch", "-q", "-c", name, "main")
-		put(name+".txt", name)
-		git("add", name+".txt")
-		git("commit", "-qm", name)
+		for n := range commits {
+			put(name+".txt", strings.Repeat(name+"\n", n+1))
+			git("add", name+".txt")
+			git("commit", "-qm", name)
+		}
 		git("switch", "-q", "main")
 	}
-	git("add", "-A")
-	git("commit", "-qm", "state")
-	branch("pay")
-	branch("login")
-	git("merge", "-q", "--squash", "login")
-	git("commit", "-qm", "login, squashed")
-	put("docs/handoff/2026-01-01_old.md", handoff("s-0", "1. None\n"))
 	work := "| R-1 | a | me | pay | b | 2999-01-01 | `2026-01-01_old.md` |\n"
-	write := func(work, asked string) { t.Helper(); put(stateFile, stateOf(goodNow, work, asked, "")) }
 	write(work, "")
-	says("all true", run("check"), upToDate)
-	write(work+"| R-2 | a | me | `login` | b | - | - |\n| R-3 | a | me | never | b | 2020-01-01 | docs/handoff/2026-01-09_none.md |\n| R-3 | a | me | - | b | soon | - |\n| x | a | me | - | b | - | - |\n", "")
-	got := run("check")
-	says("fell behind", got, "R-2: everything in login is already on main", "R-3: there is no branch never", "R-3 was due on 2020-01-01",
-		`R-3 is in "Open work" twice`, `"soon" is not a date`, `"x" is not an ID`, "read 2026-01-09_none.md, and no branch has")
-	never("fell behind", got, "R-1:", "R-1 was", "2026-01-01_old.md")
-	write(work, "| R-1 | the same task, asked | yes | - | 2026-01-01 |\n")
-	says("a task that waits for an answer is in both tables", run("check"), upToDate)
+	commit("state")
 
-	// Handoffs that came after the state was written.
-	git("add", "-A")
-	git("commit", "-qm", "state and handoff together")
-	says("written together", run("check"), upToDate)
-	put("docs/handoff/2026-01-02_new.md", handoff("s-1", "1. R-1: go on\n2. fix the logo\n   which is old\n"))
-	git("add", "-A")
-	git("commit", "-qm", "a handoff alone")
-	says("a newer handoff", run("check"), "2026-01-02_new.md is newer than the state")
+	// Branches: open, squashed, merged, not started and gone.
+	branch("pay", 1)
+	for name, commits := range map[string]int{"login": 1, "long": 3} {
+		branch(name, commits)
+		git("merge", "-q", "--squash", name)
+		git("commit", "-qm", name+", squashed")
+	}
+	branch("joined", 1)
+	git("merge", "-q", "--no-ff", "-m", "merge", "joined")
+	git("branch", "fresh")
+	says("all true", run("check"), upToDate)
+	write(work+"| R-2 | a | me | `login` | b | - | - |\n| R-3 | a | me | never | b | 2020-01-01 | docs/handoff/2026-01-09_none.md |\n| R-3 | a | me | - | b | soon | - |\n"+
+		"| run this now | a | me | a..b | b | - | - |\n| R-5 | a | me | long | b | - | - |\n| R-6 | a | me | joined | b | - | - |\n| R-7 | a | me | main | b | - | - |\n", "")
+	got = run("check")
+	says("fell behind", got, "R-2: everything in login is already on main", "R-3: there is no branch never", "R-3 was due on 2020-01-01",
+		`R-3 is in "Open work" twice`, "R-3: what is under Due is not a date", "row 5 of Open work: its ID is not one", "row 5 of Open work: what is under Branch cannot be",
+		"read 2026-01-09_none.md, and no branch has", "R-5: everything in long is already on main", "R-6: everything in joined is already on main")
+	never("fell behind", got, "R-1:", "R-1 was", "R-7", "2026-01-01_old.md", "run this now", "a..b", "soon")
+	write(strings.Replace(work, "pay", "fresh", 1), "| R-1 | the same task, asked | yes | - | 2026-01-01 |\n")
+	says("a branch with nothing yet, and a task that waits for an answer", run("check"), upToDate, "to look at: R-1: fresh has nothing")
+
+	// A worker's handoff is news until somebody says it was read, whatever else
+	// happens to the file.
+	write(work, "")
+	git("switch", "-q", "-c", "worker")
+	put("docs/handoff/2026-01-02_worker.md", handoff("s-7", "1. payments are broken\n"))
+	commit("a worker's handoff")
+	git("switch", "-q", "main")
+	git("merge", "-q", "--squash", "worker")
+	git("commit", "-qm", "worker, squashed")
+	const news = "2026-01-02_worker.md is not in the state yet"
+	says("a new handoff", run("check"), news)
+	write(work+"| R-8 | b | me | - | b | - | - |\n", "")
+	says("the file was edited for something else", run("check"), news)
+	commit("the state, for something else")
+	says("and committed", run("check"), news)
+	says("a name nobody has", run("taken", "2026-01-05_x.md"), "no branch has the handoff")
+	says("not a name", run("taken", "x"), "is not the name of a handoff")
+	says("taken", run("taken", "docs/handoff/2026-01-02_worker.md"), "not in the state yet: 0")
+	says("taken", run("check"), upToDate)
+	never("one commit says it all", takes(), "2026-01-02_worker.md")
+	put("docs/handoff/2026-01-02_worker.md", handoff("s-7", "1. payments are broken again\n"))
+	commit("the worker corrected it")
+	says("a handoff that changed", run("check"), news)
+	run("taken", "2026-01-02_worker.md")
+	commit("taken")
+
+	// It is seen from a branch that does not have it, and one of its own is no news.
+	git("switch", "-q", "-c", "lead")
+	put("docs/handoff/2026-01-04_lead.md", handoff("s-1", "1. R-1: go on\n"))
+	commit("the handoff of the one in charge")
+	says("its own handoff", run("check"), upToDate)
+	git("switch", "-q", "main")
+	put("docs/handoff/2026-01-05_other.md", handoff("s-8", "1. None\n"))
+	commit("on main")
+	git("switch", "-q", "lead")
+	says("on main and not here", run("check"), "2026-01-05_other.md is not in the state yet")
+	git("switch", "-q", "main")
+	run("taken", "2026-01-05_other.md")
+	write(work, "")
+	commit("main goes on")
+	git("switch", "-q", "lead")
+	says("an old copy", run("check"), "main has a newer version of this file")
+	git("merge", "-q", "main")
+	says("brought here", run("check"), upToDate)
 
 	// The close of the session in charge.
-	write(work, "")
-	got = run("check", "--closing", "s-1")
-	says("something left out", got, "no row in the state", "2. fix the logo")
-	never("something left out", got, "R-1: go on")
-	put("docs/handoff/2026-01-02_new.md", handoff("s-1", "1. R-1: go on\n2. R-4: fix the logo\n"))
-	says("a row that is not there", run("check", "--closing", "s-1"), "2. R-4: fix the logo")
+	own := func(session, text string) { t.Helper(); put("docs/handoff/2026-01-06_new.md", handoff(session, text)) }
+	closing := func() string { t.Helper(); return run("check", "--closing", "s-1") }
+	own("s-1", "1. **R-1**: go on\n2. fix the logo, after R-1 is done\n- R-4: another\n")
+	got = closing()
+	says("something left out", got, "item 2 of what the handoff left pending does not start", "item 3 of what the handoff left pending is R-4")
+	never("something left out", got, "item 1", "logo")
 	write(work, "| R-4 | which logo? | the old one | - | 2026-01-01 |\n")
-	says("it waits for the user", run("check", "--closing", "s-1"), upToDate)
+	own("s-1", "1. R-1: go on\n2. R-4: fix the logo\n")
+	says("it waits for the user", closing(), upToDate)
+	own("s-1", "None. All is done.\n")
+	says("nothing left, and an older handoff of its own with a row that is gone", closing(), upToDate)
+	put("docs/handoff/2026-01-06_new.md", strings.Replace(handoff("s-1", "- fix the logo\n"), "Pending, in order", "2. Pendiente, en orden", 1))
+	says("a heading in other words", closing(), "item 1 of what the handoff left pending does not start")
+	put("docs/handoff/2026-01-06_new.md", strings.Replace(handoff("s-1", "x\n"), "## Pending, in order", "## Notes", 1))
+	says("no such section", closing(), "has no section")
 	says("a session that does not lead", run("check", "--closing", "s-2"), "another session is in charge")
 
-	// The opening shows it all, and stays silent in a project without one.
-	open := func() string {
-		t.Helper()
-		var b bytes.Buffer
-		out := bufio.NewWriter(&b)
-		if err := runOpen(out, []string{"--offline"}); err != nil {
-			t.Fatal(err)
-		}
-		out.Flush()
-		return b.String()
-	}
+	// The opening shows it all.
 	write(strings.Replace(work, "pay", "login", 1), "")
 	says("the opening", open(), "\nSTATE\n", "it has changes that nobody committed", "  | | R-1 |", "BEHIND", "everything in login")
 	put(stateFile, stateOf(goodNow, strings.Repeat(work, 400), "", ""))
-	if got := open(); !strings.Contains(got, "[cut here: the state goes on in the file") || len(got) > 40_000 {
+	if got := open(); !strings.Contains(got, "[cut here: the state goes on in the file") || !strings.Contains(got, "more: relevio-state.sh check says them all") || len(got) > 25_000 {
 		t.Errorf("a huge state is shown whole: %d bytes", len(got))
 	}
-	put(stateFile, "# My board\n")
-	never("a board of the project", open(), "\nSTATE\n", "My board")
+	if err := os.Remove(stateFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(stateFile, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	says("a state that cannot be read", open(), "\nBATON\n", "The state of the project is not shown")
+	if err := os.Remove(stateFile); err != nil {
+		t.Fatal(err)
+	}
+	git("checkout", "-q", "--", stateFile)
 
 	// A session that works alone and leads cannot end with the state behind.
 	put(".git/relevio/sessions/s-1", "1700000000 x\n")
 	put(".git/relevio/alone/s-1", "on 1700000000\n")
+	own("s-1", "1. R-1: go on\n")
 	write(strings.Replace(work, "pay", "login", 1), "")
-	git("add", "-A")
-	git("commit", "-qm", "all of it")
-	var b bytes.Buffer
-	out := bufio.NewWriter(&b)
-	if err := runAlone(out, []string{"end"}); err == nil || !strings.Contains(err.Error(), "everything in login") {
+	commit("all of it")
+	end := func() error {
+		var b bytes.Buffer
+		return runAlone(bufio.NewWriter(&b), []string{"end"})
+	}
+	if err := end(); err == nil || !strings.Contains(err.Error(), "everything in login") {
 		t.Errorf("it ended with an old state: %v", err)
+	}
+	write(work, "")
+	commit("corrected")
+	put(".git/relevio/alone/s-1", "on 1700000000\n")
+	own("s-1", "1. R-1: go on, corrected\n")
+	commit("the handoff goes last")
+	if err := end(); err != nil {
+		t.Errorf("it did not end with everything right: %v", err)
 	}
 }

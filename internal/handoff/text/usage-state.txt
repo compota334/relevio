@@ -2,7 +2,13 @@ relevio-state.sh: the project's state in one file, docs/STATE.md, for a project 
 
 Usage: relevio-state.sh init
        relevio-state.sh check [--closing <session-id>] [--main <ref>]
+       relevio-state.sh taken <handoff> [<handoff> ...]
   init     writes an empty one. The project has the mode from then on: relevio-open.sh shows it, and says where it fell
            behind. Deleting the file ends the mode.
   check    says what is old, repeated or malformed in it, and fails if anything is. With --closing, also what the
-           handoff of that session left pending and has no row here.
+           newest handoff of that session left pending and has no row here.
+  taken    what these handoffs left pending and decided is in the state now. Until then they are named as new.
+
+The file holds only what is true now: what is done or replaced is deleted, and stays in git and in docs/handoff/. Whether a
+branch was merged is not written: relevio works it out. An ID looks like R-12, and is never used again for something else.
+Only the session under "In charge" writes in it.
