@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"io/fs"
 	"os"
@@ -28,6 +29,8 @@ type catalog struct {
 	// Copies left out because a newer one of the same handoff was read. Counted
 	// and shown: a skip nobody can see once hid 63 sessions.
 	superseded int
+	// Files left out because they are another name of one that is listed.
+	renamed []string
 	// Malformed handoffs that exist only on other people's branches.
 	needsFix []string
 }
@@ -211,7 +214,8 @@ func (r *repo) loadCatalog() (*catalog, error) {
 		return nil, err
 	}
 	cat := &catalog{}
-	indexed, parsed := map[identity]bool{}, map[string]bool{}
+	parsed := map[string][]identity{} // the sessions read at each path
+	sessions := map[identity][]listed{}
 	var bad []refused
 	for _, c := range copies {
 		content, err := r.read(c.place)
@@ -223,33 +227,135 @@ func (r *repo) loadCatalog() (*catalog, error) {
 			bad = append(bad, refused{c, err.Error(), !safeName.MatchString(filepath.Base(c.path)), looseIdentity(content)})
 			continue
 		}
-		parsed[c.path] = true
 		// The same session at five branch tips is one session.
-		if !indexed[rec.identity()] {
-			indexed[rec.identity()] = true
+		if id := rec.identity(); !slices.Contains(parsed[c.path], id) {
+			parsed[c.path] = append(parsed[c.path], id)
 			rec.copy = c.place
-			cat.records = append(cat.records, rec)
+			sessions[id] = append(sessions[id], listed{rec, c.id})
 		}
 	}
-	return cat, r.judge(cat, bad, indexed, parsed)
+	for _, files := range sessions {
+		if len(files) > 1 {
+			if files, err = r.withoutOldNames(cat, files); err != nil {
+				return nil, err
+			}
+		}
+		for _, f := range files {
+			cat.records = append(cat.records, f.record)
+		}
+	}
+	slices.SortFunc(cat.records, func(a, b record) int {
+		return cmp.Or(strings.Compare(a.path, b.path), strings.Compare(a.session, b.session), strings.Compare(a.dev, b.dev), strings.Compare(a.date, b.date))
+	})
+	slices.Sort(cat.renamed)
+	cat.renamed = slices.Compact(cat.renamed)
+	return cat, r.judge(cat, bad, sessions, parsed)
+}
+
+// listed is a handoff read well, with the hash of its content.
+type listed struct {
+	record
+	id string
+}
+
+// withoutOldNames takes, from the files of one session, those that are another one of
+// them under an old name. One session may write two handoffs, and two may be given
+// the same name, so a file is left out only on proof: it has the same content as
+// another, or the integration branch replaced its name and has the session under a
+// new one. Without proof both are listed: a row too many can be seen.
+func (r *repo) withoutOldNames(cat *catalog, files []listed) ([]listed, error) {
+	onMain, err := r.pathsOnMain()
+	if err != nil {
+		return nil, err
+	}
+	gone, err := r.droppedFromMain()
+	if err != nil {
+		return nil, err
+	}
+	moved := slices.ContainsFunc(files, func(f listed) bool { return onMain[f.path] })
+	// Of two names, main's is the one to list, and then the one in this folder.
+	rank := func(f listed) int {
+		switch {
+		case onMain[f.path]:
+			return 0
+		case f.copy.blob == "":
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(files, func(a, b listed) int { return rank(a) - rank(b) })
+	seen := map[string]bool{}
+	var kept []listed
+	for _, f := range files {
+		if seen[f.id] || moved && gone[f.path] && !onMain[f.path] {
+			cat.renamed = append(cat.renamed, filepath.Base(f.path))
+			continue
+		}
+		seen[f.id] = true
+		kept = append(kept, f)
+	}
+	return kept, nil
+}
+
+// pathsOnMain are the handoffs the integration branch has now.
+func (r *repo) pathsOnMain() (map[string]bool, error) {
+	paths := map[string]bool{}
+	if r.mainID == "" {
+		return paths, nil
+	}
+	list, err := r.handoffsAt(r.mainID)
+	for _, p := range list {
+		paths[p.path] = true
+	}
+	return paths, err
+}
+
+// droppedFromMain are the handoffs the integration branch once deleted or renamed, in
+// a merge too.
+func (r *repo) droppedFromMain() (map[string]bool, error) {
+	if r.dropped != nil || r.mainID == "" {
+		return r.dropped, nil
+	}
+	out, err := log(r.top, r.mainID, "--full-history", "-m", "--no-renames", "--diff-filter=D", "--format=", "--name-only", "-z", "--", ":(top,literal)"+folder)
+	if err != nil {
+		return nil, base.Failf("git could not read which handoffs %s dropped: %v", base.Safe(r.main), err)
+	}
+	r.dropped = map[string]bool{}
+	for name := range strings.SplitSeq(out, "\x00") {
+		r.dropped[strings.TrimSpace(name)] = true
+	}
+	return r.dropped, nil
 }
 
 // judge decides about the copies that failed, once every copy has been seen: the
 // same handoff sits at several branch tips, and a stale branch may still carry
 // an old copy of one that has since been migrated. A copy is excused when
-//   - it is a session already indexed, in an older format;
+//   - the same session was read from the same file on another branch;
 //   - it has no full identity and the same file was read from another branch. A
 //     handoff without those lines predates relevio's header, so it cannot be
 //     somebody's current session;
 //   - its content was once the integration branch's version of the file, since
-//     replaced there. Git answers that exactly, so nothing has to be guessed.
+//     replaced there, or dropped with its session listed under another name. Git
+//     answers that exactly, so nothing has to be guessed.
 //
-// Anything else is a malformed handoff. One with a full identity is never
+// One changed on disk and not committed is never an older copy: it is being written
+// now. Nor is one excused because its session is listed from another file: that hid
+// a second handoff. Anything else is a malformed handoff. One with a full identity is never
 // excused for its path alone: that would hide another person's session.
-func (r *repo) judge(cat *catalog, bad []refused, indexed map[identity]bool, parsed map[string]bool) error {
+func (r *repo) judge(cat *catalog, bad []refused, sessions map[identity][]listed, parsed map[string][]identity) error {
 	var left []refused
+	writing := map[string]bool{}
+	shallow, _ := base.Git(r.top, "rev-parse", "--is-shallow-repository")
 	for _, b := range bad {
-		if indexed[b.identity] || (!b.complete() && parsed[b.path]) {
+		id, now, err := r.asCommitted(b.copied)
+		if err != nil {
+			return err
+		}
+		if b.id = id; now {
+			writing[b.path] = true
+		}
+		here := parsed[b.path]
+		if !now && (slices.Contains(here, b.identity) || !b.complete() && len(here) > 0) {
 			cat.superseded++
 		} else {
 			left = append(left, b)
@@ -258,20 +364,20 @@ func (r *repo) judge(cat *catalog, bad []refused, indexed map[identity]bool, par
 	// One git per copy still in doubt, side by side: they are few.
 	var ask []int
 	for i, b := range left {
-		if b.blob == "" || b.badName || r.mainID == "" {
+		if b.badName || r.mainID == "" || b.blob == "" && writing[b.path] {
 			continue
 		}
 		now, err := r.blobAt(r.mainID, b.path)
 		if err != nil {
 			return err
 		}
-		if now != "" && now != b.blob {
+		if now != b.id && (now != "" || len(sessions[b.identity]) > 0) {
 			ask = append(ask, i)
 		}
 	}
 	replaced := make([]bool, len(left))
 	if err := each(len(ask), func(i int) (err error) {
-		replaced[ask[i]], err = r.wasOnMain(left[ask[i]].place)
+		replaced[ask[i]], err = r.wasOnMain(left[ask[i]].copied)
 		return err
 	}); err != nil {
 		return err
@@ -301,6 +407,10 @@ func (r *repo) judge(cat *catalog, bad []refused, indexed map[identity]bool, par
 		if err != nil {
 			return err
 		}
+		if mine && shallow == "true" && !writing[b.path] && len(sessions[b.identity]) > 0 {
+			reason += " (its session is listed from another file, and this clone does not have the whole history, so relevio cannot tell whether this is an old copy: git fetch --unshallow)"
+			mine = false
+		}
 		if mine {
 			ours = append(ours, reason)
 		} else {
@@ -313,15 +423,41 @@ func (r *repo) judge(cat *catalog, bad []refused, indexed map[identity]bool, par
 	return nil
 }
 
-// wasOnMain: --raw lists ":oldmode newmode oldid newid status" for every change
+// asCommitted is the hash git has for a copy, and whether it is being written: on
+// disk, with changes that are not committed. Git is asked for those, because a file
+// committed with Windows line endings is clean and still has another hash on disk.
+func (r *repo) asCommitted(c copied) (id string, writing bool, err error) {
+	if c.blob != "" {
+		return c.id, false, nil
+	}
+	head, err := r.objects.commit("HEAD")
+	if err != nil || head == "" { // no commits yet
+		return c.id, err == nil, err
+	}
+	committed, err := r.blobAt(head, c.path)
+	if err != nil || committed == c.id {
+		return c.id, false, err
+	}
+	changed, err := base.Git(r.top, "status", "--porcelain", "--ignored", "--untracked-files=all", "--", ":(top,literal)"+c.path)
+	if err != nil {
+		return "", false, base.Failf("git could not say whether %s has changes: %v", base.Safe(c.path), err)
+	}
+	if committed == "" || changed != "" {
+		return c.id, true, nil
+	}
+	return committed, false, nil
+}
+
+// wasOnMain: --full-history, or git skips the side of a merge where the file came and
+// went. --raw lists ":oldmode newmode oldid newid status" for every change
 // to the path in the integration branch's history.
-func (r *repo) wasOnMain(p place) (bool, error) {
-	out, err := log(r.top, r.mainID, "--no-abbrev", "--format=", "--raw", "--", ":(top,literal)"+p.path)
+func (r *repo) wasOnMain(p copied) (bool, error) {
+	out, err := log(r.top, r.mainID, "--full-history", "--no-abbrev", "--format=", "--raw", "--", ":(top,literal)"+p.path)
 	if err != nil {
 		return false, base.Failf("git could not read the history of %s: %v", base.Safe(p.path), err)
 	}
 	for line := range strings.Lines(out) {
-		if f := base.Words(line); len(f) > 3 && (f[2] == p.blob || f[3] == p.blob) {
+		if f := base.Words(line); len(f) > 3 && (f[2] == p.id || f[3] == p.id) {
 			return true, nil
 		}
 	}

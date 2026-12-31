@@ -1044,6 +1044,8 @@ out="$(printf '{"transcript_path":"%s","session_id":"relevio-test-%s-plughard"}'
   | jq -r '.hookSpecificOutput.additionalContext // ""')"
 check "plugin-on-claude: hard close-out keeps /rename" \
   "$(contains "$out" '/rename DD-MM-YY')" "yes"
+check "plugin-on-claude: ... only when nothing of the session is running or waiting" \
+  "$(contains "$out" 'it comes last: only with nothing of it running and no question of it waiting')" "yes"
 check "plugin-on-claude: hard close-out namespaced kickoff present" \
   "$(contains "$out" "'/relevio:kickoff'")" "yes"
 # INDEX.md is generated since v0.22, so the close-out must send the agent to

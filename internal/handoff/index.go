@@ -74,6 +74,14 @@ func runIndex(out *bufio.Writer, args []string) error {
 	} else if n > 1 {
 		fmt.Fprintf(out, ", %d older copies superseded by a newer version and left out", n)
 	}
+	if n := len(cat.renamed); n > 0 {
+		shown := cat.renamed[:min(n, 3)]
+		more := ""
+		if n > len(shown) {
+			more = fmt.Sprintf(" and %d more", n-len(shown))
+		}
+		fmt.Fprintf(out, ", %d file(s) left out (%s%s): their session is listed from another file, and they have its content or %s removed them", n, strings.Join(shown, ", "), more, base.Safe(r.mainName))
+	}
 	if n := len(cat.needsFix); n > 0 {
 		fmt.Fprintf(out, ", %d malformed handoff(s) on other developers' branches left out and listed under Needs fixing", n)
 	}
