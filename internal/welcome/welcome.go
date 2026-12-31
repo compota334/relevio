@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -26,15 +27,15 @@ type Change struct {
 // News are the changes of every version, newest first, as news.md has them.
 func News() []Change {
 	var list []Change
-	version := ""
+	of := ""
 	for line := range strings.Lines(strings.ReplaceAll(news, "\r\n", "\n")) {
 		line = strings.TrimSpace(line)
 		if v, is := strings.CutPrefix(line, "## "); is {
-			version = v
+			of = v
 		} else if text, is := strings.CutPrefix(line, "- act: "); is {
-			list = append(list, Change{version, true, text})
+			list = append(list, Change{of, true, text})
 		} else if text, is := strings.CutPrefix(line, "- new: "); is {
-			list = append(list, Change{version, false, text})
+			list = append(list, Change{of, false, text})
 		}
 	}
 	return list
@@ -105,7 +106,8 @@ func Shown(dir string) error {
 	if err != nil {
 		return err
 	}
-	for _, file := range []string{filepath.Join(state, mark), onComputer()} {
+	// This clone last: while it is not written, it all comes up again.
+	for _, file := range []string{onComputer(), filepath.Join(state, mark)} {
 		if Older(base.Version, read(file)) {
 			continue // a newer one was here
 		}
@@ -121,11 +123,17 @@ func Shown(dir string) error {
 
 const mark = "welcomed"
 
+// version is all that is read back from a mark, since it is shown.
+var version = regexp.MustCompile(`^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$`)
+
 func onComputer() string {
 	return base.EnvPath("XDG_CACHE_HOME", base.HomeDir()+"/.cache") + "/relevio/" + mark
 }
 
 func read(file string) string {
 	b, _ := os.ReadFile(file)
-	return strings.TrimSpace(string(b))
+	if v := strings.TrimSpace(string(b)); version.MatchString(v) {
+		return v
+	}
+	return ""
 }

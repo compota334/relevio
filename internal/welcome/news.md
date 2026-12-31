@@ -19,7 +19,7 @@ Every version that is published has its entry.
 - new: Closing a session stops what it left running, or hands it over to the next one.
 
 ## 0.29.0
-- new: The encrypted copy of your conversations can keep its keys in the system's keychain, with nothing to type.
+- new: The encrypted copy of your conversations, if you set it up, can keep its keys in the system's keychain, with nothing to type.
 
 ## 0.28.0
 - new: The encrypted copy works on Windows too.
@@ -31,4 +31,4 @@ Every version that is published has its entry.
 - new: A session that stopped halfway is named in the next one, with the command that reopens it.
 
 ## 0.25.0
-- new: An encrypted copy of every conversation, which Claude Code cannot delete.
+- new: If you set it up, an encrypted copy of every Claude Code conversation, kept even when Claude Code deletes the original.

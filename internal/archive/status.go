@@ -210,21 +210,65 @@ func (a *archive) cmdNotice([]string) error {
 	return nil
 }
 
-// notice is the one line for the session start's notice slot, or nothing. A
-// background run cannot speak, so this speaks for it.
-func (a *archive) notice() string {
+// ailment is what is wrong with the archive, or empty: as the notice says it to the
+// agent, and in the words the welcome shows the user.
+type ailment struct{ notice, plain string }
+
+func (a *archive) ailing() ailment {
+	const tell = ". Tell the user in one line."
 	err := a.checkHome()
 	if err == nil && a.isSetUp() {
 		err = a.checkWritable()
 	}
 	if err != nil {
-		return "ARCHIVE FAILING: " + cut(safeMessage(err.Error()), 200) + ". Tell the user in one line."
+		what := cut(safeMessage(err.Error()), 200)
+		return ailment{"ARCHIVE FAILING: " + what + tell, "failing: " + what}
+	}
+	if a.isOff() {
+		return ailment{}
+	}
+	if a.pulling() {
+		return ailment{"ARCHIVE FAILING: " + pullUnfinished + tell, "stopped: " + pullUnfinished}
+	}
+	if !a.isSetUp() {
+		return ailment{}
+	}
+	if exists(a.keyFile("main.key")) {
+		return ailment{"ARCHIVE USES INSECURE TEST KEYS: its main key is stored unprotected" + tell, "its key is stored without protection"}
+	}
+	at := number(a.statusField("at"))
+	switch a.statusField("state") {
+	case "fail":
+		since, what := localTime(at), cut(safeMessage(a.statusField("message")), 150)
+		return ailment{fmt.Sprintf("ARCHIVE FAILING since %s: %s. Tell the user in one line; the details are in: %s status", since, what, a.self),
+			"failing since " + since + ": " + what}
+	case "running":
+		if !base.Alive(int(number(a.statusField("pid")))) {
+			return ailment{"ARCHIVE INTERRUPTED: the last archiving run stopped before finishing; the next one resumes it. Tell the user in one line only if they ask about the archive.",
+				"the last run stopped halfway; the next one goes on from there"}
+		}
+	case "ok":
+		// The copy, only when the archive itself has nothing to say.
+		if a.stepField("remote", "state") == "fail" {
+			what := cut(safeMessage(a.stepField("remote", "message")), 150)
+			return ailment{"ARCHIVE COPY FAILING: " + what + ". Tell the user in one line; details: " + a.self + " remote status", "on here, but the copy elsewhere is failing: " + what}
+		}
+		if time.Since(time.Unix(at, 0)) > week {
+			return ailment{"ARCHIVE STALE: no archiving run has succeeded in over a week. Tell the user in one line; the details are in: " + a.self + " status",
+				"nothing was kept in over a week"}
+		}
+	}
+	return ailment{}
+}
+
+// notice is the one line for the session start's notice slot, or nothing. A
+// background run cannot speak, so this speaks for it.
+func (a *archive) notice() string {
+	if t := a.ailing(); t.notice != "" {
+		return t.notice
 	}
 	if a.isOff() {
 		return ""
-	}
-	if a.pulling() {
-		return "ARCHIVE FAILING: " + pullUnfinished + ". Tell the user in one line."
 	}
 	if !a.isSetUp() {
 		if a.setsItselfUp() || !firstToday() {
@@ -235,30 +279,9 @@ func (a *archive) notice() string {
 		}
 		return "ARCHIVE NOT SET UP: relevio is not archiving this machine's conversations yet. Tell the user in one line that they can set it up in their own terminal with: " + a.self + " setup (or 'off' to stop this notice). Never run setup yourself: it asks for a passphrase."
 	}
-	if exists(a.keyFile("main.key")) {
-		return "ARCHIVE USES INSECURE TEST KEYS: its main key is stored unprotected. Tell the user in one line."
-	}
 	if a.stepField("keychain", "state") == "new" {
 		a.stepStatus("keychain", "ok", "")
 		return "ARCHIVE ON: relevio now keeps an encrypted copy of this machine's conversations in " + a.home + ", with its keys in the computer's keychain. Tell the user in one line, and that a copy off this machine is up to them (you can walk them through it: " + a.self + " guide)."
-	}
-	at := number(a.statusField("at"))
-	switch a.statusField("state") {
-	case "fail":
-		return fmt.Sprintf("ARCHIVE FAILING since %s: %s. Tell the user in one line; the details are in: %s status",
-			localTime(at), cut(safeMessage(a.statusField("message")), 150), a.self)
-	case "running":
-		if !base.Alive(int(number(a.statusField("pid")))) {
-			return "ARCHIVE INTERRUPTED: the last archiving run stopped before finishing; the next one resumes it. Tell the user in one line only if they ask about the archive."
-		}
-	case "ok":
-		// The copy, only when the archive itself has nothing to say.
-		if a.stepField("remote", "state") == "fail" {
-			return "ARCHIVE COPY FAILING: " + cut(safeMessage(a.stepField("remote", "message")), 150) + ". Tell the user in one line; details: " + a.self + " remote status"
-		}
-		if time.Since(time.Unix(at, 0)) > week {
-			return "ARCHIVE STALE: no archiving run has succeeded in over a week. Tell the user in one line; the details are in: " + a.self + " status"
-		}
 	}
 	return ""
 }

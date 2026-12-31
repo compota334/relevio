@@ -3,11 +3,14 @@ package handoff
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -17,7 +20,7 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	dir := t.TempDir()
 	for name, value := range map[string]string{
 		"XDG_CACHE_HOME": filepath.Join(dir, "cache"), "RELEVIO_HOME": filepath.Join(dir, "archive"),
-		"CLAUDE_CONFIG_DIR": filepath.Join(dir, "cfg"), "GIT_CONFIG_GLOBAL": os.DevNull,
+		"CLAUDE_CONFIG_DIR": filepath.Join(dir, "cfg"), "CLAUDE_CODE_SESSION_ID": "s-1", "GIT_CONFIG_GLOBAL": os.DevNull,
 	} {
 		t.Setenv(name, value)
 	}
@@ -59,7 +62,7 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	t.Chdir(project)
 
 	first := show("--due")
-	has(first, "Your work goes from one session to the next", "✅ Handing over", "○  Encrypted copy   off.", "○  Working alone", "○  Project state")
+	has(first, "Your work goes from one session to the next", "✅ Handing over", "○  Encrypted copy   off: nothing is encrypted yet", "relevio-state.sh init", "○  Working alone", "○  Project state")
 	has(show("--due"), "Say nothing about it")
 	if again := show(); again != first {
 		t.Errorf("asked for, it is not the same: %s", again)
@@ -78,12 +81,35 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	has(show(), "with 2 sessions kept", "✅ Working alone", "✅ Project state", "docs/handoff/INDEX.md is in git and no longer updated")
 	news := show("--due")
 	has(news, "relevio went from 0.25.0 to "+base.Version, "FOR YOU TO DO", "INDEX.md is in git", "NEW", "more, of older versions")
-	if strings.Contains(news, "You do not have to do anything") {
+	if strings.Contains(news, "The update asks nothing of you") {
 		t.Error("it says there is something to do, and that there is not")
 	}
 	git("config", "relevio.publishIndex", "true")
 	put(".git/relevio/welcomed", "0.25.0\n")
-	has(show("--due"), "You do not have to do anything")
+	has(show("--due"), "The update asks nothing of you")
+
+	// An archive that is failing is never shown as fine.
+	status := filepath.Join(dir, "archive", "status")
+	for _, c := range []struct{ run, remote, want string }{
+		{"fail", "", "failing since"}, {"ok", "fail", "the copy elsewhere is failing"}, {"ok", "ok", "here and elsewhere. Nothing to do"}, {"ok", "", "only on this computer"},
+	} {
+		put(filepath.Join(dir, "archive", "config"), "format=1\nremote_kind=folder\n")
+		put(status, "state "+c.run+"\nat "+strconv.FormatInt(time.Now().Unix(), 10)+"\nmessage disk full\n")
+		put(filepath.Join(dir, "archive", "remote.status"), "state "+c.remote+"\nmessage disk full\n")
+		put(".git/relevio/welcomed", "0.25.0\n")
+		news := show("--due")
+		has(news, c.want)
+		if wrong := c.run == "fail" || c.remote == "fail"; wrong != strings.Contains(news, "needs attention") || wrong && strings.Contains(news, "asks nothing of you") {
+			t.Errorf("run %q, copy %q: %s", c.run, c.remote, news)
+		}
+	}
+
+	// What could not be printed was not shown.
+	put(".git/relevio/welcomed", "0.25.0\n")
+	if err := runWelcome(bufio.NewWriter(broken{}), []string{"--due"}); err == nil {
+		t.Error("it did not notice that nothing got out")
+	}
+	has(show("--due"), "relevio went from 0.25.0")
 
 	other := filepath.Join(dir, "other")
 	git("init", "-qb", "main", other)
@@ -92,3 +118,7 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 		t.Errorf("a second project gets the whole welcome: %s", got)
 	}
 }
+
+type broken struct{}
+
+func (broken) Write([]byte) (int, error) { return 0, errors.New("nobody there") }
