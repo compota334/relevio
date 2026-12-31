@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md 1031ef38da41. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md c88b9e7eec7b. If they differ, the English one is right. -->
 # Perguntas frequentes sobre o relevio
 
 Parte da documentação do [relevio](README.pt-BR.md). O site usa esta página como ela está.
@@ -14,6 +14,18 @@ O Claude Code apaga toda conversa mais antiga que `cleanupPeriodDays`, que por p
 anos); o relevio faz isso por você e diz qual era o valor anterior. Um bug do Claude Code
 ainda em aberto pode apagar algumas conversas mesmo assim, por isso o relevio também oferece
 um [histórico criptografado](../archive.md) que guarda uma cópia de cada uma.
+
+### Como faço backup das minhas conversas do Claude Code?
+
+Com o relevio, diga "configure a cópia criptografada". Ele começa pelas que você já tem e
+adiciona cada nova quando a sessão dela termina. Elas são criptografadas no seu
+computador e guardadas em `~/.relevio/`. Se você quiser, uma
+cópia vai também para o seu próprio Google Drive, Dropbox, Backblaze B2 ou S3. Você digita duas
+chaves, uma única vez, no seu próprio terminal: uma frase secreta para o dia a dia e uma chave de
+recuperação para o caso de você esquecê-la. Se você perder as duas, ninguém consegue abrir o
+backup, nem o próprio relevio. Uma conversa perdida volta com um comando, e `claude --resume` a
+abre de novo. É opcional e fica desligado até você pedir
+([detalhes](../archive.md)).
 
 ### Como desativo a compactação automática (auto-compact) no Claude Code?
 
@@ -41,16 +53,25 @@ tokens a cada 10%, mais ou menos, e em 80% faz com que ele encerre a sessão com
 
 Termine a sessão com um handoff: um arquivo com data em `docs/handoff/` com o que foi
 feito (com os hashes dos commits), o que falta e por quê. A próxima sessão começa
-com `/kickoff`, que lê esse handoff antes de mexer no código e continua a partir dele.
+com `/relevio:kickoff`, que lê esse handoff antes de mexer no código e continua a partir dele.
 A conversa antiga também pode ser reaberta com
-`claude --resume <session-id>`, e `/revisit <topic>` a encontra para você.
+`claude --resume <session-id>`, e `/relevio:revisit <topic>` a encontra para você.
 
-### Funciona para uma equipe?
+### Alguém da minha equipe pode continuar de onde minha sessão parou?
 
-Sim. Cada branch é uma raia com seus próprios handoffs, um quadro mostra quem tem
-trabalho aberto e onde, e o agente avisa quando outra branch aberta muda os arquivos que
-ele está prestes a editar. Veja
+Sim. Seu handoff é um arquivo no repositório, então, depois que ele é enviado (push), a pessoa da
+sua equipe o tem. Quando ela abre uma sessão na sua branch com `/relevio:kickoff`, o agente dela o
+lê e continua dali. Cada branch tem seus próprios handoffs, um quadro mostra quem tem trabalho
+aberto e onde, e o agente avisa quando outra branch aberta muda os arquivos que ele está prestes a
+editar. Veja
 [docs/teams.md](../teams.md).
+
+### Posso compartilhar minhas conversas com minha equipe?
+
+Não com o relevio. O que a equipe compartilha é o handoff: o que foi feito, o que falta, o que foi
+decidido e por quê. A conversa completa fica no seu computador, e o backup criptografado dela
+também, a menos que você o envie para a sua própria nuvem. Uma conversa pode conter senhas e
+dados privados que um agente leu pelo caminho, por isso o relevio não a publica.
 
 ### Funciona com o ZCode ou com modelos GLM?
 

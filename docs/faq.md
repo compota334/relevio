@@ -15,6 +15,17 @@ open Claude Code bug can still delete some conversations, so relevio also
 offers an [encrypted archive](archive.md) that keeps a
 copy of each one.
 
+### How do I back up my Claude Code conversations?
+
+With relevio, say "set up the encrypted copy". It starts with the ones you
+already have, and adds each new one when its session ends. They are encrypted on your
+computer and kept in `~/.relevio/`. If you want, a
+copy also goes to your own Google Drive, Dropbox, Backblaze B2 or S3. You type two keys, once,
+in your own terminal: a passphrase for every day, and a recovery key in case you forget it. If
+you lose both, nobody can open the backup, relevio included. A lost conversation comes back
+with one command, and `claude --resume` opens it again. It is optional and off until you ask
+([details](archive.md)).
+
 ### How do I turn off auto-compact in Claude Code?
 
 Claude Code has three automatic compactions: `autoCompactEnabled` (when the
@@ -41,16 +52,24 @@ with a written handoff while there is still room to do it well.
 
 End the session with a handoff: a dated file in `docs/handoff/` with what was
 done (with commit hashes), what is pending and why. The next session opens
-with `/kickoff`, which reads that handoff before touching code and goes on
+with `/relevio:kickoff`, which reads that handoff before touching code and goes on
 from it. The old conversation itself stays reopenable with
-`claude --resume <session-id>`, and `/revisit <topic>` finds it for you.
+`claude --resume <session-id>`, and `/relevio:revisit <topic>` finds it for you.
 
-### Does it work for a team?
+### Can a teammate go on from where my session stopped?
 
-Yes. Each branch is a lane with its own handoffs, a board shows who
-has open work where, and the agent tells you when another open branch changes
-the files it is about to edit. See
+Yes. Your handoff is a file in the repo, so once it is pushed your teammate has it. When
+they open a session on your branch with `/relevio:kickoff`, their agent reads it and goes on
+from there. Each branch has its own handoffs, a board shows who has open work and where, and
+the agent tells you when another open branch changes the files that it is about to edit. See
 [docs/teams.md](teams.md).
+
+### Can I share my conversations with my team?
+
+Not with relevio. What the team shares is the handoff: what was done, what is pending, what was
+decided and why. The full conversation stays on your computer, and so does its encrypted
+backup unless you send it to your own cloud. A conversation can hold passwords and
+private data that an agent read on the way, so relevio does not publish it.
 
 ### Does it work with ZCode or GLM models?
 

@@ -10,7 +10,7 @@
     {
       "name": "relevio",
       "source": "./",
-      "description": "The shared memory of your team of agents. relevio gives Claude Code sessions one place to hand work over: what is done, what is pending, who is on what and what waits for you. Written in Markdown by the agent that did the work, inside your repo. For one session or for many. No second model, no database, no service left running.",
+      "description": "Shared memory for Claude Code. At the end of each session, the agent writes down what was done, what is pending and why, in your repo. The next one starts from there: yours, a teammate's or another agent's. relevio also warns when two branches change the same files, and keeps every conversation, with an encrypted backup if you want it.",
       "version": "0.33.0",
       "icon": "https://raw.githubusercontent.com/compota334/relevio/main/icon.png",
       "author": {
@@ -22,11 +22,17 @@
       "repository": "https://github.com/compota334/relevio",
       "license": "MIT",
       "keywords": [
-        "sessions",
+        "claude-code",
+        "session-memory",
+        "shared-memory",
         "handoff",
-        "context",
+        "conversation-backup",
+        "encrypted-backup",
+        "chat-history",
+        "multi-agent",
+        "team",
+        "context-window",
         "auto-compact",
-        "methodology",
         "hooks"
       ]
     }

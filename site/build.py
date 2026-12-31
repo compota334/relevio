@@ -5,7 +5,7 @@ build.py <out dir>
 The README and docs/faq.md, and their translations in
 docs/i18n/, are the only home of the home page's words: the page
 takes the README's opening paragraph, the demo's description and the
-sections "Why", "Quick start" and "What you get", and the questions of docs/faq.md, and fills them into
+sections of PARTS, and the questions of docs/faq.md, and fills them into
 site/template.html. Each article lives
 in site/articles/<slug>.md, whose front matter is dev.to's, so the same file
 is pasted there as a draft pointing back here (canonical_url). The home
@@ -16,7 +16,7 @@ this site every article is published. GitHub Pages runs
 this on every push to main (.github/workflows/pages.yml).
 
 Only a small Markdown subset is understood: paragraphs, numbered and bulleted
-lists (whose items may hold a code block), code blocks, `code`, **bold** and
+lists (whose items may hold a code block), tables, code blocks, `code`, **bold** and
 [links](...), plus ## headings in articles and ### questions in the FAQ.
 Anything else stops the build with the file and line that has it, instead of
 rendering wrong.
@@ -37,7 +37,8 @@ import translations  # noqa: E402  (beside this file: python3 -I does not look t
 
 SITE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(SITE)
-REPO = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8"))["repository"]
+PLUGIN = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8"))
+REPO, VERSION = PLUGIN["repository"], PLUGIN["version"]
 OWNER, NAME = REPO.rstrip("/").split("/")[-2:]
 HOST = OWNER + ".github.io"
 PAGE = "https://%s/%s/" % (HOST, NAME)
@@ -117,6 +118,18 @@ def code_block(cmds, lang):
             % tuple(html.escape(UI[lang][k]) for k in ("copied", "copy_failed", "copy")) + html.escape("\n".join(cmds)) + "</pre></div>")
 
 
+def table(rows, source, n):
+    """A Markdown table: its first row is the heading, its first column names each row."""
+    cells = [[c.strip() for c in row.strip().strip("|").split("|")] for row in rows]
+    if len(cells) < 3 or any(not re.fullmatch(r"-+", c) for c in cells[1]) or len({len(c) for c in cells}) != 1:
+        fail("%s line %d: a table needs a heading, a line of dashes and rows of the same width" % (source, n))
+    head = "".join("<th>%s</th>" % inline(c) for c in cells[0])
+    # On a phone each row is a card, and each cell says which column it is.
+    body = "".join("<tr>%s</tr>" % "".join('<td data-label="%s">%s</td>' % (html.escape(plain(h)), inline(c))
+                                           for h, c in zip(cells[0], row)) for row in cells[2:])
+    return "<table><thead><tr>%s</tr></thead><tbody>%s</tbody></table>" % (head, body)
+
+
 def blocks(lines, start, source="README.md", headings=False, lang="en"):
     """Render paragraphs, code blocks, lists and (with `headings`) ## headings;
     `start` is the index of lines[0] in `source`, for error messages. Returns
@@ -168,6 +181,12 @@ def blocks(lines, start, source="README.md", headings=False, lang="en"):
         elif headings and line.startswith("## "):
             close_list()
             out.append('<h2 id="%s">%s</h2>' % (slug(line[3:]), inline(line[3:].strip())))
+        elif line.startswith("|") and not para:
+            close_list()
+            end = next((j for j in range(i, len(lines)) if not lines[j].startswith("|")), len(lines))
+            out.append(table(lines[i:end], source, n))
+            i = end
+            continue
         elif re.match(r"\s*([*+] |>|\||#)", line) or "![" in line:
             fail("%s line %d: unsupported Markdown for the page: %s" % (source, n, stripped))
         elif stripped:
@@ -209,7 +228,9 @@ def fill(template, fills):
 
 
 UI = translations.LANGS
-NAV_ANCHORS = ["install", "faq", "articles"]
+# The sections of the README that the home page shows, by their key in site/i18n.json.
+PARTS = ["why", "get", "shared", "quick", "changes", "compare"]
+NAV_ANCHORS = ["get", "install", "faq", "articles"]
 
 
 def home_of(lang):
@@ -335,15 +356,22 @@ def demote(md):
     return "\n".join(out)
 
 
-def llms(lead, commands, items, posts):
+def llms(doc, posts):
     """llms.txt (llmstxt.org): a map of the site for AI agents, and
     llms-full.txt with the full Markdown of the FAQ and the articles, so an
     agent that lands here can answer from it without parsing HTML."""
+    lead, commands, items = doc["lead"], doc["commands"], doc["items"]
+    absolute = lambda md: re.sub(LINK, lambda m: "[%s](%s)" % (m.group(1), link_target(m.group(2))), md)
+    # What somebody who chooses a tool for a person needs, limits included.
+    chosen = [(name, "\n".join(section(doc["lines"], name)[0]).strip()) for name in (
+        "Why", "What you get", "What is shared, and what stays yours", "Quick start", "What it changes on your computer", "How it compares",
+        "Where it works", "When it is not for you")]
     short = "\n\n".join([
         "# relevio",
         "> " + plain(lead),
-        "Install it from inside Claude Code:\n\n```\n%s\n```" % "\n".join(commands),
-        "The next steps are in the [Quick start](%s#install)." % PAGE,
+        "Install it from a terminal, which an agent can do for its user:\n\n```\n%s\n```" % "\n".join(
+            "claude " + c[1:] for c in commands),
+        *("## %s\n\n%s" % (name, absolute(text)) for name, text in chosen),
         "## FAQ\n\n" + "\n".join("- [%s](%s#%s)" % (plain(q), PAGE, slug(q)) for q, *_ in items),
         "## Articles\n\n" + "\n".join(
             "- [%s](%s): %s" % (a["title"], a["canonical_url"], a["description"]) for a in posts),
@@ -352,7 +380,6 @@ def llms(lead, commands, items, posts):
     ]) + "\n"
     # Each source sits under its own ## title; an article's own ## headings
     # move down a level so the outline stays unambiguous.
-    absolute = lambda md: re.sub(LINK, lambda m: "[%s](%s)" % (m.group(1), link_target(m.group(2))), md)
     full = short + "".join("\n## %s\n\n%s\n" % (plain(q), absolute(md)) for q, _, _, md in items) + "".join(
         "\n## %s\n\n%s\n\n%s\n" % (a["title"], a["canonical_url"], demote(a["markdown"]))
         for a in posts)
@@ -393,7 +420,7 @@ def read_home(lang):
     if not demo:
         fail(path + " has no ![description](docs/assets/demo.gif) line")
     part = {}
-    for name in ("why", "quick", "get"):
+    for name in PARTS:
         body, start = section(lines, ui[name], path)
         part[name] = body, blocks(body, start, path, lang=lang)[0]
     commands = [c.strip() for c in re.findall(r"^\s*(/plugin .*)$", "\n".join(part["quick"][0]), re.M)]
@@ -411,7 +438,8 @@ def home(lang, doc, posts):
         {"@context": "https://schema.org", "@type": "SoftwareApplication",
          "name": "relevio", "applicationCategory": "DeveloperApplication", "inLanguage": lang,
          "operatingSystem": "Linux, macOS, Windows", "url": PAGE, "codeRepository": REPO,
-         "license": "https://opensource.org/licenses/MIT", "description": plain(lead),
+         "license": "https://opensource.org/licenses/MIT", "description": plain(lead), "softwareVersion": VERSION,
+         "featureList": [plain(x) for x in re.findall(r"(?m)^- \*\*(.+?)\*\*", "\n".join(part["get"][0]))],
          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
         {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": lang,
          "mainEntity": [{"@type": "Question", "name": plain(q),
@@ -420,10 +448,10 @@ def home(lang, doc, posts):
     ], {
         "{{LANG}}": lang, "{{ROOT}}": root,
         "{{LEAD}}": inline(lead), "{{REPO}}": REPO, "{{DEMO}}": html.escape(doc["demo"]),
-        "{{WHY}}": part["why"][1], "{{QUICKSTART}}": part["quick"][1], "{{GET}}": part["get"][1],
+        "{{HEADLINE}}": html.escape(ui["headline"]),
+        **{"{{%s}}" % name.upper(): part[name][1] for name in PARTS},
         "{{MORE}}": inline(ui["more"]), "{{FAQ}}": faq_html,
-        "{{T_WHY}}": html.escape(ui["why"]), "{{T_INSTALL}}": html.escape(ui["install"]), "{{T_GET}}": html.escape(ui["get"]),
-        "{{T_FAQ}}": html.escape(ui["faq"]), "{{T_ARTICLES}}": html.escape(ui["articles"]), "{{T_SOURCE}}": html.escape(ui["source"]),
+        **{"{{T_%s}}" % k.upper(): html.escape(ui[k]) for k in ("why", "get", "shared", "install", "changes", "compare", "faq", "articles", "source")},
         "{{NOTE}}": '<p>%s</p>' % html.escape(ui["articles_note"]) if ui["articles_note"] else "",
         "{{ARTICLES}}": "".join(
             '<li><a href="%sarticles/%s/">%s</a><p>%s</p></li>'
@@ -475,7 +503,7 @@ def build(out, indexnow=None):
              "{{BODY}}": a["body"], "{{PUBLISHED}}": a["published"], "{{UPDATED}}": a["updated"],
              "{{RELATED}}": "".join('<li><a href="../%s/">%s</a></li>' % (o["slug"], html.escape(o["title"]))
                                     for o in posts if o is not a)}))
-    short, full = llms(en["lead"], en["commands"], en["items"], posts)
+    short, full = llms(en, posts)
     write(out, "llms.txt", short)
     write(out, "llms-full.txt", full)
     write(out, INDEXNOW_KEY + ".txt", INDEXNOW_KEY)

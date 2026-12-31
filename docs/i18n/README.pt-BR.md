@@ -1,24 +1,53 @@
-<!-- Translated from README.md ea6eb39abb20. If they differ, the English one is right. -->
+<!-- Translated from README.md 8439fafc331d. If they differ, the English one is right. -->
 # relevio
 
-**A memória compartilhada da sua equipe de agentes.** O relevio dá às sessões do Claude Code um
-só lugar para passar o trabalho adiante: o que está feito, o que falta, quem está em quê e o que
-depende de você. Quem escreve, em Markdown e dentro do seu repositório, é o próprio
-agente que fez o trabalho. Para uma sessão ou para muitas. Sem um segundo modelo, sem banco de
-dados e sem nenhum serviço rodando em segundo plano.
+**Memória compartilhada para o Claude Code.** No fim de cada sessão, o agente escreve o que foi
+feito, o que falta e por quê, no seu repositório. A próxima sessão parte dali: a sua, a de alguém da sua
+equipe ou a de outro agente. O relevio também avisa quando duas branches mudam os mesmos arquivos,
+e guarda todas as conversas, com um backup criptografado se você quiser.
 
 [English](../../README.md) · [Español](README.es.md) · Português · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 
-![Uma sessão real do Claude Code que começa com /kickoff: ela lê o último handoff, confere a branch, a versão e o histórico de conversas, lista o que está pendente e pergunta por onde continuar](../assets/demo.gif)
+![Uma sessão real do Claude Code que começa com /kickoff: ela lê a anotação da sessão anterior, diz o que está pendente e pergunta por onde continuar](../assets/demo.gif)
 
 ## Por quê
 
-Toda sessão começa do zero. Com um agente, você explica de novo o que a sessão de ontem já
-sabia. Com vários, eles refazem o trabalho uns dos outros, mexem nos mesmos arquivos e deixam
-perguntas para você em janelas que você já fechou.
+| Hoje | Com o relevio |
+|---|---|
+| Toda sessão começa do zero, e você explica seu projeto de novo | Ela lê a anotação que a última sessão deixou e diz a você em que pé as coisas estavam |
+| Uma conversa longa é trocada por um resumo, e o que vocês combinaram se perde | Nada é resumido automaticamente. Antes de a conversa encher, o agente escreve o que importa, e você abre uma nova que continua dali |
+| O Claude Code apaga as conversas do terminal depois de 30 dias | Elas ficam. Um backup criptografado pode trazer de volta uma que se perdeu |
+| Duas pessoas, ou dois agentes, mudam os mesmos arquivos sem saber | Antes da primeira edição, o agente procura outras branches com commits nesses arquivos e avisa você |
+| Você sai, e o agente para na primeira pergunta | Ele continua com o que consegue e guarda as perguntas para você, todas juntas |
 
-O relevio faz cada sessão terminar com um **handoff** (a passagem de bastão): um arquivo curto
-com o que foi feito, o que falta e por quê. A próxima sessão parte dele, não importa quem a abra.
+## O que você ganha
+
+- **Um handoff para cada sessão.** É a anotação (a passagem de bastão): o que foi feito, o que
+  falta, o que você decidiu e o que não tentar de novo. Quem escreve é o agente que fez o trabalho,
+  não um segundo modelo que o resume. Você pode ler e corrigir como qualquer arquivo. Diga "escreva
+  o handoff" quando terminar, ou deixe o relevio pedir por ele perto de 80% do limite da conversa.
+- **Todas as conversas, guardadas.** Você pode reabrir uma antiga semanas depois e perguntar a ela
+  por que algo foi feito daquele jeito. `/relevio:revisit` a encontra por assunto.
+- **Um backup criptografado das suas conversas** (opcional). Diga "configure a cópia
+  criptografada". Ele começa pelas conversas que você já tem e adiciona cada nova quando a sessão
+  dela termina. Tudo é criptografado no seu computador. Você escolhe se uma cópia vai também para o
+  seu próprio Google Drive, Dropbox, Backblaze B2 ou S3, com até os nomes criptografados, e pode
+  trazer tudo de volta em um computador novo. São duas chaves, uma frase secreta e uma chave de
+  recuperação, e só você as tem: se você perder as duas, ninguém consegue abrir.
+  [Como funciona](../archive.md).
+- **Um só histórico para a equipe inteira.** Os handoffs viajam com o código, no git. Depois que o
+  seu for enviado (push), alguém da equipe pode continuar de onde a sua sessão parou. Peça o quadro
+  da equipe e você vê cada branch aberta: quem, o quê e até onde chegou. O aviso sobre arquivos
+  enxerga o que recebeu commit em outras branches. Ele não enxerga trabalho sem commit, nem dois
+  agentes na mesma branch. [Para equipes](../teams.md).
+- **Modo equipe, para um agente que lidera outros.** Mais um arquivo diz em que pé está o projeto
+  inteiro: o que está aberto, quem lidera, o que foi decidido e o que depende de você. O relevio
+  diz quais linhas estão desatualizadas. Pessoas que trabalham cada uma por conta própria não
+  precisam dele. [Duas formas de trabalhar](#duas-formas-de-trabalhar).
+- **Trabalho que continua quando você sai.** Diga "vou sair, continue por conta própria". O agente
+  não ganha novas permissões, então uma que ele precise pedir ainda pode pará-lo.
+- **Um agente que sabe quanto espaço ainda tem.** Ele não consegue ver isso sozinho. O relevio
+  informa, para que ele não comece algo grande sem espaço para terminar.
 
 ## Como é um handoff
 
@@ -34,13 +63,36 @@ Um exemplo real deste projeto, resumido e traduzido:
 
 Você pode ler, corrigir e revisar o handoff em um pull request, como qualquer outro arquivo.
 
+## O que é compartilhado e o que continua só seu
+
+| | Onde fica | Quem pode ler | Criptografado |
+|---|---|---|---|
+| **Handoffs e estado do projeto** | No seu repositório: `docs/handoff/` e `docs/STATE.md` | Quem puder ler o repositório. **Em um repositório público, todo mundo** | Não |
+| **Conversas completas** | No seu computador, onde o Claude Code as guarda | Você | Não |
+| **Backup criptografado** (opcional) | No seu computador, e na sua própria nuvem se você quiser | Só quem tiver as suas chaves | Sim |
+
+O relevio não compartilha conversas entre pessoas: alguém da equipe recebe o handoff, e não a
+conversa. Ele não tem servidor nem conta, e não envia seu código nem suas conversas a ninguém. Ele
+acessa a internet para fazer fetch dos seus próprios remotos, para ver se há uma versão nova e para
+baixar o programa dele uma vez por versão. [Mais](faq.pt-BR.md#ele-envia-meu-código-ou-minhas-conversas-para-algum-lugar).
+
 ## Início rápido
 
 **Você precisa de:** Linux, macOS ou Windows, e um projeto que seja um repositório git (`git init`
 cria um). No Windows, [Git for Windows](https://git-scm.com/downloads/win). No Linux,
 `curl`.
 
-1. No Claude Code:
+**O jeito fácil:** cole isto no Claude Code, e ele instala para você:
+
+```
+Install the relevio plugin for me. Run: claude plugin marketplace add compota334/relevio
+Then run: claude plugin install relevio@relevio
+If this folder is not a git repository, explain what that is and offer to make it one.
+```
+
+**Ou passo a passo:**
+
+1. No Claude Code, digite:
 
    ```
    /plugin marketplace add compota334/relevio
@@ -56,6 +108,32 @@ Para a maioria dos projetos, é só isso. Se o seu não tem remoto, o agente per
 qual é a branch principal. Para compartilhar o relevio com outras pessoas em um repositório, ou
 para usá-lo no ZCode ou no Codex: [docs/install.md](../install.md).
 
+## O que ele muda no seu computador
+
+- **Dois hábitos do Claude Code, em todos os seus projetos:** ele para de apagar conversas antigas
+  e para de trocar as longas por um resumo. O relevio avisa quando muda esses hábitos. São quatro
+  linhas em `~/.claude/settings.json`, que continuam lá se você desinstalar:
+  [quais são](../reference.md#claude-codes-automatic-compaction-is-turned-off).
+- **Uma conversa que enche para** em vez de ser resumida. É por isso que o agente é orientado a
+  escrever o handoff bem antes. Você ainda pode digitar `/compact` quando quiser.
+- **Um programa de cerca de 7 MB**, baixado das releases deste repositório e usado só se a
+  impressão digital (checksum) dele for a publicada.
+- **Commits no seu repositório:** o agente faz commit de cada handoff e o envia (push) junto com o
+  seu trabalho. No repositório de um cliente, ou se você quiser os handoffs só para você,
+  [instale em modo privado](../install.md#option-2-script-installer-one-repo-shared-with-your-team).
+- **Para tirar:** `claude plugin uninstall relevio@relevio`. Seus handoffs e seu backup
+  ficam. O relevio é gratuito e de código aberto, sob a licença MIT.
+
+## Como ele se compara
+
+| | Para que serve | O que o relevio acrescenta |
+|---|---|---|
+| **CLAUDE.md e memória automática** | Regras e preferências que valem sempre | Em que pé está o trabalho hoje. Use os dois |
+| **`claude --resume`** | Reabrir uma conversa, no computador que a tem | Uma anotação da qual qualquer sessão ou pessoa da equipe pode partir. E a conversa continua lá para ser retomada |
+| **claude-mem e outras ferramentas de memória** | Registrar tudo sozinhas e buscar nesses registros | Uma única anotação, escrita por quem fez o trabalho, que você pode conferir. Ele não tem busca em tudo |
+
+[Oito ferramentas comparadas](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/), com quando escolher cada uma.
+
 ## Duas formas de trabalhar
 
 | | Um agente por vez | Modo equipe |
@@ -69,21 +147,6 @@ A instalação é a mesma para os dois, e você pode mudar de ideia: apagar o `d
 encerra o modo equipe. O relevio não inicia agentes nem dá ordens a eles. Isso fica com você, com
 o Claude Code ou com a ferramenta que você já usa. O relevio não deixa que o que eles sabem se
 perca. [Mais sobre o modo equipe](../reference.md#team-mode-a-project-led-by-one-agent).
-
-## O que você ganha
-
-- **Handoffs escritos por quem sabe.** Quando a conversa chega a 80% da capacidade, ou quando
-  você pede, o mesmo agente que fez o trabalho registra tudo. Nenhum outro modelo faz o resumo.
-- **Menos conflitos.** Antes da primeira edição, o agente confere se outra branch aberta tem
-  commits que mudam os mesmos arquivos. Funciona melhor com uma branch por sessão. Um quadro
-  mostra as branches que têm handoff: quem, o quê e até onde chegou.
-- **Um agente que sabe quanto espaço ainda tem.** Ele não enxerga a própria janela de contexto.
-  O relevio informa.
-- **Trabalho que continua quando você sai.** Diga "vou sair, continue por conta própria": as
-  perguntas para você ficam esperando, todas juntas (Claude Code).
-- **Conversas que ficam.** O Claude Code apaga as sessões do terminal depois de 30 dias e troca
-  as longas por um resumo. O relevio muda as duas configurações e avisa você. Um histórico
-  criptografado das conversas é opcional.
 
 ## Onde funciona
 
@@ -100,15 +163,6 @@ perca. [Mais sobre o modo equipe](../reference.md#team-mode-a-project-led-by-one
   automático de propósito e começa uma sessão nova a partir do handoff.
 - Você quer algo que inicie e comande uma frota de agentes: o relevio não faz isso.
 - Você quer buscar em tudo o que já fez: uma ferramenta de memória como o claude-mem faz isso.
-
-## Seus dados
-
-O relevio não tem servidor e não envia seu código nem suas conversas a ninguém. Os handoffs são
-arquivos do seu repositório: o agente faz commit e push para o seu próprio remoto, então **em um
-repositório público eles são públicos**. O relevio acessa a internet para fazer fetch dos seus
-remotos, para ver se há uma versão nova e para baixar o programa dele uma vez por versão,
-conferido com um checksum publicado. O histórico opcional também pode guardar uma cópia
-criptografada onde você escolher. [Mais](faq.pt-BR.md#ele-envia-meu-código-ou-minhas-conversas-para-algum-lugar).
 
 ## Documentação
 
@@ -127,6 +181,7 @@ estão neste repositório, em espanhol.
 
 Respostas mais longas, com a solução manual primeiro e links para as fontes. Estão em inglês:
 
+- [How to back up every Claude Code conversation, encrypted](https://compota334.github.io/relevio/articles/back-up-claude-code-conversations/)
 - [How to run several Claude Code sessions on one project without losing track](https://compota334.github.io/relevio/articles/run-several-claude-code-sessions/)
 - [How to stop parallel AI agents from overwriting each other's work](https://compota334.github.io/relevio/articles/stop-parallel-ai-agents-overwriting-work/)
 - [How to leave Claude Code working on its own and find it done, not stuck](https://compota334.github.io/relevio/articles/leave-claude-code-working-alone/)

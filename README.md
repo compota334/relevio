@@ -1,22 +1,49 @@
 # relevio
 
-**The shared memory of your team of agents.** relevio gives Claude Code sessions one place
-to hand work over: what is done, what is pending, who is on what and what waits for you.
-Written in Markdown by the agent that did the work, inside your repo. For one session or
-for many. No second model, no database, no service left running.
+**Shared memory for Claude Code.** At the end of each session, the agent writes down what was
+done, what is pending and why, in your repo. The next one starts from there: yours, a
+teammate's or another agent's. relevio also warns when two branches change the same files,
+and keeps every conversation, with an encrypted backup if you want it.
 
 English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.pt-BR.md) · [简体中文](docs/i18n/README.zh-Hans.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Русский](docs/i18n/README.ru.md) · [Українська](docs/i18n/README.uk.md)
 
-![A real Claude Code session opening with /kickoff: it reads the last handoff, checks the branch, the version and the archive, lists the pending work and asks where to continue](docs/assets/demo.gif)
+![A real Claude Code session that begins with /kickoff: it reads the note of the session before, says what is pending and asks where to go on](docs/assets/demo.gif)
 
 ## Why
 
-Every session starts from zero. With one agent, you explain again what yesterday's session
-knew. With several, they redo each other's work, change the same files, and leave questions
-for you in windows you already closed.
+| Today | With relevio |
+|---|---|
+| Each session starts from zero, and you explain your project again | It reads the note the last session left, and tells you where things stood |
+| A long conversation is replaced by a summary, and what you agreed gets lost | Nothing is summarized on its own. Before the conversation is full, the agent writes down what matters, and you open a new one that goes on from there |
+| Claude Code deletes conversations from the terminal after 30 days | They stay. An encrypted backup can bring back one that is lost |
+| Two people, or two agents, change the same files without knowing | Before its first edit, the agent looks for other branches with commits on those files, and tells you |
+| You leave, and the agent stops at the first question | It goes on with what it can, and keeps its questions for you, together |
 
-relevio makes each session end with a **handoff**: a short file with what was done, what is
-pending and why. The next session starts from it, whoever opens it.
+## What you get
+
+- **A handoff for each session.** That is the note: what was done, what is pending, what you
+  decided and what not to try again. The agent that did the work writes it, not a second model
+  that summarizes it. You can read it and correct it like any file. Say "write the handoff"
+  when you finish, or let relevio ask for it at about 80% of the conversation's limit.
+- **Every conversation, kept.** You can reopen an old one weeks later and ask it why something
+  was done that way. `/relevio:revisit` finds it by topic.
+- **An encrypted backup of your chats** (optional). Say "set up the encrypted copy". It
+  starts with the conversations you already have, and adds each new one when its session ends.
+  All of it is encrypted on your computer. You choose if a copy also goes to your own Google
+  Drive, Dropbox, Backblaze B2 or S3, with even the names encrypted, and you can bring it all
+  back on a new computer. There are two keys, a passphrase and a recovery key, and only you
+  have them: if you lose both, nobody can open it. [How it works](docs/archive.md).
+- **One history for the whole team.** Handoffs travel with the code, in git. Once yours is pushed,
+  a teammate can go on from where your session stopped. Ask for the team board and you see each
+  open branch: who, what and how far. The warning about files sees what was committed on other
+  branches. It does not see work without a commit, or two agents on the same branch. [For teams](docs/teams.md).
+- **Team mode, for an agent that leads others.** One more file says where the whole project
+  stands: what is open, who leads, what was decided and what waits for you. relevio tells
+  you which lines are out of date. People who work each on their own do not need it. [Two ways to work](#two-ways-to-work).
+- **Work that goes on when you leave.** Say "I'm leaving, go on alone". The agent gets no new
+  permissions, so one that it has to ask for can still stop it.
+- **An agent that knows how much room it has left.** It cannot see that by itself. relevio
+  tells it, so that it does not start something big with no space to finish.
 
 ## What a handoff looks like
 
@@ -32,13 +59,36 @@ A real one from this project, shortened and translated:
 
 You can read it, correct it, and review it in a pull request like any other file.
 
+## What is shared, and what stays yours
+
+| | Where it is | Who can read it | Encrypted |
+|---|---|---|---|
+| **Handoffs and project state** | In your repo: `docs/handoff/` and `docs/STATE.md` | Whoever can read the repo. **In a public repo, everybody** | No |
+| **Full conversations** | On your computer, where Claude Code keeps them | You | No |
+| **Encrypted backup** (optional) | On your computer, and in your own cloud if you want | Only someone with your keys | Yes |
+
+relevio does not share conversations between people: a teammate gets the handoff, and not the
+chat. It has no server and no account, and sends your code and conversations to nobody. It goes
+online to fetch from your own remotes, to see if there is a new version, and to download its
+program once per version. [More](docs/faq.md#does-it-send-my-code-or-conversations-anywhere).
+
 ## Quick start
 
 **You need:** Linux, macOS or Windows, and a project that is a git repository (`git init`
 makes one). On Windows, [Git for Windows](https://git-scm.com/downloads/win). On Linux,
 `curl`.
 
-1. In Claude Code:
+**The easy way:** paste this to Claude Code, and it installs it for you:
+
+```
+Install the relevio plugin for me. Run: claude plugin marketplace add compota334/relevio
+Then run: claude plugin install relevio@relevio
+If this folder is not a git repository, explain what that is and offer to make it one.
+```
+
+**Or step by step:**
+
+1. In Claude Code, type:
 
    ```
    /plugin marketplace add compota334/relevio
@@ -54,6 +104,31 @@ That is all for most projects. If yours has no remote, the agent asks once which
 the main one. To share relevio in one repo with other people, or to use it on ZCode or Codex:
 [docs/install.md](docs/install.md).
 
+## What it changes on your computer
+
+- **Two habits of Claude Code, for all your projects:** it stops deleting old conversations,
+  and it stops replacing long ones with a summary. relevio tells you when it changes them. They
+  are four lines in `~/.claude/settings.json`, which stay if you uninstall:
+  [which ones](docs/reference.md#claude-codes-automatic-compaction-is-turned-off).
+- **A full conversation stops** instead of being summarized. That is why the agent is told to
+  write the handoff well before. You can still type `/compact` when you want.
+- **A program of about 7 MB**, downloaded from this repo's releases and used only if its
+  fingerprint is the published one.
+- **Commits in your repo:** the agent commits each handoff and pushes it with your work.
+  In a client's repo, or if you want them only for you, [install it in private mode](docs/install.md#option-2-script-installer-one-repo-shared-with-your-team).
+- **To take it out:** `claude plugin uninstall relevio@relevio`. Your handoffs and your backup
+  stay. relevio is free and open source, under the MIT license.
+
+## How it compares
+
+| | What it is for | What relevio adds |
+|---|---|---|
+| **CLAUDE.md and auto memory** | Rules and preferences that are always true | Where the work stands today. Use both |
+| **`claude --resume`** | Reopening one conversation, on the computer that has it | A note that any session or teammate can start from. And the conversation is still there to resume |
+| **claude-mem and other memory tools** | Recording everything on their own, and searching it | One note, written by who did the work, that you can check. It has no search over everything |
+
+[Eight tools compared](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/), with when to choose each one.
+
 ## Two ways to work
 
 | | One agent at a time | Team mode |
@@ -67,21 +142,6 @@ You install the same thing for both, and you can change your mind: deleting `doc
 ends team mode. relevio does not start agents or give them orders. That is up to you, Claude
 Code or the tool you already use. relevio keeps what they know from getting lost.
 [More about team mode](docs/reference.md#team-mode-a-project-led-by-one-agent).
-
-## What you get
-
-- **Handoffs written by the one who knows.** When the conversation is 80% full, or when you
-  ask, the same agent that did the work writes it down. No other model summarizes it.
-- **Fewer collisions.** Before the first edit, the agent checks if another open branch has
-  commits that change the same files. It works best with one branch per session. A board shows
-  the branches that have a handoff: who, what and how far.
-- **An agent that knows how much room it has.** It cannot see its own context window.
-  relevio tells it.
-- **Work that goes on when you leave.** Say "I'm leaving, go on alone": your questions wait
-  for you, together (Claude Code).
-- **Conversations that stay.** Claude Code deletes terminal sessions after 30 days and
-  replaces long ones with a summary. relevio changes both settings and tells you. An
-  encrypted archive is optional.
 
 ## Where it works
 
@@ -98,14 +158,6 @@ Code or the tool you already use. relevio keeps what they know from getting lost
   summary off on purpose, and starts a fresh session from the handoff.
 - You want something that launches and directs a fleet of agents: relevio does not.
 - You want search over everything you ever did: a memory tool such as claude-mem does that.
-
-## Your data
-
-relevio has no server and sends your code and conversations to nobody. Handoffs are files in
-your repo: the agent commits and pushes them to your own remote, so **in a public repo they
-are public**. relevio goes online to fetch from your remotes, to see if there is a new version,
-and to download its program once per version, checked against a published fingerprint. The
-optional archive can also keep an encrypted copy where you choose. [More](docs/faq.md#does-it-send-my-code-or-conversations-anywhere).
 
 ## Documentation
 
@@ -124,6 +176,7 @@ are in this repository, in Spanish.
 
 Longer answers, with the manual fix first and the sources linked:
 
+- [How to back up every Claude Code conversation, encrypted](https://compota334.github.io/relevio/articles/back-up-claude-code-conversations/)
 - [How to run several Claude Code sessions on one project without losing track](https://compota334.github.io/relevio/articles/run-several-claude-code-sessions/)
 - [How to stop parallel AI agents from overwriting each other's work](https://compota334.github.io/relevio/articles/stop-parallel-ai-agents-overwriting-work/)
 - [How to leave Claude Code working on its own and find it done, not stuck](https://compota334.github.io/relevio/articles/leave-claude-code-working-alone/)

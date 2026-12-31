@@ -1405,7 +1405,7 @@ if command -v python3 >/dev/null 2>&1; then
   check "site: builds from the README" "$?" "0"
   page="$out/site/index.html"
   check "site: carries the README's opening paragraph" \
-    "$(grep -o '<p class="lead">.*</p>' "$page" | sed 's/<[^>]*>//g')" "$lead"
+    "$(grep -o '<p class="lead">.*</p>' "$page" | sed "s/<[^>]*>//g; s/&#x27;/'/g")" "$lead"
   # Each Quick start command line and each FAQ question, HTML-escaped as the
   # page writes it; prints the ones missing from the page.
   missing="$(python3 -I - "$REPO/README.md" "$page" "$REPO/docs/faq.md" <<'PY'
