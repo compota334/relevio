@@ -11,8 +11,8 @@ English ones.
 
 Each translation (docs/i18n/, site/articles/<lang>/) begins with the
 fingerprint of the English text it was translated from. What it has to keep as
-it is: the code, the links, the images, and the number of headings, list items
-and table rows. A link to this site goes to the page in the same language, and
+it is: the code, the links, the images, and the number of headings, paragraphs,
+list items and table rows. A link to this site goes to the page in the same language, and
 what is inside a ```text block is translated, except its ## headings, its paths
 and its commands.
 """
@@ -89,6 +89,23 @@ def block(code):
         re.findall(r"\b(?:docs|src)/[\w./-]*[\w/]|\bclaude plugin [\w ]+ \w[\w@/]*", code, re.ASCII)))
 
 
+def paragraphs(text):
+    """The prose of a document in pieces, without its front matter."""
+    return [" ".join(p.split()) for p in re.split(r"\n\s*\n", prose(re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S))) if p.strip()]
+
+
+def left_in_english(path, ours, theirs):
+    """Paragraphs that nobody translated. Eight words or more, without code and links: a name can be the same."""
+    english = {localized_text(p) for p in paragraphs(theirs)}
+    bare = lambda p: re.sub(r"`[^`]*`|\[[^\]]*\]\([^)]*\)", "", p)
+    return ["%s: this is still in English: %s" % (path, p[:60]) for p in paragraphs(ours)
+            if localized_text(p) in english and len(re.findall(r"[A-Za-z]{2,}", bare(p))) >= 8]
+
+
+def localized_text(text):
+    return re.sub(r"(?<=\]\()%s[^)\s]*" % re.escape(PAGE), lambda m: localized(m.group(0), "en"), text)
+
+
 def shape(path, text):
     """What has to be the same in every language."""
     article = path.startswith(ARTICLES)
@@ -104,6 +121,7 @@ def shape(path, text):
         "code blocks": [block(c) for c in re.findall(BLOCK, text)],
         "links": sorted(links),
         "headings": [len(h) for h in re.findall(r"(?m)^(#+) ", words)],
+        "paragraphs": len(paragraphs(text)),
         "list items": len(re.findall(r"(?m)^(?:- |\d+\. )", words)),
         "table rows": len(re.findall(r"(?m)^\|", words)),
         "`code`": sorted({" ".join(c.split()) for c in re.findall(r"`[^`]+?`", words)}),
@@ -190,7 +208,7 @@ def problems(skip=()):
             for what in theirs:
                 if ours[what] != theirs[what]:
                     bad.append("%s does not have the same %s as %s: %s" % (path, what, source, difference(ours[what], theirs[what])))
-            bad += link_problems(kind, lang)
+            bad += left_in_english(path, text_of(kind, lang), read(source)) + link_problems(kind, lang)
             if kind not in DOCS:
                 bad += article_problems(kind, lang)
         if exists(file_of("README", lang)) and text_of("README", lang).split("\n")[0] != "# relevio":

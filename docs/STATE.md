@@ -14,7 +14,7 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5
 
 | ID | What | Owner | Branch | Next step | Due | Read |
 |---|---|---|---|---|---|---|
-| R-23 | Presentar relevio por lo que resuelve: README, sitio, preguntas, un artículo y lo que leen los agentes de IA | quien tenga el mando | positioning | PR a main. NICO decide el merge. Después, cambiar la descripción y los temas del repo en GitHub, y subir la imagen a mano | - | - |
+| R-23 | Presentar relevio por lo que resuelve, con todo el sitio en ocho idiomas (portada, índice y once artículos), y lo que leen los buscadores y los agentes de IA | quien tenga el mando | positioning | PR a main. NICO decide el merge. Después, cambiar la descripción y los temas del repo en GitHub, y subir la imagen a mano | - | - |
 | R-21 | Codex y ZCode: probarlos de verdad y achicar lo que falta ahí; un modo básico para cualquier agente con AGENTS.md | nadie | - | Codex primero. Diseño en el handoff | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-16 | Avisar antes de borrar algo que el proyecto usa, `relevio check` para el CI, e índice publicado en todo el equipo | nadie | - | Diseño en la sección 4 del blueprint | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
 | R-02 | Panel en el chat y al costado, con datos medidos | quien tenga el mando | panel | Hecho, revisado y subido. Traerle la 0.33.0. Falta que NICO lo pruebe. Iría en la 0.34.0 | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
@@ -40,6 +40,7 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5
 | What | Since | Source |
 |---|---|---|
 | relevio se presenta como memoria compartida, y no como un framework. La primera frase habla del problema que resuelve, y no solo de equipos de agentes | 2026-12-31 | NICO: "relevio es mucho mas de lo que la pagina dice y su descripcion es muy pobre. arregla eso" |
+| Un idioma en el sitio es todo el sitio en ese idioma: el selector lleva a la misma página, y sin una traducción no se publica | 2026-12-31 | NICO: "si cmabio a espa;o me lleva a la pagina de incio en espa;ol. esto e smuy poco profesional" |
 | El panel usa piezas de tamaño fijo, con estilo de cajas, y se conecta a datos medidos | 2026-12-31 | NICO: "Sí, piezas fijas", "b- cajas." y "Sí, conectalo" |
 | No se publica, mergea ni abre un PR sin el OK de NICO, versión por versión | 2026-12-30 | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
 | NICO actualiza relevio en sus proyectos, uno por uno. Desde acá no se tocan | 2026-12-31 | NICO: "yo los actualizare por mi cuneta uuno por uno" |

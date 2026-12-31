@@ -143,3 +143,4 @@ tr{display:block;margin:0 0 14px;padding:12px 14px;background:var(--panel);borde
 td,tbody th{display:block;border:0;padding:4px 0}
 tbody td::before{content:attr(data-label);display:block;color:var(--muted);font-size:13px}
 }
+:lang(ja) p,:lang(ja) li{overflow-wrap:anywhere}

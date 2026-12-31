@@ -50,9 +50,9 @@ esc = html.escape
 
 
 def jsonld(obj):
-    """Structured data for a <script> block: "</" escaped, so no text inside
-    it can close the tag."""
-    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+    """Structured data for a <script> block: every "<" escaped, so that no text
+    inside it can close the tag, or open a comment that hides its end."""
+    return json.dumps(obj, ensure_ascii=False).replace("<", "\\u003c")
 
 
 def fill(template, fills):
@@ -185,12 +185,14 @@ class Site:
         description = summary(plain(doc["lead"]))
         out = self.page("home.html", lang, "", ui["title"], description, [
             {"@context": "https://schema.org", "@type": "SoftwareApplication", "@id": PAGE + "#relevio",
-             "name": "relevio", "applicationCategory": "DeveloperApplication", "inLanguage": lang,
-             "operatingSystem": "Linux, macOS, Windows", "url": address(lang), "codeRepository": REPO,
+             "name": "relevio", "applicationCategory": "DeveloperApplication",
+             "operatingSystem": "Linux, macOS, Windows", "url": PAGE, "sameAs": REPO,
              "license": "https://opensource.org/licenses/MIT", "description": plain(doc["lead"]), "softwareVersion": VERSION,
              "featureList": features, "image": PAGE + "social-preview.png",
              "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
              "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
+            {"@context": "https://schema.org", "@type": "WebPage", "url": address(lang), "name": ui["title"], "inLanguage": lang,
+             "about": {"@id": PAGE + "#relevio"}},
             {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": lang, "url": address(lang) + "#faq",
              "mainEntity": [{"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": text}}
                             for q, _, text, _ in doc["faq"]]},
@@ -237,11 +239,11 @@ class Site:
         group = next(g for g, slugs in GROUPS.items() if a["slug"] in slugs)
         order = list(GROUPS)[list(GROUPS).index(group):] + list(GROUPS)[:list(GROUPS).index(group)]
         related = [o for g in order for s in GROUPS[g] for o in posts if o["slug"] == s and o is not a][:RELATED]
-        data = {"@context": "https://schema.org", "@type": "TechArticle", "headline": a["title"], "description": a["description"],
+        data = {"@context": "https://schema.org", "@type": "TechArticle", "@id": a["url"], "headline": a["title"], "description": a["description"],
                 "inLanguage": lang, "url": a["url"], "mainEntityOfPage": a["url"], "image": PAGE + "social-preview.png",
                 "datePublished": a["published"], "dateModified": a["updated"], "keywords": a["tags"],
                 "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
-                "about": {"@type": "SoftwareApplication", "@id": PAGE + "#relevio", "name": "relevio", "url": address(lang)}}
+                "about": {"@type": "SoftwareApplication", "@id": PAGE + "#relevio", "name": "relevio", "url": PAGE}}
         if lang != "en":
             data["translationOfWork"] = {"@type": "TechArticle", "@id": address("en", a["path"]), "inLanguage": "en"}
         shown = [ui[k].format(date='<time datetime="%s">%s</time>' % (a[k], day(lang, a[k])))
@@ -336,9 +338,11 @@ def build(out, indexnow=None, allow_missing=False):
               % (len(missing), "\n  ".join(missing)))
     print("site/build.py: wrote %s (%d pages in %d languages, %d articles)" % (out, len(pages), len(LANGS), len(slugs)))
     if indexnow:
+        # Only what changed last: engines trust less who sends the same pages each time.
+        last = max(updated for _, _, updated in pages)
         with open(indexnow, "w", encoding="utf-8") as f:
             json.dump({"host": HOST, "key": INDEXNOW_KEY, "keyLocation": PAGE + INDEXNOW_KEY + ".txt",
-                       "urlList": [address(lang, path) for path, lang, _ in pages]}, f)
+                       "urlList": [address(lang, path) for path, lang, updated in pages if updated == last]}, f)
 
 
 if __name__ == "__main__":
@@ -346,7 +350,7 @@ if __name__ == "__main__":
     args = argparse.ArgumentParser(description="Build relevio's website.")
     args.add_argument("out", help="output directory")
     args.add_argument("--indexnow", metavar="FILE",
-                      help="also write the IndexNow request for every page (the Pages workflow sends it)")
+                      help="also write the IndexNow request for the pages that changed last (the Pages workflow sends it)")
     args.add_argument("--preview-missing-articles", action="store_true",
                       help="to look at the site before every article is translated: leave those pages out and list them, "
                            "instead of stopping")

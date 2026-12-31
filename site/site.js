@@ -21,6 +21,9 @@ document.querySelectorAll('.copy').forEach(function (b) {
 var menu = document.querySelector('.langs');
 if (menu) {
   document.addEventListener('click', function (e) { if (!menu.contains(e.target)) menu.open = false; });
+  menu.addEventListener('focusout', function (e) {
+    if (e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
+  });
   menu.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || !menu.open) return;
     menu.open = false;

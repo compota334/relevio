@@ -1449,7 +1449,7 @@ PY
   one="$(ls "$bad"/site/articles/*.md | head -1)"; one="$(basename "$one" .md)"
   es="$bad/site/articles/es/$one.md"; mkdir -p "$bad/site/articles/es"
   translate() {
-    sed 's|^title: "|title: "ES |; s|^description: "|description: "ES |; s|https://compota334.github.io/relevio/|https://compota334.github.io/relevio/es/|g' \
+    sed 's|^title: "|title: "ES |; s|^description: "|description: "ES |; s|https://compota334.github.io/relevio/|https://compota334.github.io/relevio/es/|g; s|^\([A-Z]\)|ES \1|; s|^- |- ES |' \
       "$REPO/site/articles/$one.md" > "$es"
     python3 -I "$bad/site/translations.py" stamp es "$one"
   }
@@ -1462,7 +1462,9 @@ PY
   done <<'EDITS'
 no stamp~1d~stamp it
 a missing heading~/^## Why/d~the same headings
-a missing list item~/^- keeps one file/d~the same list items
+a missing list item~/^- ES keeps one file/d~the same list items
+a lost paragraph~/^ES That is a copy of today/d~the same paragraphs
+a paragraph in English~s/^ES A conversation holds/A conversation holds/~still in English: A conversation holds
 a changed command~s/^age-keygen/age-key/~the same code blocks
 a lost link~s/\[age\]([^)]*)/age/~the same links
 a link to the English page~s|relevio/es/articles/claude-code-deletes|relevio/articles/claude-code-deletes|~in another language: it must be https://compota334.github.io/relevio/es/articles/claude-code-deletes
