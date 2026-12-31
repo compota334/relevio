@@ -3579,7 +3579,17 @@ check "session-end: the hook and its template are identical" \
   "$(cmp -s "$REPO/hooks/session-end.sh" "$REPO/templates/session-end.sh" && echo same)" "same"
 check "turn-end: the hook and its template are identical" \
   "$(cmp -s "$REPO/hooks/turn-end.sh" "$REPO/templates/turn-end.sh" && echo same)" "same"
-# The state of a project led by an orchestrator, through the installed doors.
+# Two agents side by side: neither has a handoff yet, and that is when they collide.
+d="$(fixture '')"; echo a > "$d/a.txt"; git -C "$d" add -A; git -C "$d" commit -qm base; git -C "$d" config relevio.main main
+git -C "$d" switch -qc other; echo b >> "$d/a.txt"; git -C "$d" commit -qam "other work"
+git -C "$d" switch -qc landed main; echo c > "$d/a.txt"; git -C "$d" commit -qam one; echo d > "$d/a.txt"; git -C "$d" commit -qam two
+git -C "$d" switch -q main; git -C "$d" merge -q --squash landed; git -C "$d" commit -qm "landed, squashed"
+trc="$(cd "$d" && bash "$REPO/scripts/relevio-trace.sh" a.txt 2>&1)"
+check "trace: a branch with no handoff that changes the same file is named" \
+  "$(contains "$trc" '| OPEN WORK | `other` | other | - | 1 | .*no handoff yet |')" "yes"
+check "trace: ... and one that main already has whole is not" "$(contains "$trc" landed)" "no"
+rm -rf "$d"
+# Team mode, through the installed doors.
 d="$(fixture '')"; ( cd "$d" && bash "$INSTALLER" >/dev/null 2>&1 && git config relevio.main main )
 ste() { ( cd "$d" && CLAUDE_CODE_SESSION_ID=s-1 bash .claude/scripts/relevio-state.sh "$@" 2>&1 ); }
 check "state: a project that never asked for it has none, and the opening does not mention it" \
@@ -3588,7 +3598,7 @@ ste init >/dev/null
 check "state: init writes it, and the opening shows it with what is missing" \
   "$(cd "$d" && bash .claude/scripts/relevio-open.sh --offline 2>&1 | grep -cE '^STATE|BEHIND|not filled in yet')" "6"
 check "state: the commands say when to read it and when to write it" \
-  "$(grep -c '`STATE`: where a project led' "$REPO/templates/kickoff.md"):$(grep -c 'relevio-state.sh" check --closing' "$REPO/templates/handoff.md")" "1:1"
+  "$(grep -c '`STATE`: where a project in team mode' "$REPO/templates/kickoff.md"):$(grep -c 'relevio-state.sh" check --closing' "$REPO/templates/handoff.md")" "1:1"
 rm -rf "$d"
 # Working alone: only a session told so is ever sent back, through the installed doors.
 d="$(fixture '')"; ( cd "$d" && bash "$INSTALLER" >/dev/null 2>&1 )

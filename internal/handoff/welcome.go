@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
-	"time"
 
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/archive"
@@ -40,7 +41,7 @@ func runWelcome(out *bufio.Writer, args []string) error {
 			return nil
 		}
 	}
-	facts, err := r.setup()
+	facts, err := r.setup(kind != welcome.Update)
 	if err != nil {
 		return err
 	}
@@ -125,7 +126,8 @@ func (s *setup) write(out *bufio.Writer) {
 	}
 }
 
-func (r *repo) setup() (*setup, error) {
+// setup measures it. all is false for the news, which do not show whether several work here.
+func (r *repo) setup(all bool) (*setup, error) {
 	const on, off, wrong, advised = "✅", "○ ", "⚠️", "👉"
 	s := &setup{}
 	names, _, err := r.localHandoffs()
@@ -167,7 +169,7 @@ func (r *repo) setup() (*setup, error) {
 		s.add(wrong, team, stateFile+" has something to correct. Say \"look at the team mode\"")
 	} else if state != nil {
 		s.add(on, team, "on, in "+stateFile)
-	} else if why := r.manyAtWork(); why != "" {
+	} else if why := r.manyAtWork(all); why != "" {
 		s.add(advised, team, "RECOMMENDED here: "+why+". Say \"turn on team mode\"")
 	} else {
 		s.add(off, team, "for several agents in one project. Say \"turn on team mode\"")
@@ -179,9 +181,15 @@ func (r *repo) setup() (*setup, error) {
 	return s, nil
 }
 
+// byBot are the branches of the services that update dependencies: nobody works on them.
+var byBot = regexp.MustCompile(`^(dependabot|renovate|snyk-)`)
+
 // manyAtWork says why a project would gain from team mode, or "" when one session at a
 // time works on it: there the last handoff is enough, and a file more is only work.
-func (r *repo) manyAtWork() string {
+func (r *repo) manyAtWork(look bool) string {
+	if !look {
+		return ""
+	}
 	sessions := 0
 	for id := range openSessions(base.ConfigDir()) {
 		if !base.SessionID.MatchString(id) {
@@ -198,19 +206,17 @@ func (r *repo) manyAtWork() string {
 	if r.loadRefs() != nil || r.resolveMain("") != nil {
 		return ""
 	}
-	names := r.branchNames()
-	if r.measure(names) != nil {
+	names, err := r.recent(recapDays)
+	names = slices.DeleteFunc(names, func(name string) bool { return byBot.MatchString(name) })
+	if err != nil || len(names) < 2 || r.measure(names) != nil {
 		return ""
 	}
-	recent := time.Now().AddDate(0, 0, -recapDays).Unix()
 	branches := 0
 	for _, name := range names {
-		l := r.lanes[name]
-		if name == r.mainName || l.state != open {
-			continue
-		}
-		if tip, err := r.objects.get(l.id); err == nil && tip.signed("committer").at > recent {
-			branches++
+		if l := r.lanes[name]; l.state == open {
+			if on, err := r.addsNothing(l); err == nil && !on {
+				branches++
+			}
 		}
 	}
 	if branches > 1 {

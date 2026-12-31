@@ -343,19 +343,8 @@ func (r *repo) reviewBranch(v *review, name, branch string) error {
 			return nil
 		}
 	case open:
-		// Several commits squashed into one match none of them, so ask the other way
-		// round: would merging it change anything? Older git cannot say, and then the
-		// branch counts as open.
-		tree, err := base.Git(r.top, "merge-tree", "--write-tree", r.mainID, l.id)
-		if err != nil {
-			return nil
-		}
-		main, err := r.objects.get(r.mainID + "^{tree}")
-		if err != nil {
-			return base.Failf("git could not read %s: %v", base.Safe(r.mainName), err)
-		}
-		if tree != main.id {
-			return nil
+		if on, err := r.addsNothing(l); err != nil || !on {
+			return err
 		}
 	}
 	v.add("%s: everything in %s is already on %s. If it is done, delete the row", name, base.Safe(branch), base.Safe(r.mainName))
@@ -1076,7 +1065,7 @@ func (r *repo) initState(out *bufio.Writer) error {
 	if err := base.ReplaceWith(r.file(stateFile), 0o644, []byte(content)); err != nil {
 		return base.Failf("%s could not be written: %v", stateFile, err)
 	}
-	fmt.Fprintf(out, "relevio-state: wrote %s. Fill it in from what is true now: the user, the last handoffs of each open branch and git. Every open task and every question for the user gets a row; rules of the project stay in its CLAUDE.md or AGENTS.md. Then run: bash \"%s/relevio-state.sh\" check, and commit it.\n", stateFile, base.ScriptsDir())
+	fmt.Fprintf(out, "relevio-state: wrote %s. Fill it in from what is true now: the user, the last handoffs of each open branch and git. Every open task and every question for the user gets a row, with an ID like R-1; rules of the project stay in its CLAUDE.md or AGENTS.md. Then run: bash \"%s/relevio-state.sh\" check, and commit it.\n", stateFile, base.ScriptsDir())
 	return nil
 }
 

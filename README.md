@@ -16,6 +16,20 @@ for you in windows you already closed.
 relevio makes each session end with a **handoff**: a short file with what was done, what is
 pending and why. The next session starts from it, whoever opens it.
 
+## What a handoff looks like
+
+A real one from this project, shortened and translated:
+
+> **Pending, in order**
+> 1. A project with no GitHub remote: the first `/kickoff` stops and asks for the main
+>    branch. This changes an earlier decision, so ask before touching it.
+>
+> **Do not try again, and why**
+> - A URL inside a failure reason: the message is cut at 150 characters, so it never
+>   arrives whole.
+
+You can read it, correct it, and review it in a pull request like any other file.
+
 ## Quick start
 
 **You need:** Linux, macOS or Windows, and a project that is a git repository (`git init`
@@ -34,29 +48,31 @@ makes one). On Windows, [Git for Windows](https://git-scm.com/downloads/win). On
 3. Work as usual. When you are done, say "write the handoff". Next time, open a session
    with `/relevio:kickoff` and it goes on from there.
 
-There is nothing else to set up. To share it with a team in one repo, or to use it on ZCode
-or Codex: [docs/install.md](docs/install.md).
+That is all for most projects. If yours has no remote, the agent asks once which branch is
+the main one. To share relevio in one repo with other people, or to use it on ZCode or Codex:
+[docs/install.md](docs/install.md).
 
 ## Two ways to work
 
 | | One agent at a time | Team mode |
 |---|---|---|
 | **For** | You and one session | An agent that leads others, or several sessions at once |
-| **How it starts** | On from the start | Say "turn on team mode". relevio recommends it when it sees several at work |
+| **How it starts** | On from the start | Say "turn on team mode". Ask "what is relevio?" and it tells you if this project would gain from it |
 | **The next session knows** | What the last one left | Where the whole project stands, who leads, what is open and what waits for you |
 | **What it adds** | A handoff for each session, in `docs/handoff/` | One more file, `docs/STATE.md`, which relevio checks so that it does not grow old |
 
 You install the same thing for both, and you can change your mind: deleting `docs/STATE.md`
 ends team mode. relevio does not start agents or give them orders. That is up to you, Claude
 Code or the tool you already use. relevio keeps what they know from getting lost.
-[More about team mode](docs/reference.md#a-project-led-by-an-orchestrator).
+[More about team mode](docs/reference.md#team-mode-a-project-led-by-one-agent).
 
 ## What you get
 
-- **Handoffs written by the one who knows.** At 80% of its window, or when you ask, the same
-  agent that did the work writes it down, with nothing summarized by another model.
-- **Fewer collisions.** Before the first edit, the agent is told if another open branch
-  changes the same files. A board shows who is on what.
+- **Handoffs written by the one who knows.** When the conversation is 80% full, or when you
+  ask, the same agent that did the work writes it down. No other model summarizes it.
+- **Fewer collisions.** Before the first edit, the agent checks if another open branch has
+  commits that change the same files. It works best with one branch per session. A board shows
+  the branches that have a handoff: who, what and how far.
 - **An agent that knows how much room it has.** It cannot see its own context window.
   relevio tells it.
 - **Work that goes on when you leave.** Say "I'm leaving, go on alone": your questions wait
@@ -65,39 +81,29 @@ Code or the tool you already use. relevio keeps what they know from getting lost
   replaces long ones with a summary. relevio changes both settings and tells you. An
   encrypted archive is optional.
 
-## What a handoff looks like
-
-A real one from this project, shortened and translated:
-
-> **Pending, in order**
-> 1. A project with no GitHub remote: the first `/kickoff` stops and asks for the main
->    branch. This changes an earlier decision, so ask before touching it.
->
-> **Do not try again, and why**
-> - A URL inside a failure reason: the message is cut at 150 characters, so it never
->   arrives whole.
-
-You can read it, correct it, and review it in a pull request like any other file.
-
 ## Where it works
 
 | | Handoffs and team mode | Context reports | Works alone, encrypted archive |
 |---|---|---|---|
 | **Claude Code** | Yes | Yes | Yes |
-| **ZCode** | Yes; it cannot tell if the session that leads is still open | Yes | No |
-| **Codex** (experimental) | Yes; it cannot tell if the session that leads is still open | Yes | No |
+| **ZCode** | Yes; it cannot tell if the session that leads is still open | Yes, once you turn on its hooks; needs `python3` | No |
+| **Codex** (experimental, not on Windows) | Yes; it cannot tell if the session that leads is still open | Yes | No |
 
 ## When it is not for you
 
-- Your sessions are short and unrelated: there is no baton to pass.
+- Your sessions are short and unrelated: there is nothing to hand over.
+- You want one conversation to go on by itself when it is full: relevio turns the automatic
+  summary off on purpose, and starts a fresh session from the handoff.
 - You want something that launches and directs a fleet of agents: relevio does not.
 - You want search over everything you ever did: a memory tool such as claude-mem does that.
 
 ## Your data
 
-It stays with you. relevio sends no code or conversation anywhere. It goes online to fetch
-from your own remotes, to see if there is a new version, and to download its program once per
-version, checked against a published fingerprint. [More](docs/faq.md#does-it-send-my-code-or-conversations-anywhere).
+relevio has no server and sends your code and conversations to nobody. Handoffs are files in
+your repo: the agent commits and pushes them to your own remote, so **in a public repo they
+are public**. relevio goes online to fetch from your remotes, to see if there is a new version,
+and to download its program once per version, checked against a published fingerprint. The
+optional archive can also keep an encrypted copy where you choose. [More](docs/faq.md#does-it-send-my-code-or-conversations-anywhere).
 
 ## Documentation
 

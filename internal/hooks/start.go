@@ -144,7 +144,6 @@ func (o *opening) core(first, where, subagent string) error {
 	if isClaude(o.host) && o.transcript != "" {
 		settings = ensureSettings(isPlugin)
 	}
-	archive := o.archive(settings == "")
 	id := o.recordStart()
 	leaving := ""
 	if isClaude(o.host) && o.scripts != "" {
@@ -153,7 +152,6 @@ func (o *opening) core(first, where, subagent string) error {
 			leaving = away
 		}
 	}
-	prune(marksDir(), 2) // only read during their own session
 	hello := ""
 	// "claude -p" has nobody reading: the news would be used up unseen.
 	if o.scripts != "" && leaving != away && os.Getenv("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli" {
@@ -161,6 +159,9 @@ func (o *opening) core(first, where, subagent string) error {
 			hello = "FIRST: run relevio-welcome.sh --due and show the user what it prints."
 		}
 	}
+	// The welcome says how the archive is, so the notice would say it twice.
+	archive := o.archive(settings == "" && hello == "")
+	prune(marksDir(), 2) // only read during their own session
 
 	var blocks []string
 	for _, block := range []string{

@@ -76,8 +76,9 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	work := func(branch, date string) {
 		t.Helper()
 		git("switch", "-qc", branch, "main")
-		put(branch+".txt", "x\n")
-		git("add", branch+".txt")
+		file := strings.ReplaceAll(branch, "/", "-") + ".txt"
+		put(file, branch)
+		git("add", file)
 		if date != "" {
 			t.Setenv("GIT_COMMITTER_DATE", date)
 		}
@@ -87,6 +88,12 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	}
 	work("one", "")
 	work("old", "2020-01-01T00:00:00Z")
+	has(show(), "○  Team mode        for several agents")
+	// Merged with a squash, or made by a bot, it is nobody at work.
+	work("squashed", "")
+	git("merge", "-q", "--squash", "squashed")
+	git("commit", "-qm", "squashed")
+	work("dependabot/npm/x", "")
 	has(show(), "○  Team mode        for several agents")
 	work("two", "")
 	has(show(), "👉 Team mode        RECOMMENDED here: 2 branches have open work from this week")

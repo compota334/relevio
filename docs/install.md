@@ -2,7 +2,6 @@
 
 Part of the [relevio](../README.md) documentation.
 
-
 There are two ways to get relevio: as a **Claude Code plugin** (simplest,
 follows you across every project) or with the **script installer** (installs
 into one repo, so a team can commit and share it).
@@ -15,6 +14,10 @@ Inside any Claude Code session, run:
 /plugin marketplace add compota334/relevio
 /plugin install relevio@relevio
 ```
+
+The first session downloads relevio's own program for your system (about 7 MB) and checks
+its fingerprint; if it cannot, it says so. On Linux that needs `curl`
+(`sudo apt install curl`).
 
 That's it: the context hook and the commands are active in every project you
 open. On Claude Code, plugin commands are namespaced: use `/relevio:kickoff`,
@@ -39,7 +42,7 @@ with the code. **Do not run both in the same project**: each injects the
 methodology at session start, so the agent would receive it twice, in possibly
 different versions. `/kickoff` detects this and tells you to drop one.
 
-## Option 2: script installer (per-repo, team mode)
+## Option 2: script installer (one repo, shared with your team)
 
 From your project root (must be a git repository). The installer itself needs
 `jq` (Linux: `sudo apt install jq`, macOS: `brew install jq`, Windows:
@@ -70,7 +73,7 @@ curl -fsSL https://raw.githubusercontent.com/compota334/relevio/main/install.sh 
 your install against the published one and speaks up when yours is behind, or
 when it could not check (so a failed lookup never passes as "up to date").
 
-By default the installed files are left for you to commit (team mode:
+By default the installed files are left for you to commit (shared:
 every dev's agent follows the same rules and the handoff history is shared).
 Working solo, or don't want the methodology in the repo? Add `--private`:
 it also writes a marked block to `.gitignore` so `.claude/` and
@@ -151,7 +154,7 @@ that is simply wrong.
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
 | `.claude/scripts/relevio-alone.sh` | Turns on and off, for one session, working alone while you are away. The agent runs it when you say you are leaving, and when you are back. |
 | `.claude/scripts/relevio-welcome.sh` | What the agent shows you the first time, after an update, or when you ask "what is relevio?": what is on in this project and what to say to turn on the rest. |
-| `.claude/scripts/relevio-state.sh` | For a project led by an orchestrator, and only if it is asked for: keeps the project's state in `docs/STATE.md` and says what in it is old. |
+| `.claude/scripts/relevio-state.sh` | Team mode, for a project where one agent leads others, and only if it is asked for: keeps the project's state in `docs/STATE.md` and says what in it is old. |
 | `.claude/scripts/relevio-migrate.sh` | One-time conversion of pre-v0.22 handoff headers. Run once per repo when upgrading. |
 | `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget, the copy off this machine and the timestamps. See [Archiving every conversation](archive.md). |
 | `docs/handoff/README.md` | A short note for whoever opens the folder without knowing relevio. Written once, with the first handoff. |
