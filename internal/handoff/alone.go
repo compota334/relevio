@@ -1,0 +1,209 @@
+package handoff
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/compota334/relevio/internal/alone"
+	"github.com/compota334/relevio/internal/base"
+)
+
+// runAlone turns the mode on and off for this session. The agent runs it, and what
+// it prints is how to work until the user is back.
+func runAlone(out *bufio.Writer, args []string) error {
+	const usage = "usage: relevio-alone.sh on|off|status|close|end [--as-is] [session-id]"
+	do, asIs, session, given := "status", false, os.Getenv("CLAUDE_CODE_SESSION_ID"), false
+	for i, a := range args {
+		switch {
+		case a == "-h" || a == "--help":
+			return errHelp
+		case i == 0:
+			do = a
+		case do == "end" && a == "--as-is":
+			asIs = true
+		case !given && !strings.HasPrefix(a, "-"):
+			session, given = a, true
+		default:
+			return base.Failf("%s", usage)
+		}
+	}
+	switch do {
+	case "close":
+		out.WriteString(alone.Text("close"))
+		return nil
+	case "on", "off", "status", "end":
+	default:
+		return base.Failf("unknown argument: %s (%s)", base.Printable(do), usage)
+	}
+	if session == "" {
+		return base.Failf("this host does not say which session this is: give the id of relevio's \"SESSION ID\" line, as in relevio-alone.sh %s <session-id>", do)
+	}
+	s, err := alone.Of(".", session)
+	if err != nil {
+		return err
+	}
+	if (do == "on" || s.Mode == alone.Off) && !isRecorded(session) {
+		here, _ := os.Getwd()
+		return base.Failf("relevio has no record of this session in the repository of %s, so the mode would be read and kept where nobody looks. Run it from the folder of this session's project. If this is that folder, the session began before relevio could record it: a new one can work alone.", base.Printable(here))
+	}
+	switch do {
+	case "on":
+		s.Mode, s.Since, s.Seen = alone.On, time.Now().Unix(), ""
+	case "off":
+		s.Mode, s.Seen = alone.Off, ""
+	case "end":
+		if s.Mode != alone.On {
+			return base.Failf("this session is not working alone, so it has nothing to end here.")
+		}
+		lost, missing := notPutAway(session, s.Since)
+		if lost != "" {
+			return base.Failf("this session is not put away yet: %s. Without that nobody would find its work, so this cannot be skipped.", lost)
+		}
+		if len(missing) > 0 && !asIs {
+			return base.Failf("this session is not put away yet:\n  - %s\nFix what is yours and run it again. Leave alone what is of the session that took over, or of anybody else. If all that is left here is right as it is (theirs, no network, a job the user wants running), run: relevio-alone.sh end --as-is", strings.Join(missing, "\n  - "))
+		}
+		s.Mode, s.Seen = alone.Ended, ""
+	}
+	if do != "status" {
+		if err := s.Save(); err != nil {
+			return base.Failf("the mode could not be written down: %v", err)
+		}
+	}
+	switch {
+	case s.Mode == alone.On:
+		out.WriteString(alone.Text("on"))
+		inCharge(out, session)
+	case do == "off":
+		out.WriteString(alone.Text("off"))
+	case s.Mode == alone.Ended:
+		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. End your turn now, with no clock and nothing running.\n")
+	default:
+		out.WriteString("relevio-alone: off for this session.\n")
+	}
+	return nil
+}
+
+// notPutAway says what the next session would not find. It looks where the agent
+// stands, which is where its work is, and the agent judges what is not its own. What
+// is lost has no excuse: with no handoff, there is nothing to find.
+func notPutAway(session string, since int64) (lost string, missing []string) {
+	add := func(format string, a ...any) { missing = append(missing, fmt.Sprintf(format, a...)) }
+	top, err := base.Git(".", "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "this folder is not inside a git checkout: run it from the one you worked in", nil
+	}
+	// A question git does not answer is never taken for "nothing is missing".
+	unknown := func(what string, err error) { add("git could not say %s: %v", what, err) }
+	if files, err := changedIn(top); err != nil {
+		unknown("what is not committed", err)
+	} else if len(files) > 0 {
+		add("%d uncommitted file(s) or new folder(s) in %s: commit yours", len(files), base.Printable(top))
+	}
+	if lines := runningLines(func(p base.Launched) bool { return p.Session == session }); len(lines) > 0 {
+		add("still running, with nobody to watch it: stop it, or name it in the handoff (%s)\n  %s", base.HandOver, strings.Join(lines, "\n  "))
+	}
+	const noHandoff = "no handoff committed on this branch names this session: write it, or go to the folder where you committed it"
+	if _, err := base.Git(top, "rev-parse", "-q", "--verify", "HEAD"); err != nil {
+		return noHandoff, nil // a repository with no commit yet
+	}
+	// By its Resume line: two branches can hold different handoffs under one name.
+	files, err := base.GitBytes(top, nil, "grep", "--no-color", "-G", "-l", "-z", "-e", "^Resume:.*"+session, "HEAD", "--", folder+"/")
+	if err != nil && base.ExitCode(err) != 1 { // 1 is "no match"
+		return fmt.Sprintf("git could not search the handoffs: %v", err), nil
+	}
+	args := []string{"--literal-pathspecs", "log", "-1", "--format=%H %ct", "HEAD", "--"}
+	named := len(args)
+	for file := range strings.SplitSeq(string(files), "\x00") {
+		if _, path, ok := strings.Cut(file, ":"); ok {
+			args = append(args, path)
+		}
+	}
+	if len(args) == named {
+		return noHandoff, nil
+	}
+	last, err := base.Git(top, args...)
+	if err != nil || last == "" {
+		return fmt.Sprintf("git could not say when the handoff was committed: %v", err), nil
+	}
+	commit, at, _ := strings.Cut(last, " ")
+	if when, _ := strconv.ParseInt(at, 10, 64); when < since {
+		add("the handoff is from before you began to work alone: bring it up to date")
+	}
+	// Merges, and what others commit on a shared branch, are not its work.
+	later, err := base.Git(top, "log", "--no-merges", "--format=%ce", "HEAD", "^"+commit)
+	// "Name <email> time zone": what git would sign with, wherever it takes it from.
+	// With no identity set it does not answer, and then any commit may be its own.
+	ident, _ := base.Git(top, "var", "GIT_COMMITTER_IDENT")
+	_, me, _ := strings.Cut(ident, "<")
+	me, _, _ = strings.Cut(me, ">")
+	if err != nil {
+		unknown("what was committed after the handoff", err)
+	} else if later != "" && (me == "" || slices.Contains(strings.Split(later, "\n"), me)) {
+		add("there are commits after the handoff: bring it up to date")
+	}
+	if remotes, err := base.Git(top, "remote"); err != nil {
+		unknown("whether there is a remote", err)
+	} else if remotes != "" {
+		if sent, err := base.Git(top, "for-each-ref", "--contains", commit, "--format=%(refname)", "refs/remotes"); err != nil {
+			unknown("whether the handoff is on the remote", err)
+		} else if sent == "" {
+			add("the handoff is not on the remote: push it")
+		}
+	}
+	return "", missing
+}
+
+// isRecorded says whether relevio saw the session start in this repository.
+func isRecorded(session string) bool {
+	state, err := base.StateDir(".")
+	if err != nil {
+		return false
+	}
+	_, err = os.Lstat(filepath.Join(state, "sessions", session))
+	return err == nil
+}
+
+// inCharge names the other sessions of this project that are open and work alone.
+// Whoever hands over looks here to know that the next one has begun, and whoever
+// begins, that somebody else was already leading: there must be one, and only one.
+func inCharge(out *bufio.Writer, me string) {
+	state, err := base.StateDir(".")
+	if err != nil {
+		return
+	}
+	began := func(id string) int64 {
+		content, _ := os.ReadFile(filepath.Join(state, "sessions", id))
+		start, _, _, _ := startRecord(string(content))
+		return start
+	}
+	mine := began(me)
+	var lines []string
+	for id := range openSessions(base.ConfigDir()) {
+		if id == me {
+			continue
+		}
+		start := began(id)
+		if start == 0 {
+			continue // of another project
+		}
+		if s, err := alone.Of(".", id); err == nil && s.Mode == alone.On {
+			which := "opened before this one"
+			if start >= mine {
+				which = "opened after this one"
+			}
+			lines = append(lines, fmt.Sprintf("  %s, open for %s, %s", id, age(time.Since(time.Unix(start, 0))), which))
+		}
+	}
+	if len(lines) == 0 {
+		out.WriteString("\nIN CHARGE\n  nobody else: no other open session of this project works alone.\n")
+		return
+	}
+	slices.Sort(lines)
+	fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over, look for the session you started, opened after this one: when it is here it has begun, so stop your clock and end. One opened before is another matter: if it is not the one that handed over to you and is about to end, do not lead both: read its handoff and its branch first.\n", strings.Join(lines, "\n"))
+}

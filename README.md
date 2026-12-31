@@ -69,6 +69,10 @@ it says so.
   its detail.
 - **Shows who is working on what**: one row per open branch, and a warning when
   another branch already touches the same files.
+- **Works alone when you leave** (Claude Code): say you are going and the agent
+  goes on by itself. A turn may not end with nothing running and the work not
+  handed off, and your questions wait for you, together
+  ([details](docs/reference.md#when-you-leave-it-working-alone)).
 - **Optional encrypted archive** of every conversation.
 
 ## When relevio is not for you
@@ -90,6 +94,15 @@ This is your first report; the next one arrives when you cross 10%, and silence
 until then means you have not. Status update, no action needed.
 ```
 
+On Linux the same message says how the computer is doing, and an extra one comes
+right away when it runs on battery, the battery is low, heat is slowing the
+processor down, or memory or disk run short
+([details](docs/reference.md#how-the-computer-is-doing)):
+
+```
+COMPUTER: plugged in, battery 80%; processor 80 C, busy; 8.4 of 16 GB of memory free; 35 GB of disk free.
+```
+
 Ask for the team board and you get one row per open branch, generated from
 every handoff on every branch:
 
@@ -109,6 +122,7 @@ every handoff on every branch:
 | `.claude/commands/handoff.md` | The `/handoff` slash command: closes a session (writes the dated handoff with its metadata header, regenerates the index, hands over the literal close-out steps). |
 | `.claude/commands/revisit.md` | The `/revisit` slash command: finds an old session in the library and returns the `claude --resume <session-id>` command to reopen its conversation. |
 | `.claude/hooks/session-end.sh` | SessionEnd hook: launches the archiving of the session that just ended, detached, and prints nothing. A no-op until the archive is set up. |
+| `.claude/hooks/turn-end.sh` | Stop hook: silent, except in a session you left working alone, which it keeps from going quiet. |
 | `.claude/hooks/session-start.sh` | SessionStart hook: tells the agent the session cycle at the start of every session (open with `/kickoff`; a hook will speak when it needs something). It names no close-out threshold and teaches no close-out procedure: those travel inside the warning that triggers them, so the agent cannot anticipate them. What it does say is that ending a session is the user's call. A conversation reopened from the archive gets the revisit rules instead, one resumed after a restart carries on, and one that just auto-compacted is told to salvage what remains into a handoff. |
 | `docs/handoff/` | Where handoffs live. They accumulate; the newest one is the next session's starting point. |
 | `.claude/scripts/relevio.sh` | Finds relevio's program for this system and runs it. Every other `.sh` file here is a door that goes through it. Downloads it once per version, and only runs it if its SHA-256 is the one in `relevio-checksums.txt`. |
@@ -118,6 +132,7 @@ every handoff on every branch:
 | `.claude/scripts/relevio-trace.sh` | Answers "which sessions touched this path, and who has unmerged work on it right now". |
 | `.claude/scripts/relevio-areas.sh` | Derives a handoff's `Areas:` value from a commit range, for fixing a header by hand. At close-out `relevio-header.sh` computes it with the same code, so the inclusive-range subtlety is handled in one place. |
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
+| `.claude/scripts/relevio-alone.sh` | Turns on and off, for one session, working alone while you are away. The agent runs it when you say you are leaving, and when you are back. |
 | `.claude/scripts/relevio-migrate.sh` | One-time conversion of pre-v0.22 handoff headers. Run once per repo when upgrading. |
 | `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget, the copy off this machine and the timestamps. See [Archiving every conversation](#archiving-every-conversation). |
 | `docs/handoff/README.md` | A short note for whoever opens the folder without knowing relevio. Written once, with the first handoff. |

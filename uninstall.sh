@@ -25,14 +25,14 @@ echo "Target project: $(pwd)"
 echo
 
 # --- 1. Hooks and slash commands ---------------------------------------------
-for f in .claude/hooks/context-warn.sh .claude/hooks/session-start.sh .claude/hooks/session-end.sh \
+for f in .claude/hooks/context-warn.sh .claude/hooks/session-start.sh .claude/hooks/session-end.sh .claude/hooks/turn-end.sh \
          .claude/commands/handoff.md .claude/commands/kickoff.md .claude/commands/revisit.md \
          .claude/scripts/relevio.sh .claude/scripts/relevio-checksums.txt .claude/scripts/relevio-*.sh .claude/scripts/relevio-*.py; do
   if [ -f "$f" ]; then rm "$f"; info "removed: $f"; fi
 done
 for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes; do
   [ -f "$f" ] || continue
-  left="$(grep -vxE '(context-warn\.sh|session-start\.sh|session-end\.sh|relevio\*) text eol=lf' "$f" || true)"
+  left="$(grep -vxE '(context-warn\.sh|session-start\.sh|session-end\.sh|turn-end\.sh|relevio\*) text eol=lf' "$f" || true)"
   if [ -n "$left" ]; then printf '%s\n' "$left" > "$f"; else rm "$f"; fi
   info "removed: relevio's lines in $f"
 done
@@ -60,10 +60,10 @@ if [ -f "$SETTINGS" ]; then
   command -v jq >/dev/null 2>&1 || fail "jq is required to clean $SETTINGS. Install it, or edit the file by hand."
   jq -e . "$SETTINGS" >/dev/null 2>&1 || fail "$SETTINGS is not valid JSON. Clean it by hand: remove the
        PostToolUse entry referencing context-warn.sh, the SessionStart entry
-       referencing session-start.sh and the SessionEnd entry referencing
-       session-end.sh."
+       referencing session-start.sh, the SessionEnd entry referencing
+       session-end.sh and the Stop entry referencing turn-end.sh."
   TMP="$(mktemp)"
-  # Drop relevio's entries from its three events, then prune whatever is left empty
+  # Drop relevio's entries from its events, then prune whatever is left empty
   # so an uninstall does not leave hollow scaffolding behind.
   jq '
     def drop($ev; $needle):
@@ -75,6 +75,7 @@ if [ -f "$SETTINGS" ]; then
     drop("PostToolUse"; "context-warn.sh")
     | drop("SessionStart"; "session-start.sh")
     | drop("SessionEnd"; "session-end.sh")
+    | drop("Stop"; "turn-end.sh")
     | if .hooks == {} then del(.hooks) else . end
   ' "$SETTINGS" > "$TMP"
   if [ "$(cat "$TMP")" = "{}" ]; then

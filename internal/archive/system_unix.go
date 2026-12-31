@@ -11,14 +11,6 @@ import (
 // the user.
 func restrictNewFiles() { syscall.Umask(0o077) }
 
-func freeBytes(dir string) (int64, error) {
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(dir, &st); err != nil {
-		return 0, err
-	}
-	return int64(st.Bavail) * int64(st.Bsize), nil
-}
-
 // detach gives a program its own session, so that it outlives the hook, the
 // agent and the terminal that started it.
 func detach(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# relevio v0.30.0
+# relevio v0.31.0
 # relevio: find this machine's build of the relevio program and run it.
 #
 # Every other .sh file of relevio is a door that comes through here. The program
@@ -12,7 +12,7 @@
 #   RELEVIO_BIN=<path>  use that build instead (for developing relevio)
 # Exit 3 when there is no program to run, with the reason on stderr.
 set -u
-VERSION=0.30.0
+VERSION=0.31.0
 case "$0" in */*) here="$(cd "${0%/*}" && pwd)" ;; *) here="$PWD" ;; esac
 export RELEVIO_SCRIPTS_DIR="$here"
 if [ -n "${RELEVIO_BIN:-}" ]; then exec "$RELEVIO_BIN" "$@"; fi
@@ -67,7 +67,7 @@ case "${1:-} ${2:-}" in
   # meter gets here when relevio is updated under an open session, which was told
   # that silence means a low usage: it has to come back without anybody's help.
   "hook context-warn") download_later; fail "its program is not on this machine yet." ;;
-  "hook session-end") fail "its program is not on this machine yet." ;;
+  "hook session-end"|"hook turn-end") fail "its program is not on this machine yet." ;;
   "download ") download "" && rm -f "$mark"; exit 0 ;;
 esac
 download 50 || { download_later; fail "its program could not be downloaded from $url in time (no network, a slow one, or GitHub did not answer). It goes on trying in the background: a new session in a few minutes should find it."; }

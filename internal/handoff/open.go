@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -14,7 +13,7 @@ import (
 	"github.com/compota334/relevio/internal/base"
 )
 
-var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+var sessionID = base.SessionID
 
 // opening gathers what a session needs to know before it starts.
 type opening struct {

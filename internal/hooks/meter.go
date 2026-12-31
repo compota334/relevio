@@ -6,9 +6,12 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
+	"github.com/compota334/relevio/internal/machine"
 )
 
 // The context meter. The model cannot see how full its own window is: after
@@ -27,12 +30,16 @@ import (
 // judgement to the agent. A host it cannot read at all is said out loud, once:
 // an agent must not wait for reports that cannot come.
 type meter struct {
-	out     io.Writer
-	marks   marks
-	host    string
-	kickoff string
-	index   string // the command that rebuilds the index
-	header  string // the command that prints a handoff's header
+	out      io.Writer
+	marks    marks
+	host     string
+	kickoff  string
+	index    string // the command that rebuilds the index
+	header   string // the command that prints a handoff's header
+	project  string
+	session  string
+	reported bool // the message is a context report, which carries the line about the computer
+	stop     bool // it is the STOP at 99%: nothing may dilute it
 
 	used  int64
 	model string
@@ -64,6 +71,7 @@ func contextWarn(p payload, out io.Writer) error {
 		m.index = `bash "` + dir + `/relevio-index.sh"`
 		m.header = `bash "` + dir + `/relevio-header.sh"`
 	}
+	m.project, m.session = projectDir(p.text("cwd")), session
 	var safe bool
 	if m.marks, safe = openMarks(session); !safe {
 		// With no safe mark it cannot be said only once, so it is said each time.
@@ -73,17 +81,42 @@ func contextWarn(p payload, out io.Writer) error {
 	if message == "" && m.used > 0 {
 		message = m.report(p)
 	}
-	return m.say(message)
+	return m.say(m.withComputer(message))
+}
+
+// withComputer adds how the computer is doing: one line in every context report,
+// and at any other moment only what just changed for the worse. RELEVIO_COMPUTER=off
+// turns it off.
+func (m *meter) withComputer(message string) string {
+	if m.stop || os.Getenv("RELEVIO_COMPUTER") == "off" {
+		return message
+	}
+	low, ok := int64(machine.LowBattery), true
+	if set := os.Getenv("RELEVIO_BATTERY_LOW"); set != "" {
+		if low, ok = wholeNumber(set); !ok || low > 100 {
+			low = machine.LowBattery
+			message = joined(message, m.onceSaid("battery-config", `relevio: RELEVIO_BATTERY_LOW is invalid ("`+set+`"). Expected a percentage such as 20, which is used until it is fixed; tell the user.`), "\n")
+		}
+	}
+	look := sync.OnceValue(func() machine.Reading { return machine.Read(m.project) })
+	news := machine.Watch(m.marks.file("computer"), time.Now(), int(low), look)
+	if m.reported && message != "" {
+		message = joined(message, look().Line(), "\n")
+	}
+	return joined(message, news, "\n")
+}
+
+// joined puts two texts together, with nothing between them when one is empty.
+func joined(a, b, between string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return a + between + b
 }
 
 // say hands over a message and the pending note, or nothing when there is neither.
 func (m *meter) say(message string) error {
-	if m.note != "" && message != "" {
-		message = m.note + "\n\n" + message
-	} else {
-		message += m.note
-	}
-	if message == "" {
+	if message = joined(m.note, message, "\n\n"); message == "" {
 		return nil
 	}
 	return say(m.out, "PostToolUse", message)
@@ -163,6 +196,7 @@ func (m *meter) report(p payload) string {
 		// number rations its work for fear of the window. It is told to leave the
 		// ending to the user: when it was asked to decide, sessions ended at half
 		// a window.
+		m.reported = true
 		return m.onceSaid("k"+num(m.used/100_000), "CONTEXT: "+used+` tokens of your context window used so far. relevio does not recognize this session's model, so it cannot compute a percentage of the context window, and it will not guess one (a wrong guess would either fire false alarms or stay silent past the real ceiling); it reports this running count on your first tool call and then at every 100k mark. You know your own window size, so read the count against it. If it tells you the window is nearly full, say so to the user in one line and let them decide what happens next: ending the session is still not your call. To get percentages instead, set "env": {"CLAUDE_CONTEXT_LIMIT": "<tokens>"} in .claude/settings.local.json.`)
 	}
 
@@ -233,6 +267,7 @@ func (m *meter) band(name string, pct int64, soft, hard string) string {
 	free := num(max(m.limit-m.used, 0))
 	count := num(pct) + "% of your context window used: " + num(m.used) + " of " + num(m.limit) + " tokens, "
 	still := "CONTEXT: " + count + free + " still free"
+	m.reported, m.stop = true, name == "g99"
 	switch name {
 	case "":
 		return ""
@@ -266,6 +301,9 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 // goodbye is the last step of the close-out. ZCode has no rename command, but
 // its database takes the new title (verified live, 2026-08-26).
 func (m *meter) goodbye() string {
+	if workingAlone(m.host, m.project, m.session) {
+		return strings.TrimSpace(alone.Text("close"))
+	}
 	if m.host == zcode {
 		return "Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename."
 	}

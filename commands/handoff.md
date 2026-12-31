@@ -190,7 +190,9 @@ inexperienced user):
    locked for every future session. Detaching frees it instantly while the
    worktree directory stays alive, pinned at this session's final commit, so
    this conversation remains revisitable. Tell the user you did it.
-3. Close with TWO commands, and put EACH in its own fenced code block so the
+3. If you are working alone (relevio said the user is away), nobody would copy
+   anything: run `bash "$S/relevio-alone.sh" close`, follow it, and skip the rest.
+   Otherwise, close with TWO commands, and put EACH in its own fenced code block so the
    user copies it in one click, never buried inline in a sentence:
    - To rename this session: say "Copy and paste this into this same chat and
      press Enter:" then a code block with `/rename <the exact Session name from

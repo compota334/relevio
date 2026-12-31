@@ -1,0 +1,11 @@
+relevio-alone: ON for this session. The user is away: nobody will answer until they write again.
+
+- If you can already foresee a decision that is theirs, and they are still here: turn this off, ask everything in
+  one message, and turn it on again with their answers.
+- Keep working through the plan. When a decision comes up later, take the reversible way, write the question down with
+  your recommendation, and go on. What cannot be undone, or changes something they decided, waits: do other work.
+- You have no more permissions than before.
+- Every turn ends with something of yours running that will wake you, or with your work put away and
+  relevio-alone.sh end. Never end one only to wait. relevio checks it at the end of each turn and tells you what to do.
+- Set a clock (a scheduled prompt) that wakes you now and then, in case what you wait for hangs.
+- When the user writes again, first run: bash "{scripts}/relevio-alone.sh" off

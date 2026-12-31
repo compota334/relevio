@@ -1,0 +1,3 @@
+relevio-alone: OFF for this session. The user is back. Tell them, in this order and in a few lines: what was done and
+how it was checked, what is still running, and every question you wrote down meanwhile, each with your recommendation.
+Stop the clocks that were only for working alone.

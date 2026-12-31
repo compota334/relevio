@@ -54,6 +54,8 @@ export RELEVIO_HOME
 unset DISABLE_AUTO_COMPACT DISABLE_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW \
   CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_PROJECT_DIR \
   CLAUDE_CONTEXT_LIMIT CLAUDE_CONTEXT_WARN RELEVIO_DEBUG CLAUDE_CODE_SESSION_ID
+# Nor may how this computer is doing: a developer on battery would get one more line.
+export RELEVIO_COMPUTER=off
 # Nor may this machine's managed settings, nor the .claude/ of the directory
 # the suite is launched from, which the hook reads when nothing names a project.
 RELEVIO_MANAGED_DIR="$(mktemp -d)"
@@ -419,7 +421,7 @@ check "launcher: its version is the one everything else carries" \
 check "version: every file that carries it agrees" \
   "$({ jq -r .version "$REPO/.claude-plugin/plugin.json"; jq -r '.plugins[0].version' "$REPO/.claude-plugin/marketplace.json"
       sed -n 's/^# relevio v//p' "$REPO"/hooks/*.sh "$REPO"/templates/*.sh "$REPO/scripts/relevio.sh"; } | tr -d '\r' | sort | uniq -c | tr -s ' ')" \
-  " 9 $(tr -d '[:space:]' < "$REPO/VERSION")"
+  " 11 $(tr -d '[:space:]' < "$REPO/VERSION")"
 check "kickoff: tells the agent what to do when the folder is not a git repository" \
   "$(for c in commands templates; do grep -c 'git init` advice to the user and STOP' "$REPO/$c/kickoff.md"; done | sort -u)" "1"
 # A project folder that is not a git repository: the first command a new user
@@ -623,6 +625,20 @@ check "context-warn: ... and speaks only once" \
 # report: no extra message on top of it.
 check "context-warn: a session opening past 10% gets one report, not two" \
   "$(cw 150000 first1 claude-opus-5 | grep -c 'CONTEXT:')" "1"
+
+# How the computer is doing rides in the same message, unless the user turned it off.
+check "context-warn: RELEVIO_COMPUTER=off leaves the computer out" \
+  "$(printf '%s' "$first" | grep -c 'COMPUTER')" "0"
+case "$(uname -s)" in
+  Linux)
+    out="$(RELEVIO_COMPUTER='' cw 30000 computer claude-opus-5)"
+    check "context-warn: a context report says how the computer is doing" \
+      "$(contains "$out" 'This is your first report'):$(printf '%s' "$out" | grep -cE '^COMPUTER: .*GB of memory free; .*GB of disk free\.$')" "yes:1" ;;
+  *) check "context-warn: a system relevio cannot read yet adds nothing" \
+    "$(RELEVIO_COMPUTER='' cw 30000 computer claude-opus-5 | grep -c 'COMPUTER')" "0" ;;
+esac
+check "context-warn: a battery limit that is not a percentage is said out loud" \
+  "$(contains "$(RELEVIO_COMPUTER='' RELEVIO_BATTERY_LOW=lots cw 30000 battery claude-opus-5)" 'RELEVIO_BATTERY_LOW is invalid')" "yes"
 
 # Raw-count mode used to tell the agent, every 100k tokens, to "use this
 # running count to decide when to close the session": the exact decision the
@@ -1273,6 +1289,16 @@ rm -f "$d/docs/handoff/2026-09-03_uncommitted.md"
 # No id at all: nothing proves the session closed, so it is not called closed.
 check "session-start: a resume with no session id is not called archived" \
   "$(contains "$(inject "$d" resume)" 'REOPENED conversation')" "no"
+# Nothing a session left running survives the computer: it is told, but only when
+# the restart came after its last message, and only where relevio can know (Linux).
+since_boot() {  # $1 = time of the last message
+  printf '{"type":"user","timestamp":"%s"}\n' "$1" > "$d/last.jsonl"
+  printf '{"source":"resume","session_id":"sess-live-2","transcript_path":"%s"}' "$d/last.jsonl" \
+    | env -u CLAUDE_PLUGIN_ROOT CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/session-start.sh" | jq -r '.hookSpecificOutput.additionalContext'
+}
+check "session-start: a resumed session is told that the computer restarted, only if it did" \
+  "$(contains "$(since_boot 2020-01-01T00:00:00.123Z)" 'THE COMPUTER RESTARTED'):$(contains "$(since_boot "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)")" 'THE COMPUTER RESTARTED')" \
+  "$([ "$(uname -s)" = Linux ] && echo yes || echo no):no"
 n=$(printf '%s' "$(resume_as sess-live-2)" | wc -c)
 check "session-start: the restarted core fits the injection budget ($n <= $INJECT_BUDGET)" \
   "$([ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"
@@ -2094,7 +2120,7 @@ mv "$zc/scripts-gone" "$zc/scripts"
 # The plugin manifest must run the hooks through an interpreter, or ZCode's
 # stripped executable bit makes every hook fail with permission denied.
 check "plugin manifest: hooks are invoked through bash, not executed directly" \
-  "$(grep -c '"command": "bash ' "$REPO/hooks/hooks.json")" "3"
+  "$(grep -c '"command": "bash ' "$REPO/hooks/hooks.json")" "4"
 # The commands' fallback must not test for executability either.
 check "kickoff fallback: it tests readability, not the executable bit" \
   "$(grep -c '\[ -r "\$c/relevio-index.sh" \]' "$REPO/commands/kickoff.md")" "1"
@@ -3550,6 +3576,54 @@ check "plugin manifest: SessionEnd runs session-end.sh" \
   "$(jq -r '.hooks.SessionEnd[0].hooks[0].command' "$REPO/hooks/hooks.json")" 'bash "${CLAUDE_PLUGIN_ROOT}"/hooks/session-end.sh'
 check "session-end: the hook and its template are identical" \
   "$(cmp -s "$REPO/hooks/session-end.sh" "$REPO/templates/session-end.sh" && echo same)" "same"
+check "turn-end: the hook and its template are identical" \
+  "$(cmp -s "$REPO/hooks/turn-end.sh" "$REPO/templates/turn-end.sh" && echo same)" "same"
+# Working alone: only a session told so is ever sent back, through the installed doors.
+d="$(fixture '')"; ( cd "$d" && bash "$INSTALLER" >/dev/null 2>&1 )
+check "turn-end: the installer registers it, and the uninstaller takes it away" \
+  "$(jq -r '.hooks.Stop[0].hooks[0].command' "$d/.claude/settings.json" | grep -c 'turn-end.sh')" "1"
+quiet() { printf '{"session_id":"s-1","transcript_path":"/t/s-1.jsonl","stop_hook_active":false,"background_tasks":[],"session_crons":[]}' \
+  | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/turn-end.sh"; }
+mkdir -p "$d/.git/relevio/sessions"; printf '%s x\n' "$(( $(date +%s) - 600 ))" > "$d/.git/relevio/sessions/s-1"
+aln() { ( cd "$d" && CLAUDE_CODE_SESSION_ID=s-1 bash .claude/scripts/relevio-alone.sh "$@" 2>&1 ); }
+check "turn-end: with a user there it says nothing" "$(quiet)" ""
+check "alone: on says how to work until the user is back" "$(contains "$(aln on)" 'ON for this session'):$(contains "$(aln status)" 'ON for this session')" "yes:yes"
+check "turn-end: a session that works alone is not left quiet" "$(quiet | jq -r .decision)" "block"
+hard_alone="$(printf '{"type":"assistant","message":{"model":"claude-opus-5","usage":{"input_tokens":810000}}}\n' > "$d/t.jsonl"
+  printf '{"transcript_path":"%s","session_id":"s-1"}' "$d/t.jsonl" | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/context-warn.sh" | jq -r .hookSpecificOutput.additionalContext)"
+check "context-warn: working alone, the close passes the work on instead of giving commands to nobody" \
+  "$(contains "$hard_alone" 'there must always be one in charge'):$(contains "$hard_alone" 'copy it in one click')" "yes:no"
+# The next one says it leads, so that the one that leaves knows when to stop. Here
+# the other session is this very shell, which is alive.
+acc="$(mktemp -d)"; mkdir -p "$acc/sessions"; host_pid=$$
+[ "$WINDOWS" != yes ] || host_pid="$(cat "/proc/$$/winpid")"
+printf '{"pid":%s,"sessionId":"s-2"}' "$host_pid" > "$acc/sessions/$host_pid.json"
+mkdir -p "$d/.git/relevio/sessions"; printf '%s x\n' "$(( $(date +%s) - 300 ))" > "$d/.git/relevio/sessions/s-2"
+alc() { CLAUDE_CONFIG_DIR="$acc" aln "$@"; }
+check "alone: status names no other session until one works alone too" "$(contains "$(alc status)" 'nobody else')" "yes"
+( cd "$d" && CLAUDE_CONFIG_DIR="$acc" CLAUDE_CODE_SESSION_ID=s-2 bash .claude/scripts/relevio-alone.sh on >/dev/null 2>&1 )
+check "alone: ... and then says who, and since when" "$(contains "$(alc status)" 's-2, open for 5 min')" "yes"
+check "alone: turning it on says that another one is already in charge" "$(contains "$(alc on)" 's-2, open for 5 min')" "yes"
+rm -rf "$acc"
+check "alone: ... and one that is no longer open does not count" "$(contains "$(aln status)" 's-2')" "no"
+elsewhere="$(fixture '')"
+check "alone: turned on from another repository, it says so instead of doing nothing" \
+  "$( ( cd "$elsewhere" && CLAUDE_CODE_SESSION_ID=s-1 bash "$d/.claude/scripts/relevio-alone.sh" on 2>&1 ) | grep -c 'no record of this session')" "1"
+rm -rf "$elsewhere"
+stop="$(printf '{"type":"assistant","message":{"model":"claude-opus-5","usage":{"input_tokens":995000}}}\n' > "$d/t.jsonl"
+  printf '{"transcript_path":"%s","session_id":"s-stop"}' "$d/t.jsonl" | RELEVIO_COMPUTER='' RELEVIO_BATTERY_LOW=lots CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/context-warn.sh" | jq -r .hookSpecificOutput.additionalContext)"
+check "context-warn: nothing about the computer dilutes the STOP" "$(contains "$stop" '^STOP: '):$(printf '%s' "$stop" | grep -cE 'COMPUTER|BATTERY')" "yes:0"
+compacted="$(printf '{"source":"compact","session_id":"s-1","transcript_path":"/t/s-1.jsonl"}' | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/session-start.sh" | jq -r .hookSpecificOutput.additionalContext)"
+check "session-start: a session that works alone still knows it after a compaction" \
+  "$(contains "$compacted" 'THE USER IS AWAY'):$(contains "$compacted" 'Recommend closing')" "yes:no"
+check "alone: end refuses while something is missing, and says what" \
+  "$(contains "$(alc end)" 'not put away yet'):$(contains "$(alc end)" 'names this session')" "yes:yes"
+check "alone: off brings back the questions" "$(contains "$(aln off)" 'every question you wrote down'):$(quiet)" "yes:"
+check "alone: with no session id it says what is missing" \
+  "$( ( cd "$d" && env -u CLAUDE_CODE_SESSION_ID bash .claude/scripts/relevio-alone.sh on 2>&1 ) | grep -c 'SESSION ID')" "1"
+( cd "$d" && bash "$REPO/uninstall.sh" >/dev/null 2>&1 )
+check "turn-end: ... and leaves nothing of it" "$(grep 'turn-end' "$d/.claude/settings.json" 2>/dev/null)$(ls "$d/.claude/hooks/turn-end.sh" 2>/dev/null)" ""
+rm -rf "$d"
 if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
   se="$(mktemp -d)"; seh="$se/home"; sec="$se/cc"; sid=19ab0000-0000-4000-8000-000000000019
   mkdir -p "$sec/projects/-p"; printf '{"cwd":"/w"}\n' > "$sec/projects/-p/$sid.jsonl"

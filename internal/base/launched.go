@@ -1,6 +1,9 @@
 package base
 
-import "time"
+import (
+	"regexp"
+	"time"
+)
 
 // HandOver is what a handoff says of a job left running on purpose, for the next
 // session to take it over. Every message that asks for it uses these words.
@@ -16,3 +19,6 @@ type Launched struct {
 	Age     time.Duration
 	Session string
 }
+
+// SessionID is the form of a session's id, checked before it becomes a file name.
+var SessionID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)

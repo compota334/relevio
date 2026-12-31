@@ -26,9 +26,10 @@ func Run(args []string) int {
 		"context-warn":  contextWarn,
 		"session-start": sessionStart,
 		"session-end":   sessionEnd,
+		"turn-end":      turnEnd,
 	}[name]
 	if !known {
-		fmt.Fprintln(os.Stderr, "usage: relevio hook <context-warn|session-start|session-end>, with the host's payload on standard input")
+		fmt.Fprintln(os.Stderr, "usage: relevio hook <context-warn|session-start|session-end|turn-end>, with the host's payload on standard input")
 		return 2
 	}
 	input, err := io.ReadAll(os.Stdin)

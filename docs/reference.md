@@ -125,6 +125,7 @@ change.
 | Session end | Nothing is said: the archiving of the session is launched, detached. |
 | Session start (resumed, and a handoff names it) | Names the handoff whose `Resume:` field carries this session's id and has the agent check it against its own conversation. If the conversation ends with that handoff, it is the archive: answer questions, avoid new work, send new work to a fresh session. If the agent kept working after it, or the handoff describes work it never did (a wrong id), it is a restart: tell the user in one line and carry on. |
 | Session start (resumed, never closed) | A restart, not the archive: the app or the computer came back mid-work. The full core, with "carry on where it stopped; being resumed is no reason to leave" in place of the kickoff line. Whether new work still fits is left to the context reports, which can see the window. |
+| Session start (resumed, and the computer restarted after its last message; Linux) | One of the two rows above, plus: nothing it had running survived, so do not wait for it; check what is really there and start again only what is still needed. |
 | Session start (just auto-compacted) | Detail was destroyed: tell the user, close the agents still running, salvage what remains into a handoff now, recommend a fresh session. |
 | Closing and opening, when something was left running (Linux) | `relevio-header.sh` warns the session that closes about every process its commands left running, and `relevio-open.sh` shows the next session, under `RUNNING`, the ones that closed sessions of this project left behind. Program name, process number, age and folder only: never the arguments, which can hold a password. macOS and Windows do not say reliably whose a process is, so there the agent works from the handoff alone. |
 | First tool call | One status line with a real number (percentage, used, free), even below 10%, so no session spends its opening stretch without a figure. In raw-count mode, the running token count instead. |
@@ -133,6 +134,7 @@ change.
 | 80% (hard, configurable) | The complete close-out checklist, first time it appears: close the agents still running (their work saved and checked, then stopped) and the session's timers and background tasks, or hand over the ones the user wants kept, bring the work to a coherent stopping point (nothing abandoned mid-change), write the handoff while the understanding is still loaded (structure included), run the project's checks, then commit everything and push, hand the user the close-out (on Claude Code two commands, `/rename` plus the kickoff; on ZCode the kickoff command plus a rename-from-the-UI request, since ZCode has no rename command). Explicitly: the free tokens are enough to do it well, no rushing. |
 | 85 / 90 / 95% | Escalating guards: at 85%, close any agent still running before anything else; short answers, no new work, remind the user the window is nearly full. |
 | 99% | Full STOP: do not answer the pending request; warn that one more exchange may fill the window (with compaction off the next message fails as too long; with it turned back on, the conversation is summarized) and wait for explicit confirmation. |
+| End of a turn, only when the session works alone | Nothing, if something of its own is running, or it ended and nothing is left. Otherwise it goes back once: go on with work that can go on, wait with something that will wake it, or put the session away. |
 | Unknown model | The raw token count on the first tool call and every 100k after, with the reasoning spelled out (relevio refuses to guess a window size). If the window is nearly full the agent tells the user, and the user decides. |
 | Foreign host, session start | Some Claude-compatible harnesses (e.g. Devin) load `.claude/` hooks but send no transcript path, so usage cannot be measured there. The startup core then does NOT promise the report cadence: it says no usage reports will arrive, silence tells you nothing, and never guess a figure. |
 | Foreign host, first tool call | One loud notice, once per session: usage reporting is OFF, no counts or warnings will come, the agent must use its own knowledge of its window to time the handoff and keep the user informed. Never silence: an agent waiting for reports that structurally cannot arrive is the exact failure relevio exists to prevent. |
@@ -143,6 +145,61 @@ The design rule behind the dosing: **an instruction travels inside the
 message that triggers it, never earlier**. The agent cannot anticipate a
 close-out it has never heard of, so it works at full speed until the moment
 the hook actually asks for something.
+
+### When you leave it working alone
+
+Tell the agent that you are leaving and that it should go on. It runs
+`relevio-alone.sh on`, which prints how to work until you are back: ask now what it can
+foresee, take the reversible way later, and write down every question for you with a
+recommendation. It gets no permission it did not have.
+
+From then on a turn has to end in one of two ways: **working**, with something of its
+own running that will wake it, or **ended**, after `relevio-alone.sh end`. That command
+checks that the work was put away (nothing uncommitted, no process left running where relevio can see them, which is Linux, a handoff
+that names the session, newer than the work and on the remote) and refuses while something
+is missing. The agent, who knows what is its own, can accept what is right as it is, but
+never the lack of a handoff.
+
+Claude Code tells relevio, at the end of each turn, which tasks and clocks the session
+has. When there is none and it did not end, relevio sends the agent back once, with what
+to do: go on with other work, or close. A clock is enough the first time; one that wakes
+the agent again with nothing changed in the project is not.
+
+This is the one case in which the agent may close a session by itself: you allowed it by
+leaving. If work is left when it closes, it passes it to a new session and stops only when
+that one has begun: `relevio-alone.sh status` names, under `IN CHARGE`, the other open
+sessions of the project that work alone.
+
+When you write again, the agent turns it off and shows you what it did and the questions
+together. For every session of a project to start this way:
+`git config relevio.alone true`.
+
+Limits: Claude Code only (2.1.316 and later were tried). relevio starts no session and
+watches none. It sends the agent back once per turn, so one that insists on stopping
+stops, and the next opening names what it left. Nothing runs between turns.
+
+### How the computer is doing
+
+An agent that works for hours cannot see that the laptop was unplugged. On Linux every
+context report ends with one line about the computer: power, processor, memory and
+disk. What cannot be read is left out, never guessed. macOS and Windows have no such
+line yet.
+
+Reports can be an hour apart, so relevio also looks after a tool call, at most once a
+minute, and says it at once, one time for each until it gets better, when:
+
+- the computer starts running on battery;
+- the battery is at 20% or less and not plugged in (change it with
+  `"env": {"RELEVIO_BATTERY_LOW": "30"}` in your settings). This is the one that asks
+  for something: commit what is in progress, stop what was left running, push;
+- the processor spent 10% of the time slowed down by heat. A temperature by itself
+  proves little: it jumps to the limit and back in seconds. Only Intel processors
+  count this; on others the line still shows the temperature;
+- programs waited for memory 10% of the last minute;
+- less than 2 GB of disk are free.
+
+Nothing stays running to watch: while the agent is idle, nobody looks.
+`"env": {"RELEVIO_COMPUTER": "off"}` turns all of it off.
 
 ### How much text that is
 
