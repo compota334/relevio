@@ -391,30 +391,42 @@ type mainPast struct {
 	whole   bool            // false in a shallow clone, where a "no" proves nothing
 }
 
-// pastOfMain reads it once, and only when some copy is in doubt. --full-history, or git
-// skips the side of a merge where a file came and went; -m, or it says nothing of what
-// a merge itself took out.
+// pastOfMain reads it once, and only when some copy is in doubt. --full-history, or
+// git skips the side of a merge where a file came and went.
 func (r *repo) pastOfMain() (*mainPast, error) {
 	if r.past != nil {
 		return r.past, nil
 	}
 	h := &mainPast{had: map[place]bool{}, dropped: map[string]bool{}}
-	if r.mainID != "" {
-		out, err := log(r.top, r.mainID, "--full-history", "-m", "--no-renames", "--no-abbrev", "--format=", "--raw", "--", ":(top,literal)"+folder)
+	read := func(args ...string) ([]string, error) {
+		// Whatever the user set for merges, -m means each parent on its own.
+		args = append([]string{"-c", "log.diffMerges=separate", "-c", "log.showSignature=false", "log", "--full-history", "--no-renames", "--format=", "-z"}, args...)
+		out, err := base.Git(r.top, append(args, r.mainID, "--", ":(top,literal)"+folder)...)
 		if err != nil {
 			return nil, base.Failf("git could not read the history of %s on %s: %v", folder, base.Safe(r.main), err)
 		}
-		// ":oldmode newmode oldid newid status<tab>path"
-		for line := range strings.Lines(out) {
-			change, path, _ := strings.Cut(strings.TrimRight(line, "\r\n"), "\t")
-			f := base.Words(change)
-			if len(f) < 5 {
-				continue
+		return strings.Split(out, "\x00"), nil
+	}
+	if r.mainID != "" {
+		// ":oldmode newmode oldid newid status", and the path after it.
+		changes, err := read("--no-abbrev", "--raw")
+		if err != nil {
+			return nil, err
+		}
+		for i := 0; i+1 < len(changes); i++ {
+			if f := base.Words(changes[i]); len(f) == 5 && strings.HasPrefix(f[0], ":") {
+				i++
+				h.had[place{changes[i], f[2]}], h.had[place{changes[i], f[3]}] = true, true
 			}
-			h.had[place{path, f[2]}], h.had[place{path, f[3]}] = true, true
-			if f[4] == "D" {
-				h.dropped[path] = true
-			}
+		}
+		// Only here with -m, for what a merge itself took out: on a project with many
+		// merges it says a hundred times more.
+		gone, err := read("-m", "--diff-filter=D", "--name-only")
+		if err != nil {
+			return nil, err
+		}
+		for _, path := range gone {
+			h.dropped[strings.TrimSpace(path)] = true
 		}
 	}
 	shallow, err := base.Git(r.top, "rev-parse", "--is-shallow-repository")
@@ -449,7 +461,7 @@ func (r *repo) judge(cat *catalog, bad []refused, sessions map[identity][]listed
 			cat.superseded++
 			continue
 		}
-		if !b.writing && !b.badName {
+		if !b.writing {
 			now, err := r.onMain(b.path)
 			if err != nil {
 				return err
