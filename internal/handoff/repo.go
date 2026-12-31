@@ -49,7 +49,7 @@ type repo struct {
 	lanes   map[string]lane
 	commits map[string][]string // memo of unmerged
 	trees   map[string][]place  // memo of handoffsAt
-	dropped map[string]bool     // memo of droppedFromMain
+	past    *mainPast           // memo of pastOfMain
 }
 
 func openRepo() (*repo, error) {
