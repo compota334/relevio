@@ -9,3 +9,7 @@ tools/demo/shop-api/
 
 # Python bytecode
 __pycache__/
+
+# What Claude Code writes beside the panel while it is developed
+panel/tsconfig.json
+panel/.claude-plugin/types/

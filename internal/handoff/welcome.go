@@ -168,6 +168,8 @@ func (r *repo) setup(in language) (*setup, error) {
 	}
 	if state, err := r.readState(); err != nil {
 		s.add(wrong, "Project state", say("could not be read"))
+	} else if state != nil && len(state.wrong) > 0 {
+		s.add(wrong, "Project state", say("%s has something to correct. Say \"look at the project state\"", stateFile))
 	} else if state != nil {
 		s.add(on, "Project state", say("on, in %s", stateFile))
 	} else {

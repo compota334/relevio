@@ -74,6 +74,7 @@ type panelPiece struct {
 	Questions []panelQuestion `json:"questions,omitempty"`
 	Bars      []panelBar      `json:"bars,omitempty"`
 	asked     int             // questions, with those left out
+	isNothing bool            // it only says that there is nothing
 }
 
 type panelSection struct {
@@ -124,6 +125,9 @@ func runPanel(out *bufio.Writer, args []string) error {
 	case "set":
 		return r.setPanel(out, file, os.Stdin)
 	case "reset":
+		if err := r.mayWritePanel(); err != nil {
+			return err
+		}
 		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return base.Failf("the panel could not be put back: %v", err)
 		}
@@ -169,18 +173,26 @@ func readPanel(file string) (content string, written time.Time, err error) {
 	return string(b), written, nil
 }
 
-func (r *repo) setPanel(out *bufio.Writer, file string, from io.Reader) error {
-	// Two sessions of a project share the panel: the one that leads writes it.
-	if s, err := r.readState(); err != nil {
+// mayWritePanel: the sessions of a project share the panel, and the one that leads
+// writes it while it is open.
+func (r *repo) mayWritePanel() error {
+	s, err := r.readState()
+	if err != nil || s == nil || s.leads(os.Getenv("CLAUDE_CODE_SESSION_ID")) {
 		return err
-	} else if s != nil && !s.leads(os.Getenv("CLAUDE_CODE_SESSION_ID")) {
-		for id := range openSessions(base.ConfigDir()) {
-			if s.leads(id) {
-				return base.Failf("the panel is written by the session in charge, which is open on this computer (%s). Tell it what you want in the panel.", base.Printable(s.now["In charge"]))
-			}
+	}
+	for id := range openSessions(base.ConfigDir()) {
+		if s.leads(id) {
+			return base.Failf("the panel is written by the session in charge, which is open on this computer (%s). Tell it what you want in the panel.", base.Printable(s.now["In charge"]))
 		}
 	}
-	const most = 64 << 10
+	return nil
+}
+
+func (r *repo) setPanel(out *bufio.Writer, file string, from io.Reader) error {
+	if err := r.mayWritePanel(); err != nil {
+		return err
+	}
+	const most = 16 << 10
 	b, err := io.ReadAll(io.LimitReader(from, most+1))
 	if err != nil {
 		return base.Failf("the panel could not be read from the input: %v", err)
@@ -191,8 +203,8 @@ func (r *repo) setPanel(out *bufio.Writer, file string, from io.Reader) error {
 		return base.Failf("nothing came in: give the whole panel on the input, as relevio-panel.sh guide shows.")
 	case len(b) > most:
 		return base.Failf("the panel is too big.")
-	case !utf8.ValidString(content) || hasControl(strings.ReplaceAll(content, "\n", "")) || hides(content):
-		return base.Failf("the panel has characters that do not show. Write it as plain text.")
+	case !utf8.ValidString(content) || hasControl(strings.ReplaceAll(content, "\n", "")) || strings.ContainsAny(content, "\t\r") || hides(content):
+		return base.Failf("the panel has tabs or characters that do not show. Write it as plain text, with spaces.")
 	}
 	if _, _, wrong := parsePanel(content); len(wrong) > 0 {
 		return base.Failf("the panel was NOT changed. Correct this and give it whole again:\n  - %s", strings.Join(wrong, "\n  - "))
@@ -227,6 +239,7 @@ func parsePanel(content string) (in language, sections []panelSection, wrong []s
 		wrong = append(wrong, fmt.Sprintf("line %d: ", line+1)+fmt.Sprintf(format, a...))
 	}
 	var free []string
+	placed := map[string]bool{}
 	fence, fenceAt, drawn := "", 0, 0
 	var inside []string
 	add := func(line int, p panelPiece) {
@@ -296,6 +309,10 @@ func parsePanel(content string) (in language, sections []panelSection, wrong []s
 				bad(i, "%q is not something relevio measures. There are: {{%s}}", trimmed, strings.Join(measured, "}}, {{"))
 				continue
 			}
+			if placed[trimmed] {
+				bad(i, "%s is there twice", trimmed)
+			}
+			placed[trimmed] = true
 			add(i, panelPiece{Kind: trimmed})
 		default:
 			free = append(free, line)
@@ -340,6 +357,9 @@ func drawing(kind string, lines []string) (p panelPiece, wrong []string) {
 				parts[i] = strings.TrimSpace(parts[i])
 			}
 			q := panelQuestion{Text: parts[0], Answers: parts[1:]}
+			if q.Text == "" || q.Text == "-" || slices.Contains(q.Answers, "") {
+				bad("%q has an empty question or answer", strings.TrimSpace(line))
+			}
 			tooLong(q.Text, panelText, bad)
 			if len(q.Answers) > panelAnswers {
 				bad("%q has %d answers and the limit is %d", q.Text, len(q.Answers), panelAnswers)
@@ -408,17 +428,20 @@ func (r *repo) buildPanel(content string, written time.Time) (*panel, error) {
 		return nil, base.Failf("the panel's file has something to correct (relevio-panel.sh reset puts relevio's own back):\n  - %s", strings.Join(wrong, "\n  - "))
 	}
 	for s := range sections {
-		for i, p := range sections[s].Pieces {
+		var pieces []panelPiece
+		for _, p := range sections[s].Pieces {
 			name := panelBlock.FindStringSubmatch(p.Kind)
 			if name == nil {
+				pieces = append(pieces, p)
 				continue
 			}
 			filled, err := r.fill(name[1], in)
 			if err != nil {
 				return nil, err
 			}
-			sections[s].Pieces[i] = filled
+			pieces = append(pieces, filled...)
 		}
+		sections[s].Pieces = pieces
 	}
 	now := panelView{Title: in.say("Now"), Sections: sections}
 	asks := func(s panelSection) bool {
@@ -495,23 +518,38 @@ func whatIsNew(in language) panelView {
 	return view
 }
 
-// fill measures one block.
-func (r *repo) fill(name string, in language) (panelPiece, error) {
-	switch name {
-	case "waiting":
-		return r.asked(in)
-	case "working":
-		return r.working(in)
-	case "open":
-		return r.openRows(in)
-	case "finished":
-		return r.finished(in)
+// fill measures one block. A state that cannot be read whole says so next to what was
+// read of it: "nothing waits for you" would be a guess.
+func (r *repo) fill(name string, in language) ([]panelPiece, error) {
+	measure := map[string]func(language) (panelPiece, error){
+		"waiting": r.asked, "working": r.working, "open": r.openRows, "finished": r.finished, "computer": r.computer,
+	}[name]
+	p, err := measure(in)
+	if err != nil {
+		return nil, err
 	}
-	return r.computer(in), nil
+	if name == "waiting" || name == "open" {
+		s, err := r.readState()
+		if err != nil {
+			return nil, err
+		}
+		if s != nil && len(s.wrong) > 0 {
+			broken := blockedIn(in.say("%s could not be read whole, something may be missing. Say \"look at the project state\"", stateFile))
+			if p.isNothing {
+				return []panelPiece{broken}, nil
+			}
+			return []panelPiece{broken, p}, nil
+		}
+	}
+	return []panelPiece{p}, nil
 }
 
 func nothingIn(words string) panelPiece {
-	return panelPiece{Kind: "tree", Items: []panelItem{{State: "todo", Label: words}}}
+	return panelPiece{Kind: "tree", Items: []panelItem{{State: "todo", Label: words}}, isNothing: true}
+}
+
+func blockedIn(words string) panelPiece {
+	return panelPiece{Kind: "tree", Items: []panelItem{{State: "blocked", Label: words}}}
 }
 
 // cut keeps a text that others wrote to one short line, with nothing hidden in it.
@@ -523,6 +561,15 @@ func cut(s string, most int) string {
 	return s
 }
 
+// idOf is what a row is called, for a text that can end in the user's message box:
+// nothing goes there that is not an ID.
+func idOf(row map[string]string) string {
+	if id := row["ID"]; taskID.FindString(id) == id && id != "" {
+		return id + " "
+	}
+	return ""
+}
+
 func (r *repo) asked(in language) (panelPiece, error) {
 	s, err := r.readState()
 	if err != nil {
@@ -531,7 +578,7 @@ func (r *repo) asked(in language) (panelPiece, error) {
 	p := panelPiece{Kind: "questions"}
 	if s != nil {
 		for _, row := range s.rows[waiting] {
-			q := panelQuestion{Text: cut(row["ID"]+" "+row["Question"], panelText), Answers: []string{}}
+			q := panelQuestion{Text: cut(idOf(row)+row["Question"], panelText), Answers: []string{}}
 			// Its recommendation is a button when it is short enough to be an answer.
 			if advice := cut(row["Recommended"], panelText); !none(row["Recommended"]) {
 				if utf8.RuneCountInString(advice) <= panelLabel {
@@ -594,18 +641,21 @@ func (r *repo) working(in language) (panelPiece, error) {
 	return p.shorten(in), nil
 }
 
-// titleOf looks at the end first: a long conversation has hundreds of megabytes, and
-// Claude Code writes its name again as it goes on.
+// titleOf looks only at the end: a long conversation has hundreds of megabytes, this
+// runs while the user works, and Claude Code writes the name again as it goes on. One
+// that is not there is "", and the session is called by its id.
 func titleOf(transcript string) string {
 	if transcript == "" {
 		return ""
 	}
-	if end, err := tailOf(transcript); err == nil {
-		if name := lastField(end, "customTitle"); name != "" {
-			return name
-		}
+	end, err := tailOf(transcript)
+	if err != nil {
+		return ""
 	}
-	return nameOf(transcript)
+	if name := lastField(end, "customTitle"); name != "" {
+		return name
+	}
+	return lastField(end, "aiTitle")
 }
 
 func (p panelPiece) shorten(in language) panelPiece {
@@ -625,14 +675,17 @@ func (r *repo) openRows(in language) (panelPiece, error) {
 	}
 	if s != nil {
 		for _, row := range s.rows[openWork] {
-			p.Items = append(p.Items, panelItem{State: "todo", Label: cut(row["ID"]+" "+row["What"], panelMeasured)})
+			p.Items = append(p.Items, panelItem{State: "todo", Label: cut(idOf(row)+row["What"], panelMeasured)})
 		}
 	} else {
 		if err := r.known(); err != nil {
 			return p, err
 		}
 		if r.mainID == "" && !r.unborn {
-			return panelPiece{Kind: "tree", Items: []panelItem{{State: "blocked", Label: in.say("the main branch is not set. Say \"set the main branch\"")}}}, nil
+			if r.badMain != "" {
+				return blockedIn(in.say("the main branch is set to %s, which is not a branch. Say \"set the main branch\"", cut(r.badMain, panelLabel))), nil
+			}
+			return blockedIn(in.say("the main branch is not set. Say \"set the main branch\"")), nil
 		}
 		names := r.branchNames()
 		if err := r.measure(names); err != nil {
@@ -661,7 +714,7 @@ func (r *repo) known() error {
 		return err
 	}
 	if err := r.resolveMain(""); err != nil {
-		r.main, r.mainID, r.mainName = "", "", ""
+		r.badMain, r.mainID, r.mainName = r.main, "", ""
 	}
 	return nil
 }
@@ -703,8 +756,11 @@ func (r *repo) finished(in language) (panelPiece, error) {
 	return p, nil
 }
 
-func (r *repo) computer(in language) panelPiece {
-	now := machine.Read(r.top)
+func (r *repo) computer(in language) (panelPiece, error) {
+	return computerIn(machine.Read(r.top), in), nil
+}
+
+func computerIn(now machine.Reading, in language) panelPiece {
 	p := panelPiece{Kind: "tree"}
 	add := func(name, value string, isBad bool) {
 		state := "done"

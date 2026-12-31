@@ -19,10 +19,9 @@ const isWanted = atom({ plugin: 'relevio-panel', key: 'isWanted' } as const, fal
 const SIGN: Record<State, string> = { done: '✓', active: '●', blocked: '!', todo: '○' }
 const COLOR = { done: 'success', active: 'claude', blocked: 'error', todo: 'inactive' } as const
 
-// Where relevio is: in the project, or where its session start wrote down (a plugin).
+// Where relevio is: where its session start wrote down, inside .git, which no branch can
+// change; else in the project.
 async function script($: EngineInterface, root: string): Promise<string> {
-  const own = `${root}/.claude/scripts/relevio-panel.sh`
-  if (await $.fs.exists(own)) return own
   const git = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root })
   if (git.exitCode !== 0) throw new Error('This folder is not inside a git repository, and relevio works in one.')
   const noted = `${git.stdout.trim()}/relevio/scripts`
@@ -30,6 +29,8 @@ async function script($: EngineInterface, root: string): Promise<string> {
     const there = `${(await $.fs.read(noted)).trim()}/relevio-panel.sh`
     if (await $.fs.exists(there)) return there
   }
+  const own = `${root}/.claude/scripts/relevio-panel.sh`
+  if (await $.fs.exists(own)) return own
   throw new Error('relevio is not in this project, or it is older than its panel. Install or update it, and open a new session.')
 }
 
@@ -43,23 +44,39 @@ async function ask($: EngineInterface, ...args: string[]): Promise<string> {
   return ran.stdout
 }
 
+// Added to what the person was writing, on a line of its own, and never sent.
+async function answer($: EngineInterface, text: string): Promise<void> {
+  const { text: draft } = await $.prompt.read()
+  await $.prompt.fill({ text: `${draft === '' || draft.endsWith('\n') ? '' : '\n'}${text}`, mode: 'append' })
+}
+
+// How many cells a text takes: two for a letter of Chinese or Japanese and for an emoji.
+const cells = (text: string) => [...text].reduce((n, c) => n + (/\p{Mn}|\u200d|[\ufe00-\ufe0f]/u.test(c) ? 0 : /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Emoji_Presentation}|[\u{20000}-\u{3fffd}]/u.test(c) ? 2 : 1), 0)
+
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 let isLooking = false
+let isAsked = false // while it was looking: what it finds may be old already
 let last = 0 // when the last look ended
 
 async function measure($: EngineInterface): Promise<void> {
-  if (isLooking) return
+  if (isLooking) {
+    isAsked = true
+    return
+  }
   isLooking = true
   try {
-    let now: Shown
-    try {
-      now = { panel: JSON.parse(await ask($, '--json')) as Panel, problem: '' }
-    } catch (error) {
-      now = { panel: null, problem: said(error) }
-    }
-    await update($, shown, was => (JSON.stringify(was) === JSON.stringify(now) ? was : now))
-    last = await $.clock.now()
+    do {
+      isAsked = false
+      let now: Shown
+      try {
+        now = { panel: JSON.parse(await ask($, '--json')) as Panel, problem: '' }
+      } catch (error) {
+        now = { panel: null, problem: said(error) }
+      }
+      await update($, shown, was => (JSON.stringify(was) === JSON.stringify(now) ? was : now))
+      last = await $.clock.now()
+    } while (isAsked)
   } finally {
     isLooking = false
   }
@@ -77,12 +94,19 @@ export const register: Register = on => {
     await measure($)
     const opened = await $.ui.open({ id: PANE, title: 'relevio' })
     if (opened.isPlaced) return { text: 'relevio ✓' }
+    await update($, isWanted, () => false)
     // Where no pane can be drawn, the same content goes in the chat.
     try {
       return { text: (await ask($)).split(/^-{70}$/m)[1]?.trim() ?? '' }
     } catch (error) {
       return { text: said(error) }
     }
+  })
+
+  // Closed, it costs nothing again.
+  on('ui.close', async ($, e, next) => {
+    if (e.id === PANE && e.origin.kind !== 'unload') await update($, isWanted, () => false)
+    return next(e)
   })
 
   on('tool.call', async ($, e, next) => {
@@ -137,14 +161,13 @@ export const register: Register = on => {
                   <Text weight="semibold">{question.text}</Text>
                   {question.detail !== '' && <Text dimColor>{question.detail}</Text>}
                   <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-                    {question.answers.map((answer, i) => (
+                    {question.answers.map((one, i) => (
                       <Button
                         key={`${key}-${n}-${i}`}
                         {...look(i === 0)}
-                        // Added to what the person was writing, and never sent.
-                        onPress={() => $.prompt.fill({ text: `${question.text} ${answer}`, mode: 'append' })}
+                        onPress={() => answer($, `${question.text} ${one}`)}
                       >
-                        {chip(answer, i === 0)}
+                        {chip(one, i === 0)}
                       </Button>
                     ))}
                   </Box>
@@ -155,7 +178,7 @@ export const register: Register = on => {
           )
         case 'path': {
           // A sign and a space each, and an arrow between two.
-          const across = items.reduce((n, step) => n + [...step.label].length + 2, 0) + (items.length - 1) * 3
+          const across = items.reduce((n, step) => n + cells(step.label) + 2, 0) + (items.length - 1) * 3
           return across <= columns ? (
             <Box flexDirection="row" columnGap={1}>
               {items.flatMap((step, n) => [...(n > 0 ? [<Text dimColor>→</Text>] : []), mark(step), name(step)])}
@@ -174,7 +197,7 @@ export const register: Register = on => {
         }
         case 'tree': {
           // One column for the names, so the details line up. A branch takes 3 cells.
-          const names = Math.max(0, ...items.map(row => [...row.label].length + row.depth * 3))
+          const names = Math.max(0, ...items.map(row => cells(row.label) + row.depth * 3))
           const hasDetail = items.some(row => row.detail !== '')
           const wide = Math.max(8, Math.min(names, hasDetail ? Math.floor(columns * 0.7) : columns - 2))
           return (

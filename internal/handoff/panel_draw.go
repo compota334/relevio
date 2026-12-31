@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+	"unicode"
 )
 
 var panelSigns = map[string]string{"done": "✓", "active": "●", "blocked": "!", "todo": "○"}
@@ -13,11 +13,11 @@ var panelSigns = map[string]string{"done": "✓", "active": "●", "blocked": "!
 func (v panelView) draw(out *bufio.Writer) {
 	const inside = panelWide - 4
 	for _, s := range v.Sections {
-		out.WriteString("╭─ " + s.Title + " " + strings.Repeat("─", max(1, inside-1-utf8.RuneCountInString(s.Title))) + "╮\n")
+		out.WriteString("╭─ " + s.Title + " " + strings.Repeat("─", max(1, inside-1-wideOf(s.Title))) + "╮\n")
 		for _, p := range s.Pieces {
 			for _, line := range p.lines(inside) {
 				for _, part := range wrap(line, inside) {
-					out.WriteString("│ " + part + strings.Repeat(" ", inside-utf8.RuneCountInString(part)) + " │\n")
+					out.WriteString("│ " + part + strings.Repeat(" ", inside-wideOf(part)) + " │\n")
 				}
 			}
 		}
@@ -45,14 +45,14 @@ func (p panelPiece) lines(wide int) []string {
 		for _, one := range p.Items {
 			steps = append(steps, panelSigns[one.State]+" "+one.Label)
 		}
-		if across := strings.Join(steps, " → "); utf8.RuneCountInString(across) <= wide {
+		if across := strings.Join(steps, " → "); wideOf(across) <= wide {
 			return []string{across}
 		}
 		list = strings.Split(strings.Join(steps, "\n│\n"), "\n")
 	case "tree":
 		names := 0
 		for _, one := range p.Items {
-			names = max(names, utf8.RuneCountInString(one.Label)+3*one.Depth)
+			names = max(names, wideOf(one.Label)+3*one.Depth)
 		}
 		for i, one := range p.Items {
 			branch := ""
@@ -64,7 +64,7 @@ func (p panelPiece) lines(wide int) []string {
 			}
 			line := branch + panelSigns[one.State] + " " + one.Label
 			if one.Detail != "" {
-				line += strings.Repeat(" ", names+3-utf8.RuneCountInString(line)) + one.Detail
+				line += strings.Repeat(" ", names+3-wideOf(line)) + one.Detail
 			}
 			list = append(list, line)
 		}
@@ -81,20 +81,47 @@ func (p panelPiece) lines(wide int) []string {
 	return list
 }
 
+// wideOf is how many columns a text takes: a letter of Chinese or Japanese and an emoji
+// take two, and an accent written apart takes none.
+func wideOf(s string) int {
+	n := 0
+	for _, r := range s {
+		n += wideRune(r)
+	}
+	return n
+}
+
+func wideRune(r rune) int {
+	switch {
+	case unicode.In(r, unicode.Mn, unicode.Me) || r == 0x200D || r >= 0xFE00 && r <= 0xFE0F:
+		return 0
+	case r >= 0x1100 && r <= 0x115F, r >= 0x2E80 && r <= 0xA4CF, r >= 0xAC00 && r <= 0xD7A3, r >= 0xF900 && r <= 0xFAFF,
+		r >= 0xFE30 && r <= 0xFE6F, r >= 0xFF00 && r <= 0xFF60, r >= 0xFFE0 && r <= 0xFFE6, r >= 0x1F300 && r <= 0x1FAFF, r >= 0x20000 && r <= 0x3FFFD,
+		strings.ContainsRune("⌚⌛⏩⏪⏫⏬⏰⏳⚡⚪⚫⛔✅✊✋✨❌❎❓❔❕❗➕➖➗⭐⭕", r):
+		return 2
+	}
+	return 1
+}
+
 // wrap breaks a line at its spaces. What follows keeps two spaces of margin.
 func wrap(line string, wide int) []string {
 	var parts []string
-	letters := []rune(line)
-	for len(letters) > wide {
-		at := wide
-		for n := wide; n > wide/2; n-- {
-			if letters[n] == ' ' {
-				at = n
+	for wideOf(line) > wide {
+		// Where the last space that fits is, else where the room ends.
+		end, space, used := 0, 0, 0
+		for i, r := range line {
+			if used += wideRune(r); used > wide {
 				break
 			}
+			if end = i + len(string(r)); r == ' ' && used > wide/2 {
+				space = i
+			}
 		}
-		parts = append(parts, strings.TrimRight(string(letters[:at]), " "))
-		letters = append([]rune("  "), []rune(strings.TrimLeft(string(letters[at:]), " "))...)
+		if space > 0 && line[end] != ' ' {
+			end = space
+		}
+		parts = append(parts, strings.TrimRight(line[:end], " "))
+		line = "  " + strings.TrimLeft(line[end:], " ")
 	}
-	return append(parts, string(letters))
+	return append(parts, line)
 }

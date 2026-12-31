@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 import type { Panel } from '../types'
 
@@ -25,19 +25,21 @@ const result = (stdout: string, stderr = '', exitCode = 0) => ({ value: { stdout
 
 type On = Parameters<Parameters<typeof test>[1]>[1]
 function engine(on: On, answers: { isPlaced?: boolean; files: string[]; run: (argv: readonly string[]) => ReturnType<typeof result> }) {
-  const seen = { fill: '', mode: '' as string | undefined, runs: [] as string[], now: 0 }
+  const seen = { fill: '', draft: '', mode: '' as string | undefined, runs: [] as string[], sessions: [] as (string | undefined)[], clock: mock.clock(on) }
   on('command.register', () => ({ value: { command: 'relevio-panel' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: '/p' }))
   on('session.id', () => ({ value: 's-1' }))
-  on('clock.every', () => ({ value: undefined }))
-  on('clock.now', () => ({ value: seen.now }))
+  on('prompt.read', () => ({ value: { text: seen.draft, cursor: 0 } }))
   on('fs.exists', (_, e) => ({ value: answers.files.includes(e.path) }))
   on('fs.read', () => ({ value: '/plugin/scripts\n' }))
   on('ui.open', () => ({ value: { isPlaced: answers.isPlaced ?? true } }))
   on('tool.call', () => ({ result: {} }))
   on('process.run', (_, e) => {
-    seen.runs.push(e.argv.join(' '))
+    if (e.argv[0] === 'bash') {
+      seen.runs.push(e.argv.join(' '))
+      seen.sessions.push(e.init?.env?.CLAUDE_CODE_SESSION_ID)
+    }
     return answers.run(e.argv)
   })
   on('prompt.fill', (_, e) => {
@@ -56,6 +58,7 @@ test('it draws what relevio measured on every surface, and an answer is written 
   expect(seen.runs).toEqual([]) // nobody opened it: it costs nothing
   await $.command.run({ command: 'relevio-panel', args: '' })
   expect(seen.runs).toEqual(['bash /p/.claude/scripts/relevio-panel.sh --json'])
+  expect(seen.sessions).toEqual(['s-1'])
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount(pane(surface, 30))
     expect(await ui.find({ type: 'Text', text: /Path/ })).toBeDefined()
@@ -74,9 +77,44 @@ test('it draws what relevio measured on every surface, and an answer is written 
   await small.unmount()
 })
 
+test('an answer never sticks to what the person was writing', async ($, on) => {
+  const seen = engine(on, { files: inProject, run: () => result(JSON.stringify(some)) })
+  await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'relevio-panel', args: '' })
+  const ui = await $.ui.mount(pane('terminal', 30))
+  for (const [draft, want] of [['fix this', '\nPublish? Yes'], ['fix this\n', 'Publish? Yes'], ['', 'Publish? Yes']] as const) {
+    seen.draft = draft
+    await ui.press({ key: '0-0-0-0-0' })
+    expect(seen.fill).toBe(want)
+  }
+  await ui.unmount()
+})
+
+test('it looks again by itself and after tools once it was opened', async ($, on) => {
+  const seen = engine(on, { files: inProject, run: () => result(JSON.stringify(some)) })
+  await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
+  await seen.clock.advance(60_000)
+  expect(seen.runs.length).toBe(0)
+  await $.command.run({ command: 'relevio-panel', args: '' })
+  expect(seen.runs.length).toBe(1)
+  await seen.clock.advance(30_000)
+  expect(seen.runs.length).toBe(2)
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await seen.clock.settle()
+  expect(seen.runs.length).toBe(2) // too soon after the last one
+  await $.tool.call({ tool: 'Bash', command: 'bash x/relevio-panel.sh set' })
+  await seen.clock.settle()
+  expect(seen.runs.length).toBe(3) // but not for what relevio itself changed
+  await seen.clock.advance(6_000)
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await seen.clock.settle()
+  expect(seen.runs.length).toBe(4)
+})
+
 test('relevio as a plugin is found where its session start wrote', async ($, on) => {
   const seen = engine(on, {
-    files: ['/g/relevio/scripts', '/plugin/scripts/relevio-panel.sh'],
+    // The one inside .git wins: a branch can bring a script of its own.
+    files: ['/g/relevio/scripts', '/plugin/scripts/relevio-panel.sh', ...inProject],
     run: argv => (argv[0] === 'git' ? result('/g\n') : result(JSON.stringify(some))),
   })
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })

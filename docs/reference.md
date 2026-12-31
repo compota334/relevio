@@ -187,7 +187,8 @@ in this clone, and never committed. In a project with a `docs/STATE.md`, while t
 in charge is open, only that one writes it.
 
 What relevio itself writes in the panel exists in English and Spanish. The panel's first
-line says which, and until there is one it goes by the language of your system.
+line says which. Until the agent writes one it goes by `LANG`, and is in English where that
+is not set, as on Windows.
 
 ### When you leave it working alone
 
