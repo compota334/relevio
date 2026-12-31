@@ -575,6 +575,50 @@ func TestTheStateAcrossBranches(t *testing.T) {
 			}
 			says(p, check(), "could not be read")
 		},
+		"the project once had a STATE.md of its own": func(p project) {
+			git(p, "switch", "-q", "--orphan", "old")
+			put(p, stateFile, "# My board\n")
+			commit(p)
+			git(p, "rm", "-q", stateFile)
+			git(p, "commit", "-qm", "x")
+			git(p, "switch", "-qc", "lane")
+			says(p, run(runOpen, "--offline"), "docs/STATE.md, on main. This branch does not have it yet")
+			says(p, run(runState, "init"), "already has its state")
+		},
+		"closing before the first commit": func(p project) {
+			git(p, "switch", "-q", "--orphan", "new")
+			git(p, "config", "--unset", "relevio.main")
+			git(p, "branch", "-D", "main")
+			state(p, "none", row)
+			for _, name := range []string{"2026-12-01_a.md", "2026-12-01_b.md"} {
+				put(p, "docs/handoff/"+name, handoff("claude --resume s-1", "1. R-1: go on"))
+			}
+			says(p, run(runState, "check", "--closing", "s-1"), fine)
+		},
+		"a leader that closed with a second handoff on one day": func(p project) {
+			put(p, "docs/handoff/2026-12-01_z-first.md", handoff("claude --resume s-1", "1. R-1: go on"))
+			commit(p)
+			put(p, "docs/handoff/2026-12-01_a-close.md", handoff("claude --resume s-1", "1. R-1: go on"))
+			state(p, "none", strings.Replace(row, "| a |", "| closed |", 1))
+			commit(p)
+			says(p, run(runOpen, "--offline"), "wrote its handoff (2026-12-01_a-close.md) and is not open on this computer: NOBODY LEADS NOW")
+		},
+		"a leader that closed on main, seen from a branch": func(p project) {
+			git(p, "branch", "lane")
+			put(p, "docs/handoff/"+x, handoff("claude --resume s-1", "1. R-1: go on"))
+			commit(p)
+			git(p, "switch", "-q", "lane")
+			says(p, run(runOpen, "--offline"), "wrote its handoff ("+x+")")
+		},
+		"init where docs is a link": func(p project) {
+			git(p, "rm", "-q", stateFile)
+			git(p, "commit", "-qm", "x")
+			_ = os.Remove("docs")
+			if err := os.Symlink(p.dir, "docs"); err != nil {
+				p.Skip("no links here")
+			}
+			says(p, run(runState, "init"), "docs is not a folder of this project")
+		},
 		"docs is a link to another place": func(p project) {
 			outside := filepath.Join(p.dir, "outside")
 			if err := os.Rename("docs", outside); err != nil {
