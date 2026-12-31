@@ -60,6 +60,7 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 
 	git("init", "-q", "-b", "main", project)
 	t.Chdir(project)
+	git("config", "user.name", "t")
 	git("config", "user.email", "t@t")
 	git("remote", "add", "origin", "/nowhere")
 	git("commit", "-q", "--allow-empty", "-m", "a")
@@ -131,7 +132,13 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	end("a commit on no branch", "commits after the handoff")
 	end("and the agent knows better", ended, "--as-is")
 
+	// With no identity, nobody can say whose a commit is: it is never passed over.
 	on()
+	git("config", "user.useConfigOnly", "true")
+	git("config", "--unset", "user.name")
+	end("no identity", "commits after the handoff")
+	git("config", "user.name", "t")
+
 	git("switch", "-q", "main")
 	gitAs("other@t", "commit", "-q", "--allow-empty", "-m", "of somebody else")
 	end("others went on", ended)

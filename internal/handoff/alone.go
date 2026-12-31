@@ -135,17 +135,17 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	if when, _ := strconv.ParseInt(at, 10, 64); when < since {
 		add("the handoff is from before you began to work alone: bring it up to date")
 	}
+	// Merges, and what others commit on a shared branch, are not its work.
+	later, err := base.Git(top, "log", "--no-merges", "--format=%ce", "HEAD", "^"+commit)
 	// "Name <email> time zone": what git would sign with, wherever it takes it from.
+	// With no identity set it does not answer, and then any commit may be its own.
 	ident, _ := base.Git(top, "var", "GIT_COMMITTER_IDENT")
 	_, me, _ := strings.Cut(ident, "<")
-	if me, _, _ = strings.Cut(me, ">"); me != "" {
-		// Merges, and what others commit on a shared branch, are not its work.
-		later, err := base.Git(top, "log", "--no-merges", "--format=%ce", "HEAD", "^"+commit)
-		if err != nil {
-			unknown("what was committed after the handoff", err)
-		} else if slices.Contains(strings.Split(later, "\n"), me) {
-			add("there are commits after the handoff: bring it up to date")
-		}
+	me, _, _ = strings.Cut(me, ">")
+	if err != nil {
+		unknown("what was committed after the handoff", err)
+	} else if later != "" && (me == "" || slices.Contains(strings.Split(later, "\n"), me)) {
+		add("there are commits after the handoff: bring it up to date")
 	}
 	if remotes, err := base.Git(top, "remote"); err != nil {
 		unknown("whether there is a remote", err)
