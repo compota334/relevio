@@ -112,12 +112,12 @@ def section(lines, heading, source="README.md"):
     return lines[start:end], start
 
 
-def code_block(cmds):
-    return ('<div class="term"><button class="copy" type="button">Copy</button><pre>'
-            + html.escape("\n".join(cmds)) + "</pre></div>")
+def code_block(cmds, lang):
+    return ('<div class="term"><button class="copy" type="button" data-copied="%s" data-failed="%s">%s</button><pre>'
+            % tuple(html.escape(UI[lang][k]) for k in ("copied", "copy_failed", "copy")) + html.escape("\n".join(cmds)) + "</pre></div>")
 
 
-def blocks(lines, start, source="README.md", headings=False):
+def blocks(lines, start, source="README.md", headings=False, lang="en"):
     """Render paragraphs, code blocks, lists and (with `headings`) ## headings;
     `start` is the index of lines[0] in `source`, for error messages. Returns
     (html, the paragraphs as plain text)."""
@@ -152,7 +152,7 @@ def blocks(lines, start, source="README.md", headings=False):
             if end is None:
                 fail("%s line %d: code block never closed" % (source, n))
             code = textwrap.dedent("\n".join(lines[i + 1:end])).split("\n")
-            (items[-1] if items else out).append(code_block(code))
+            (items[-1] if items else out).append(code_block(code, lang))
             i = end + 1
             continue
         # A list line starts an item only after a blank line or another item:
@@ -217,7 +217,7 @@ def home_of(lang):
     return "" if lang == "en" else lang.lower() + "/"
 
 
-def nav(root, lang="en"):
+def nav(root, lang):
     """The top menu; `root` leads from the page back to the root of the site."""
     home = root + home_of(lang)
     # A list of links and not a script: it works everywhere, and search engines
@@ -306,7 +306,7 @@ def document(kind, lang):
     return path, [from_root(line, path) for line in translations.text_of(kind, lang).split("\n")]
 
 
-def faq(lang="en"):
+def faq(lang):
     """(question, answer html, answer text) for each '### ' of docs/faq.md."""
     path, lines = document("faq", lang)
     body, start = section(lines, UI[lang]["faq"], path)
@@ -318,7 +318,7 @@ def faq(lang="en"):
     items = []
     for a, b in zip(heads, heads[1:] + [len(body)]):
         q = body[a][4:].strip()
-        answer, texts = blocks(body[a + 1:b], start + a + 1, path)
+        answer, texts = blocks(body[a + 1:b], start + a + 1, path, lang=lang)
         if not texts:
             fail(path + " question has no answer: " + q)
         items.append((q, answer, " ".join(texts), "\n".join(body[a + 1:b]).strip()))
@@ -382,27 +382,30 @@ def write(out, name, text):
         f.write(text)
 
 
-def home(lang, posts):
-    """(html, opening paragraph, commands, questions) of the home page of a language."""
+def read_home(lang):
+    """What the home page of a language takes from its README and its FAQ."""
     ui = UI[lang]
     path, lines = document("README", lang)
     if lines[0] != "# relevio":
         fail(path + " does not start with '# relevio'")
     lead = " ".join(x.strip() for x in lines[2:lines.index("", 2)])
-    demo = next((m.group(1) for x in lines for m in [re.match(r"!\[([^\]]+)\]\((?:\.\./\.\./)?docs/assets/demo\.gif\)$", x)] if m), None)
+    demo = next((m.group(1) for x in lines for m in [re.match(r"!\[([^\]]+)\]\(docs/assets/demo\.gif\)$", x)] if m), None)
     if not demo:
         fail(path + " has no ![description](docs/assets/demo.gif) line")
     part = {}
     for name in ("why", "quick", "get"):
         body, start = section(lines, ui[name], path)
-        part[name] = body, blocks(body, start, path)[0].replace(">Copy</button>", ">%s</button>" % html.escape(ui["copy"]))
-    items = faq(lang)
+        part[name] = body, blocks(body, start, path, lang=lang)[0]
+    commands = [c.strip() for c in re.findall(r"^\s*(/plugin .*)$", "\n".join(part["quick"][0]), re.M)]
+    return {"lines": lines, "lead": lead, "demo": demo, "part": part, "commands": commands, "items": faq(lang)}
+
+
+def home(lang, doc, posts):
+    """The home page of a language; `doc` is its read_home()."""
+    ui, lead, part, items = UI[lang], doc["lead"], doc["part"], doc["items"]
     faq_html = "\n".join(
         '<section class="q" id="{id}"><h3><a href="#{id}">{q}</a></h3>{a}</section>'
         .format(id=slug(q), q=inline(q), a=answer) for q, answer, _, _ in items)
-    commands = [c.strip() for c in re.findall(r"^\s*(/plugin .*)$", "\n".join(part["quick"][0]), re.M)]
-    if posts is None:
-        return None, lead, commands, items
     root = "../" if home_of(lang) else ""
     out = page("template.html", root, ui["title"], plain(lead), PAGE + home_of(lang), "website", [
         {"@context": "https://schema.org", "@type": "SoftwareApplication",
@@ -416,7 +419,7 @@ def home(lang, posts):
                         for q, _, text, _ in items]},
     ], {
         "{{LANG}}": lang, "{{ROOT}}": root,
-        "{{LEAD}}": inline(lead), "{{REPO}}": REPO, "{{DEMO}}": html.escape(demo),
+        "{{LEAD}}": inline(lead), "{{REPO}}": REPO, "{{DEMO}}": html.escape(doc["demo"]),
         "{{WHY}}": part["why"][1], "{{QUICKSTART}}": part["quick"][1], "{{GET}}": part["get"][1],
         "{{MORE}}": inline(ui["more"]), "{{FAQ}}": faq_html,
         "{{T_WHY}}": html.escape(ui["why"]), "{{T_INSTALL}}": html.escape(ui["install"]), "{{T_GET}}": html.escape(ui["get"]),
@@ -430,16 +433,15 @@ def home(lang, posts):
     missing = [a for a in NAV_ANCHORS if 'id="%s"' % a not in out]
     if missing:
         fail("the menu links to #%s, which the home page does not have" % ", #".join(missing))
-    return out, lead, commands, items
+    return out
 
 
 def build(out, indexnow=None):
-    _, lead, commands, items = home("en", None)
-    lines = document("README", "en")[1]
-    posts = articles(commands)
+    en = read_home("en")
+    posts = articles(en["commands"])
     # The README lists every article under ## Guides (GitHub ranks the README
     # well); the list must name exactly the articles that exist.
-    guides, gstart = section(lines, "Guides")
+    guides, gstart = section(en["lines"], "Guides")
     listed = {m[1] for m in re.findall(LINK, "\n".join(guides)) if m[1].startswith(PAGE + "articles/")}
     have = {a["canonical_url"] for a in posts}
     for a in posts:
@@ -459,7 +461,7 @@ def build(out, indexnow=None):
     os.makedirs(out, exist_ok=True)
     for lang in UI:
         os.makedirs(os.path.join(out, home_of(lang)), exist_ok=True)
-        write(out, home_of(lang) + "index.html", home(lang, posts)[0])
+        write(out, home_of(lang) + "index.html", home(lang, en if lang == "en" else read_home(lang), posts))
     for a in posts:
         os.makedirs(os.path.join(out, "articles", a["slug"]), exist_ok=True)
         write(out, os.path.join("articles", a["slug"], "index.html"), page(
@@ -473,7 +475,7 @@ def build(out, indexnow=None):
              "{{BODY}}": a["body"], "{{PUBLISHED}}": a["published"], "{{UPDATED}}": a["updated"],
              "{{RELATED}}": "".join('<li><a href="../%s/">%s</a></li>' % (o["slug"], html.escape(o["title"]))
                                     for o in posts if o is not a)}))
-    short, full = llms(lead, commands, items, posts)
+    short, full = llms(en["lead"], en["commands"], en["items"], posts)
     write(out, "llms.txt", short)
     write(out, "llms-full.txt", full)
     write(out, INDEXNOW_KEY + ".txt", INDEXNOW_KEY)
@@ -491,7 +493,7 @@ def build(out, indexnow=None):
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
           + "".join("<url><loc>%s</loc><lastmod>%s</lastmod></url>" % p for p in pages)
           + "</urlset>\n")
-    print("site/build.py: wrote %s (%d FAQ entries, %d articles)" % (out, len(items), len(posts)))
+    print("site/build.py: wrote %s (%d FAQ entries, %d articles)" % (out, len(en["items"]), len(posts)))
     if indexnow:
         with open(indexnow, "w", encoding="utf-8") as f:
             json.dump({"host": HOST, "key": INDEXNOW_KEY, "keyLocation": PAGE + INDEXNOW_KEY + ".txt",

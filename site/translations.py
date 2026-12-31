@@ -41,6 +41,13 @@ def text_of(kind, lang):
     return STAMP.sub("", read(file_of(kind, lang)), count=1)
 
 
+def selector(lang):
+    """The line of a README that links the other languages."""
+    here = posixpath.dirname(file_of("README", lang))
+    return " · ".join(LANGS[one]["name"] if one == lang else "[%s](%s)" % (
+        LANGS[one]["name"], posixpath.relpath(file_of("README", one), here or ".")) for one in LANGS)
+
+
 def shape(path, text):
     """What has to be the same in every language."""
     code = re.findall(r"(?ms)^ *```.*?^ *```", text)
@@ -64,6 +71,9 @@ def shape(path, text):
 def problems():
     bad = []
     for lang in LANGS:
+        path = file_of("README", lang)
+        if os.path.exists(os.path.join(ROOT, path)) and selector(lang) not in text_of("README", lang).split("\n"):
+            bad.append("%s does not link every language with this line: %s" % (path, selector(lang)))
         if lang == "en":
             continue
         missing = set(LANGS["en"]) - set(LANGS[lang])

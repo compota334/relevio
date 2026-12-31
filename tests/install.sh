@@ -1481,7 +1481,6 @@ PY
 import json, os, re, sys
 repo, site = sys.argv[1], sys.argv[2]
 langs = json.load(open(os.path.join(repo, "site/i18n.json"), encoding="utf-8"))
-readme = open(os.path.join(repo, "README.md"), encoding="utf-8").read()
 bad = []
 for lang in langs:
     path = os.path.join(site, "" if lang == "en" else lang.lower(), "index.html")
@@ -1489,9 +1488,9 @@ for lang in langs:
     if '<html lang="%s">' % lang not in page: bad.append("[no page %s]" % lang)
     if len(re.findall(r'<link rel="alternate" hreflang=', page)) != len(langs) + 1: bad.append("[alternates %s]" % lang)
     if len(re.findall(r'<a href="[^"]*" lang="', page)) != len(langs): bad.append("[selector %s]" % lang)
+    if ' data-copied="%s" data-failed="%s">%s</button>' % tuple(langs[lang][k] for k in ("copied", "copy_failed", "copy")) not in page: bad.append("[copy button %s]" % lang)
     for src in re.findall(r'(?:src|href)="((?:\.\./)?(?:demo\.mp4|site\.js|articles/[a-z0-9-]+/))"', page):
         if not os.path.exists(os.path.join(os.path.dirname(path), src)): bad.append("[%s: %s]" % (lang, src))
-    if lang != "en" and "docs/i18n/README.%s.md" % lang not in readme: bad.append("[README has no %s]" % lang)
 print(" ".join(bad) or "all")
 PY
 )"
