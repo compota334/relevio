@@ -570,6 +570,9 @@ func TestTheStateAcrossBranches(t *testing.T) {
 			if err := os.Remove(stateFile); err != nil {
 				p.Fatal(err)
 			}
+			if _, err := os.Stat("/dev/zero"); err != nil {
+				p.Skip("no such device here")
+			}
 			if err := os.Symlink("/dev/zero", stateFile); err != nil {
 				p.Skip("no links here")
 			}

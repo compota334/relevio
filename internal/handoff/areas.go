@@ -20,6 +20,7 @@ func runAreas(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	areas, found := r.areasOfRange(commits)
 	if !found {
 		return base.Failf("the range %s does not resolve in this repository (rebased or squashed history?), so Areas cannot be derived from it. Set the field by hand, or to \"none\".", base.Printable(commits))

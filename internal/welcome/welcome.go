@@ -129,9 +129,6 @@ func Shown(dir string) error {
 		if Older(base.Version, read(file)) {
 			continue // a newer one was here
 		}
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			return err
-		}
 		if err := base.ReplaceWith(file, 0o644, []byte(base.Version+"\n")); err != nil {
 			return err
 		}

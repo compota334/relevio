@@ -2,12 +2,13 @@
 """Build relevio's website from the README and site/articles/. Usage:
 build.py <out dir>
 
-The README is the only home of the home page's words: the page takes its
-opening paragraph, the demo's description, the whole "Quick start" section and
-the "FAQ" section, and fills them into site/template.html. Each article lives
+The README and docs/faq.md are the only home of the home page's words: the page
+takes the README's opening paragraph, the demo's description and the
+sections "Why", "Quick start" and "What you get", and the questions of docs/faq.md, and fills them into
+site/template.html. Each article lives
 in site/articles/<slug>.md, whose front matter is dev.to's, so the same file
 is pasted there as a draft pointing back here (canonical_url). The home
-page's words cannot drift from the README; an article's install commands are
+page's words cannot drift from them; an article's install commands are
 checked against the README's Quick start, and its links to this site against
 the pages that exist. The `published` field is dev.to's (draft or not): on
 this site every article is published. GitHub Pages runs
@@ -23,6 +24,7 @@ import datetime
 import html
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -95,13 +97,13 @@ def jsonld(obj):
     return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
 
 
-def section(lines, heading):
+def section(lines, heading, source="README.md"):
     """The lines under a '## heading' up to the next '## ', and the index of
     the first one."""
     try:
         start = lines.index("## " + heading) + 1
     except ValueError:
-        fail("README.md has no '## " + heading + "' section")
+        fail(source + " has no '## " + heading + "' section")
     end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
     return lines[start:end], start
 
@@ -263,20 +265,34 @@ def articles(commands):
     return out
 
 
-def faq(lines):
-    """(question, answer html, answer text) for each '### ' of the FAQ."""
-    body, start = section(lines, "FAQ")
+def from_docs(line):
+    """Links of a file in docs/ are relative to it; from here on, to the repo."""
+    def target(m):
+        url = m.group(2)
+        if url.startswith(("http://", "https://")):
+            return m.group(0)
+        if url.startswith("#"):
+            url = "faq.md" + url
+        return "[%s](%s)" % (m.group(1), posixpath.normpath("docs/" + url))
+    return re.sub(LINK, target, line)
+
+
+def faq():
+    """(question, answer html, answer text) for each '### ' of docs/faq.md."""
+    lines = open(os.path.join(ROOT, "docs", "faq.md"), encoding="utf-8").read().split("\n")
+    body, start = section(lines, "FAQ", "docs/faq.md")
+    body = [from_docs(line) for line in body]
     heads = [i for i, line in enumerate(body) if line.startswith("### ")]
     if not heads:
-        fail("README.md FAQ section has no '### ' questions")
+        fail("docs/faq.md has no '### ' questions")
     if any(x.strip() for x in body[:heads[0]]):
-        fail("README.md line %d: FAQ text before the first question" % (start + 1))
+        fail("docs/faq.md line %d: FAQ text before the first question" % (start + 1))
     items = []
     for a, b in zip(heads, heads[1:] + [len(body)]):
         q = body[a][4:].strip()
-        answer, texts = blocks(body[a + 1:b], start + a + 1)
+        answer, texts = blocks(body[a + 1:b], start + a + 1, "docs/faq.md")
         if not texts:
-            fail("README.md FAQ question has no answer: " + q)
+            fail("docs/faq.md question has no answer: " + q)
         items.append((q, answer, " ".join(texts), "\n".join(body[a + 1:b]).strip()))
     return items
 
@@ -348,7 +364,9 @@ def build(out, indexnow=None):
         fail("README.md has no ![description](docs/assets/demo.gif) line")
     quick, qstart = section(lines, "Quick start")
     quick_html, _ = blocks(quick, qstart)
-    items = faq(lines)
+    why_html, _ = blocks(*section(lines, "Why"))
+    get_html, _ = blocks(*section(lines, "What you get"))
+    items = faq()
 
     faq_html = "\n".join(
         '<section class="q" id="{id}"><h3><a href="#{id}">{q}</a></h3>{a}</section>'
@@ -371,7 +389,7 @@ def build(out, indexnow=None):
         # Renames are not followed: a renamed article is a new page.
         a["published"], a["updated"] = dates(a["path"])
     posts.sort(key=lambda a: a["updated"], reverse=True)
-    home = page("template.html", "", "relevio: keep Claude Code from deleting and compacting your conversations",
+    home = page("template.html", "", "relevio: shared memory for Claude Code sessions and teams of agents",
                 plain(lead), PAGE, "website", [
         {"@context": "https://schema.org", "@type": "SoftwareApplication",
          "name": "relevio", "applicationCategory": "DeveloperApplication",
@@ -386,7 +404,9 @@ def build(out, indexnow=None):
         "{{LEAD}}": inline(lead),
         "{{REPO}}": REPO,
         "{{DEMO}}": html.escape(demo),
+        "{{WHY}}": why_html,
         "{{QUICKSTART}}": quick_html,
+        "{{GET}}": get_html,
         "{{FAQ}}": faq_html,
         "{{ARTICLES}}": "".join(
             '<li><a href="articles/%s/">%s</a><p>%s</p></li>'
@@ -421,7 +441,7 @@ def build(out, indexnow=None):
         for n in names:
             shutil.copy(os.path.join(src, n), os.path.join(out, n))
     # The home page is built from the README and its template, and lists the articles.
-    home_updated = max([dates("README.md", "site/template.html", "site/style.css")[1]] + [a["updated"] for a in posts])
+    home_updated = max([dates("README.md", "docs/faq.md", "site/template.html", "site/style.css")[1]] + [a["updated"] for a in posts])
     pages = [(PAGE, home_updated)] + [
         (a["canonical_url"], a["updated"]) for a in posts]
     urls = [u for u, _ in pages]

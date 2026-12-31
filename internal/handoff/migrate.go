@@ -30,6 +30,7 @@ func runMigrate(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	if info, err := os.Stat(r.file(folder)); err != nil || !info.IsDir() {
 		return base.Failf("docs/handoff/ does not exist: nothing to migrate")
 	}

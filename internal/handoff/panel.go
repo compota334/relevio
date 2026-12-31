@@ -120,6 +120,7 @@ func runPanel(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	file := filepath.Join(r.state, panelFile)
 	switch do {
 	case "set":
@@ -482,7 +483,7 @@ func (in language) age(d time.Duration) string {
 
 // whatIsOn is the welcome's own look at the project, in pieces.
 func (r *repo) whatIsOn(in language) (panelView, error) {
-	facts, err := r.setup(in)
+	facts, err := r.setup(in, true)
 	if err != nil {
 		return panelView{}, err
 	}
@@ -534,7 +535,7 @@ func (r *repo) fill(name string, in language) ([]panelPiece, error) {
 			return nil, err
 		}
 		if s != nil && len(s.wrong) > 0 {
-			broken := blockedIn(in.say("%s could not be read whole, something may be missing. Say \"look at the project state\"", stateFile))
+			broken := blockedIn(in.say("%s could not be read whole, something may be missing. Say \"look at the team mode\"", stateFile))
 			if p.isNothing {
 				return []panelPiece{broken}, nil
 			}

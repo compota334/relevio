@@ -38,7 +38,7 @@ func TestOlder(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
 		want bool
-	}{{"0.9.0", "0.31.0", true}, {"0.31.0", "0.31.1", true}, {"0.31.1", "0.31.1", false}, {"1.0.0", "0.31.0", false}, {"", "0.1.0", true}, {"junk", "0.1.0", true}} {
+	}{{"0.9.0", "0.31.0", true}, {"0.31.0", "0.31.1", true}, {"0.31.1", "0.31.1", false}, {"1.0.0", "0.99.0", false}, {"0.9.9", "0.25.4", true}, {"", "0.1.0", true}, {"junk", "0.1.0", true}} {
 		if got := Older(c.a, c.b); got != c.want {
 			t.Errorf("Older(%q, %q) = %v", c.a, c.b, got)
 		}

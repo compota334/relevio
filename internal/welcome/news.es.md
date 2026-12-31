@@ -2,11 +2,7 @@ Lo mismo que news.md, en el mismo orden, para el panel. Una prueba compara las e
 
 ## 0.33.0
 - new: relevio se presenta en el chat y, después de una actualización, dice qué cambió. Preguntá "¿qué es relevio?" cuando quieras.
-
-## 0.32.0
-- new: Para un proyecto que lleva un agente que coordina a otros: un archivo con lo que es verdad ahora, y relevio lo comprueba. Decí "prendé el estado del proyecto".
-
-## 0.31.1
+- new: Modo equipo, para varios agentes en un proyecto: un archivo dice en qué está, quién lo lleva y qué te espera a vos, y relevio lo comprueba. Decí "prendé el modo equipo".
 - new: Dos handoffs de una misma sesión, o uno roto, ya no desaparecen de la lista.
 
 ## 0.31.0

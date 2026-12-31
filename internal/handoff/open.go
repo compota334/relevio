@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/compota334/relevio/internal/base"
+	"github.com/compota334/relevio/internal/welcome"
 )
 
 var sessionID = base.SessionID
@@ -72,6 +73,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	if dismissed != "" {
 		return r.dismiss(out, dismissed)
 	}
@@ -116,7 +118,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if !offline {
 		if last := <-latest; last == "" {
 			o.notice("could not check whether relevio %s is the latest version.", base.Version)
-		} else if older(base.Version, last) {
+		} else if welcome.Older(base.Version, last) {
 			o.notice("relevio %s is installed and %s is out. The user updates it as the INSTALL CHANNEL line of the session start says.", base.Version, last)
 		}
 	}

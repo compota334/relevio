@@ -2,8 +2,9 @@ FOR YOU, not to show: what to do when they say one of those phrases, now or late
 - the encrypted copy (set up, look at, turn on, a copy elsewhere): read "relevio-archive.sh guide" first and walk them through it. What
   asks for a key they type themselves, in their own terminal
 - "I'm leaving, go on alone": relevio-alone.sh on
-- "turn on the project state": relevio-state.sh init, and do what it says
-- "look at the project state": relevio-state.sh check
+- "turn on team mode" (or "the project state"): relevio-state.sh init, and do what it says. "Turn it off": delete docs/STATE.md, after they
+  say yes to it
+- "look at the team mode": relevio-state.sh check
 - "set the main branch": relevio-index.sh says what to run, and why
 - "write the handoff": relevio's handoff command
 - "show me the panel": relevio-panel.sh. To change what it shows: relevio-panel.sh guide

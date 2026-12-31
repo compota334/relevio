@@ -1,4 +1,4 @@
-relevio-state.sh: the project's state in one file, docs/STATE.md, for a project led by an orchestrator.
+relevio-state.sh: team mode. The project's state in one file, docs/STATE.md, for a project where one agent leads others.
 
 Usage: relevio-state.sh init
        relevio-state.sh check [--closing <session-id>] [--main <ref>]

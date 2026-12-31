@@ -40,8 +40,8 @@ func TestTheSessionStartAsksForTheWelcomeOnce(t *testing.T) {
 		return b.String()
 	}
 	const ask = "relevio-welcome.sh --due"
-	if got := start("a-1"); !strings.Contains(got, ask) {
-		t.Errorf("the first session does not ask for it: %s", got)
+	if got := start("a-1"); !strings.Contains(got, ask) || strings.Contains(got, "ARCHIVE NOT SET UP") {
+		t.Errorf("the first session does not ask for it, or says twice how the archive is: %s", got)
 	}
 	// The pane beside the chat finds relevio here.
 	if got, _ := os.ReadFile(filepath.Join(project, ".git", "relevio", "scripts")); strings.TrimSpace(string(got)) != filepath.ToSlash(filepath.Join(dir, "scripts")) {
@@ -50,8 +50,9 @@ func TestTheSessionStartAsksForTheWelcomeOnce(t *testing.T) {
 	if out, err := exec.Command("git", "config", "relevio.alone", "true").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	if got := start("a-2"); strings.Contains(got, ask) {
-		t.Error("a session that works alone asks for it")
+	// With no welcome, the notice is the one that says how the archive is.
+	if got := start("a-2"); strings.Contains(got, ask) || !strings.Contains(got, "ARCHIVE NOT SET UP") {
+		t.Errorf("a session that works alone asks for it, or is not told of the archive: %s", got)
 	}
 	if out, err := exec.Command("git", "config", "--unset", "relevio.alone").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)

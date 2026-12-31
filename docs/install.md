@@ -1,0 +1,262 @@
+# Installing relevio
+
+Part of the [relevio](../README.md) documentation.
+
+There are two ways to get relevio: as a **Claude Code plugin** (simplest,
+follows you across every project) or with the **script installer** (installs
+into one repo, so a team can commit and share it).
+
+## Option 1: Claude Code plugin (simplest)
+
+Inside any Claude Code session, run:
+
+```
+/plugin marketplace add compota334/relevio
+/plugin install relevio@relevio
+```
+
+The first session downloads relevio's own program for your system (about 7 MB) and checks
+its fingerprint; if it cannot, it says so. On Linux that needs `curl`
+(`sudo apt install curl`).
+
+That's it: the context hook and the commands are active in every project you
+open. On Claude Code, plugin commands are namespaced: use `/relevio:kickoff`,
+`/relevio:handoff` and `/relevio:revisit`. On ZCode they register WITHOUT the
+prefix: plain `/kickoff`, `/handoff` and `/revisit` (the hooks name the right
+variant for the host at runtime). `docs/handoff/` is created in each project
+the first time you close a session there.
+
+The plugin ships the same SessionStart hook as the installer, arming the agent
+with the methodology at the start of EVERY session, kickoff or not. The
+injected message adapts to how the session started: a fresh session gets the
+operational core, a conversation reopened from the archive gets the revisit
+rules automatically (ask, don't work), one resumed after a restart carries on
+where it stopped, and a session that just auto-compacted is told to salvage
+what remains into a handoff.
+
+The difference from the script installer is only where the methodology lives:
+the plugin keeps it inside itself and writes nothing into your project, so
+there is no `.claude/` to commit. Use the installer below
+when a team should share one methodology and one handoff history, committed
+with the code. **Do not run both in the same project**: each injects the
+methodology at session start, so the agent would receive it twice, in possibly
+different versions. `/kickoff` detects this and tells you to drop one.
+
+## Option 2: script installer (one repo, shared with your team)
+
+From your project root (must be a git repository). The installer itself needs
+`jq` (Linux: `sudo apt install jq`, macOS: `brew install jq`, Windows:
+`winget install jqlang.jq`), and on Windows runs in Git Bash:
+
+```bash
+cd /path/to/your/project
+curl -fsSL https://raw.githubusercontent.com/compota334/relevio/main/install.sh | bash
+```
+
+Or from a local clone:
+
+```bash
+git clone https://github.com/compota334/relevio.git
+cd /path/to/your/project
+bash /path/to/relevio/install.sh
+```
+
+The installer is idempotent: re-running it changes nothing unless something is
+actually out of date, so a re-run leaves a clean `git diff`. To upgrade an
+existing install to a newer relevio, pass `--update`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/compota334/relevio/main/install.sh | bash -s -- --update
+```
+
+`/kickoff` tells you when that is needed: it compares the version stamped in
+your install against the published one and speaks up when yours is behind, or
+when it could not check (so a failed lookup never passes as "up to date").
+
+By default the installed files are left for you to commit (shared:
+every dev's agent follows the same rules and the handoff history is shared).
+Working solo, or don't want the methodology in the repo? Add `--private`:
+it also writes a marked block to `.gitignore` so `.claude/` and
+`docs/handoff/` stay local.
+
+## Installing into a project that already has its own instructions
+
+The methodology lives in relevio's own hooks and slash commands under
+`.claude/`. Whatever instructions the project already carries are left
+exactly as they were.
+
+The one case that needs a human decision is a project that already describes a
+session/handoff methodology **written by hand**. The agent would then receive
+two cycles and two handoff schemes with no way to tell which one wins, so the
+installer stops **before writing anything** and asks you to pick: keep yours
+and install only the context hook by hand, delete yours to adopt relevio's, or
+pass `--force` if it is a false positive.
+
+> Upgrading from v0.17 or earlier? Back then the methodology was appended into
+> `CLAUDE.md` between markers. `install.sh --update` removes that old block and
+> cuts nothing else, so everything you wrote around it stays byte for byte.
+> From v0.18-0.19? Those versions shipped a `relevio.md` at the project root;
+> `--update` removes it too (the hooks now carry the methodology themselves),
+> and only when its title line proves it is relevio's file.
+
+## Upgrading an existing install
+
+Run the installer again with `--update`. It refreshes the hooks
+and the slash commands to the new version, with every safety check still on.
+`--force` is `--update` plus overriding the check above, so reach for it only
+when you know that check is a false positive.
+
+**Which version am I on?** The installed files carry a stamp: the first lines of
+`.claude/hooks/context-warn.sh` and `.claude/hooks/session-start.sh` both read
+`relevio vX.Y.Z`, so you can check
+offline with `grep -m1 'relevio v' .claude/hooks/context-warn.sh`. No stamp at
+all means the install predates version stamping and is well behind.
+This matters more than it looks: a stale install runs stale rules, and an
+out-of-date model table is how the hook ends up reporting a context percentage
+that is simply wrong.
+
+## After installing
+
+- Restart Claude Code in the project (hooks load when a session starts).
+- Per dev, once: run `claude update` (old versions do not support the hook)
+  and `/statusline` (so the human sees the context % too). The hook maps the
+  model to its real context window (1M for current models, 200k for Haiku 4.5) and
+  warns by percentage; a model it does not recognize gets its raw token count
+  every 100k instead of a guessed size. Force percentage mode (or fix a
+  mis-detected known model) with
+  `"env": {"CLAUDE_CONTEXT_LIMIT": "1000000"}` in your
+  `.claude/settings.local.json`. To change the warning thresholds, set
+  `"CLAUDE_CONTEXT_WARN": "60,75"` the same way (default `"70,80"`).
+- Decide with your team whether the installed files get **committed** (shared
+  methodology, recommended for teams: everyone's agent follows the same rules)
+  or **gitignored** (personal setup). Same for `docs/handoff/`: commit it as
+  shared team history, or ignore it as private notes.
+
+## What gets installed (into your project)
+
+| File | Purpose |
+|------|---------|
+| `.claude/hooks/context-warn.sh` | PostToolUse hook: reads token usage from the transcript and keeps the agent aware of its window. A first report on the first tool call, informational checkpoints every 10% (10-60%), close-out warnings at 70% and 80%, revisit guards at 85/90/95/99% (each once per session). |
+| `.claude/settings.json` | Hook registration (merged into your existing settings, never clobbered). |
+| `.claude/commands/kickoff.md` | The `/kickoff` slash command: opens a session (reads the latest handoff **of your branch**, says where the work stood, and starts on what you asked; before the first edit it checks whether another open branch changes the same files). It asks only when there are two real ways to go on. |
+| `.claude/commands/handoff.md` | The `/handoff` slash command: closes a session (writes the dated handoff with its metadata header, regenerates the index, hands over the literal close-out steps). |
+| `.claude/commands/revisit.md` | The `/revisit` slash command: finds an old session in the library and returns the `claude --resume <session-id>` command to reopen its conversation. |
+| `.claude/hooks/session-end.sh` | SessionEnd hook: launches the archiving of the session that just ended, detached, and prints nothing. A no-op until the archive is set up. |
+| `.claude/hooks/turn-end.sh` | Stop hook: silent, except in a session you left working alone, which it keeps from going quiet. |
+| `.claude/hooks/session-start.sh` | SessionStart hook: tells the agent the session cycle at the start of every session (open with `/kickoff`; a hook will speak when it needs something). It names no close-out threshold and teaches no close-out procedure: those travel inside the warning that triggers them, so the agent cannot anticipate them. What it does say is that ending a session is the user's call. A conversation reopened from the archive gets the revisit rules instead, one resumed after a restart carries on, and one that just auto-compacted is told to salvage what remains into a handoff. |
+| `docs/handoff/` | Where handoffs live. They accumulate; the newest one is the next session's starting point. |
+| `.claude/scripts/relevio.sh` | Finds relevio's program for this system and runs it. Every other `.sh` file here is a door that goes through it. Downloads it once per version, and only runs it if its SHA-256 is the one in `relevio-checksums.txt`. |
+| `.claude/scripts/relevio-index.sh` | Builds the library index from the header of every handoff on every branch, inside `.git` (or in `docs/handoff/INDEX.md`, to see it on GitHub, after `git config relevio.publishIndex true`). Fails loud naming the file and field if a header is malformed. |
+| `.claude/scripts/relevio-open.sh` | Gathers what `/kickoff` opens with, in one call: the branch, its handoff and what it left pending, uncommitted files, a session that stopped without handing off (with the command that reopens it), and anything wrong. Changes nothing. |
+| `.claude/scripts/relevio-recap.sh` | What the agent reads when you ask "how are we doing?": what reached the main branch, what each open branch left pending and what was committed after, what was decided and what nobody verified. The answer comes in the chat; nothing is written. |
+| `.claude/scripts/relevio-trace.sh` | Answers "which sessions touched this path, and who has unmerged work on it right now". |
+| `.claude/scripts/relevio-areas.sh` | Derives a handoff's `Areas:` value from a commit range, for fixing a header by hand. At close-out `relevio-header.sh` computes it with the same code, so the inclusive-range subtlety is handled in one place. |
+| `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
+| `.claude/scripts/relevio-alone.sh` | Turns on and off, for one session, working alone while you are away. The agent runs it when you say you are leaving, and when you are back. |
+| `.claude/scripts/relevio-welcome.sh` | What the agent shows you the first time, after an update, or when you ask "what is relevio?": what is on in this project and what to say to turn on the rest. |
+| `.claude/scripts/relevio-panel.sh` | The project's panel, measured each time: what waits for you, who is working, what is open and what was finished. Ask "show me the panel", or [see it beside the chat](reference.md#the-panel). |
+| `.claude/scripts/relevio-state.sh` | Team mode, for a project where one agent leads others, and only if it is asked for: keeps the project's state in `docs/STATE.md` and says what in it is old. |
+| `.claude/scripts/relevio-migrate.sh` | One-time conversion of pre-v0.22 handoff headers. Run once per repo when upgrading. |
+| `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget, the copy off this machine and the timestamps. See [Archiving every conversation](archive.md). |
+| `docs/handoff/README.md` | A short note for whoever opens the folder without knowing relevio. Written once, with the first handoff. |
+
+> **About `docs/handoff/` in this repository:** relevio is developed with
+> relevio. Those notes (in Spanish) are this project's own session history,
+> not something the installer ships. The same goes for its [state](STATE.md).
+
+## ZCode (Z.ai) support
+
+relevio also runs inside [ZCode](https://zcode.z.ai), Z.ai's agentic desktop
+environment, as a plugin. ZCode's plugin format is Claude Code-compatible
+(same manifest fallback, same `hooks/hooks.json` shape, same
+`CLAUDE_PLUGIN_ROOT` variable), so the same plugin works on both hosts.
+
+To install: in ZCode go to **Settings -> Plugins**, add
+`compota334/relevio` as a marketplace, and install **relevio** from it. Then
+enable hooks (they are off by default): put `{"hooks": {"enabled": true}}`
+in `~/.zcode/cli/config.json`, and restart ZCode completely (plugins and
+hooks resolve at startup).
+
+How it measures usage there: ZCode sends a `transcript_path` in its hook
+payloads, but that file is a throwaway per-event copy of recent messages
+with NO token data in it, so relevio ignores it and instead queries ZCode's
+local usage database (`~/.zcode/cli/db/db.sqlite`, read-only, keyed by the
+session id the payload carries). This requires `python3` on the PATH. If the
+database or python3 is missing, relevio says so loudly once per session
+instead of failing silently; a nonstandard database location can be pointed
+at with the `RELEVIO_ZCODE_DB` environment variable. GLM models get their
+real windows, which ZCode makes smaller for some (GLM-5.4 gets 500k there); an unrecognized model gets the raw running count, as
+always. Note that ZCode ignores project-level hooks by design, so the script
+installer does NOT work there: the plugin is the only path.
+
+The GLM Coding Plan also works in the opposite direction: GLM models plugged
+into CLAUDE CODE itself (via Z.ai's Anthropic-compatible endpoint) are
+recognized by the same window table, with no extra setup.
+
+The measurements behind the port are in
+[docs/2026-08-26_zcode-investigation.md](2026-08-26_zcode-investigation.md).
+
+## Codex (experimental)
+
+OpenAI's Codex CLI installs Claude Code plugins as they are: `/plugins`, add the
+`compota334/relevio` marketplace, install relevio, and approve its hooks when Codex
+asks (it runs none before that). Codex writes down the exact size of its window, so
+the percentages need no table of models. What differs there:
+
+- The close-out names no `/rename`, and the handoff's `Resume` line is
+  `codex resume <id>`.
+- Codex summarizes a conversation at 90% of its window and has no switch to turn
+  that off. The handoff is asked for at 80%, before that.
+- relevio changes no setting of Codex, and the encrypted archive does not keep its
+  conversations.
+- Codex does not list a plugin's commands. Ask for "the kickoff" or "a handoff" in
+  plain words: the agent is told which file to follow.
+
+Tried inside a real Codex (0.179.0, Linux) with a simulated model: the session
+start, the reports, the 80% notice, a resumed session and a compaction all reach
+the agent. Not tried yet in daily work. On Windows, Codex runs hooks
+through `cmd.exe`, where relevio's are not expected to start.
+
+## Upgrading from v0.21 or older
+
+Until v0.21 the handoff header was read by people only, so `Branch:` could
+carry prose and `Commits:` a `(10 commits)` suffix. Since v0.22 that header is
+parsed, and it needs those values bare plus a new `Areas:` field. There is no
+tolerant parser for the old shape: there is one migration, run once per repo.
+
+```
+bash .claude/scripts/relevio-migrate.sh
+```
+
+The installer tells you when a project needs this: after copying its files it
+asks the generator whether the handoffs can be indexed, and prints the
+generator's own reason if they cannot.
+
+It leaves `Branch` bare and moves the explanation into the body as a
+`Branch note:` line, drops the `Commits` suffix, and derives `Areas` from the
+commit range with git. It never invents a value: if a range no longer resolves
+because the history was rebased or squashed, it reports that file and leaves it
+for you. Then rebuild the index, which checks the result, and commit the
+converted handoffs:
+
+```
+bash .claude/scripts/relevio-index.sh
+```
+
+Handoffs that live on other branches are migrated by running the same pair on
+each of those branches, which is also where that fix belongs: the commit that
+carries a handoff is the commit that should carry its migration.
+
+## Uninstall
+
+```bash
+cd /path/to/your/project
+curl -fsSL https://raw.githubusercontent.com/compota334/relevio/main/uninstall.sh | bash
+```
+
+Removes the hooks, the commands, the scripts, the settings entries and the private-mode
+`.gitignore` block, preserving everything else you had in those files (plus
+the legacy `relevio.md` of v0.18-0.19 installs, removed only when its title
+line proves it is relevio's). `docs/handoff/` is always KEPT: it is your
+project's history. So is `~/.relevio`, the encrypted archive and its keys,
+shared by every project: delete it yourself only if you want it gone.

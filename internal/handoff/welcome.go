@@ -4,6 +4,9 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/compota334/relevio/internal/alone"
@@ -31,13 +34,14 @@ func runWelcome(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err // before all: with no repository nothing is due, and nothing was shown
 	}
+	defer r.close()
 	if due {
 		if kind, seen = welcome.Due(r.top); kind == welcome.Nothing {
 			out.WriteString("relevio-welcome: the user was already shown this version. Say nothing about it.\n")
 			return nil
 		}
 	}
-	facts, err := r.setup(english)
+	facts, err := r.setup(english, kind != welcome.Update)
 	if err != nil {
 		return err
 	}
@@ -129,9 +133,10 @@ func (s *setup) write(out *bufio.Writer) {
 	}
 }
 
-const on, off, wrong = "✅", "○ ", "⚠️"
+const on, off, wrong, advised = "✅", "○ ", "⚠️", "👉"
 
-func (r *repo) setup(in language) (*setup, error) {
+// setup measures it. all is false for the news, which do not show whether several work here.
+func (r *repo) setup(in language, all bool) (*setup, error) {
 	s := &setup{in: in}
 	say := in.say
 	names, _, err := r.localHandoffs()
@@ -166,20 +171,65 @@ func (r *repo) setup(in language) (*setup, error) {
 	} else if os.Getenv("CLAUDE_CODE_SESSION_ID") != "" { // only Claude Code has the mode
 		s.add(off, "Working alone", say("when you leave, say \"I'm leaving, go on alone\""))
 	}
+	const team = "Team mode"
 	if state, err := r.readState(); err != nil {
-		s.add(wrong, "Project state", say("could not be read"))
+		s.add(wrong, team, say("%s could not be read", stateFile))
 	} else if state != nil && len(state.wrong) > 0 {
-		s.add(wrong, "Project state", say("%s has something to correct. Say \"look at the project state\"", stateFile))
+		s.add(wrong, team, say("%s has something to correct. Say \"look at the team mode\"", stateFile))
 	} else if state != nil {
-		s.add(on, "Project state", say("on, in %s", stateFile))
+		s.add(on, team, say("on, in %s", stateFile))
+	} else if why := r.manyAtWork(in, all); why != "" {
+		s.add(advised, team, say("RECOMMENDED here: %s. Say \"turn on team mode\"", why))
 	} else {
-		s.add(off, "Project state", say("for a project with several agents. Say \"turn on the project state\""))
+		s.add(off, team, say("for several agents in one project. Say \"turn on team mode\""))
 	}
 	// Measured, and not told by version: it only matters where it happens.
-	if info, err := os.Stat(r.file(publishedIndex)); err == nil && info.Mode().IsRegular() && !r.publishes() {
-		if _, err := base.Git(r.top, "ls-files", "--error-unmatch", publishedIndex); err == nil {
-			s.todo = append(s.todo, say("%s is in git and no longer updated. Do you want to go on publishing it, or remove it?", publishedIndex))
-		}
+	if _, inGit := r.oldIndex(); inGit {
+		s.todo = append(s.todo, say("%s is in git and no longer updated. Do you want to go on publishing it, or remove it?", publishedIndex))
 	}
 	return s, nil
+}
+
+// byBot are the branches of the services that update dependencies: nobody works on them.
+var byBot = regexp.MustCompile(`^(dependabot|renovate|snyk-)`)
+
+// manyAtWork says why a project would gain from team mode, or "" when one session at a
+// time works on it: there the last handoff is enough, and a file more is only work.
+func (r *repo) manyAtWork(in language, look bool) string {
+	if !look {
+		return ""
+	}
+	sessions := 0
+	for id := range openSessions(base.ConfigDir()) {
+		if !base.SessionID.MatchString(id) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(r.state, "sessions", id)); err == nil {
+			sessions++
+		}
+	}
+	if sessions > 1 {
+		return in.say("%d sessions are open", sessions)
+	}
+	// Without a main branch nothing says which work is still open.
+	if r.known() != nil || r.mainID == "" {
+		return ""
+	}
+	names, err := r.recent(recapDays)
+	names = slices.DeleteFunc(names, func(name string) bool { return byBot.MatchString(name) })
+	if err != nil || len(names) < 2 || r.measure(names) != nil {
+		return ""
+	}
+	branches := 0
+	for _, name := range names {
+		if l := r.lanes[name]; l.state == open {
+			if on, err := r.addsNothing(l); err == nil && !on {
+				branches++
+			}
+		}
+	}
+	if branches > 1 {
+		return in.say("%d branches have open work from this week", branches)
+	}
+	return ""
 }

@@ -4,10 +4,15 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
 )
+
+// traceDays: a branch with no handoff that nobody touched for this long is not somebody
+// at work. One with a handoff counts at any age.
+const traceDays = 90
 
 const traceUsage = "(usage: relevio-trace.sh [--main <ref>] <path> ...)"
 
@@ -38,6 +43,7 @@ func runTrace(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	if err := r.loadRefs(); err != nil {
 		return err
 	}
@@ -51,7 +57,15 @@ func runTrace(out *bufio.Writer, args []string) error {
 	if n := len(cat.needsFix); n > 0 {
 		fmt.Fprintf(os.Stderr, "relevio-trace: %d malformed handoff(s) on other developers' branches are left out of this trace (relevio-index.sh lists them under Needs fixing).\n", n)
 	}
-	names := cat.branches(r.mainName)
+	// Agents that work side by side have no handoff yet, and theirs is the work that
+	// collides.
+	names, err := r.recent(traceDays)
+	if err != nil {
+		return err
+	}
+	names = append(names, cat.branches(r.mainName)...)
+	slices.Sort(names)
+	names = slices.Compact(names)
 	if err := r.measure(names); err != nil {
 		return err
 	}
@@ -203,7 +217,16 @@ func (r *repo) openWork(cat *catalog, names []string, touched map[string]bool) (
 		if name == r.here {
 			kind, note = "THIS BRANCH", "your own work"
 		}
-		rows = append(rows, fmt.Sprintf("| %s | `%s` | %s | %s | %d | %s |", kind, name, l.name, cat.devs(name), hits, note))
+		devs := cat.devs(name)
+		if devs == "" {
+			if on, err := r.addsNothing(l); err != nil {
+				return nil, err
+			} else if on {
+				continue
+			}
+			devs, note = base.None, note+", no handoff yet"
+		}
+		rows = append(rows, fmt.Sprintf("| %s | `%s` | %s | %s | %d | %s |", kind, base.Safe(name), base.Safe(l.name), devs, hits, note))
 	}
 	return rows, nil
 }

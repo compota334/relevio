@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -55,6 +56,47 @@ func (r *repo) tips(names []string) (map[string]tip, error) {
 func (r *repo) isAncestor(older, newer string) bool {
 	_, err := base.Git(r.top, "merge-base", "--is-ancestor", older, newer)
 	return err == nil
+}
+
+// recent are the branches, other than the main one, that somebody committed to in the
+// last days. Measuring reads history, and a repository can keep hundreds of old ones.
+func (r *repo) recent(days int) ([]string, error) {
+	tips, err := r.tips(r.branchNames())
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, t := range tips {
+		ids = append(ids, t.id)
+	}
+	if err := r.objects.load(ids); err != nil {
+		return nil, err
+	}
+	from := time.Now().AddDate(0, 0, -days).Unix()
+	var names []string
+	for _, name := range r.branchNames() {
+		if t, is := tips[name]; is && name != r.mainName {
+			if got, _ := r.objects.get(t.id); got.signed("committer").at >= from {
+				names = append(names, name)
+			}
+		}
+	}
+	return names, nil
+}
+
+// addsNothing asks what the patches of an open branch cannot tell: several commits
+// squashed into one match none of them. Would merging it change anything? Git older
+// than 2.38 cannot say, and then the branch counts as open.
+func (r *repo) addsNothing(l lane) (bool, error) {
+	tree, err := base.Git(r.top, "merge-tree", "--write-tree", r.mainID, l.id)
+	if err != nil {
+		return false, nil
+	}
+	main, err := r.objects.get(r.mainID + "^{tree}")
+	if err != nil {
+		return false, base.Failf("git could not read %s: %v", base.Safe(r.mainName), err)
+	}
+	return tree == main.id, nil
 }
 
 const (

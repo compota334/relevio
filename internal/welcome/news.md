@@ -4,11 +4,7 @@ Every version that is published has its entry.
 
 ## 0.33.0
 - new: relevio introduces itself in the chat, and after an update it says what changed. Ask "what is relevio?" at any time.
-
-## 0.32.0
-- new: For a project led by an agent that coordinates others: one file with what is true now, which relevio checks. Say "turn on the project state".
-
-## 0.31.1
+- new: Team mode, for several agents in one project: one file says where it stands, who leads and what waits for you, and relevio checks it. Say "turn on team mode".
 - new: Two handoffs of one session, or a broken one, no longer disappear from the list.
 
 ## 0.31.0
