@@ -60,11 +60,15 @@ func TestWhatIsDue(t *testing.T) {
 	}
 	due("shown", one, Nothing, base.Version)
 	due("another project", two, Project, "")
-	for seen, want := range map[string]Kind{"0.25.2": Update, "99.0.0": Nothing} {
-		if err := os.WriteFile(filepath.Join(one, ".git", "relevio", mark), []byte(seen+"\n"), 0o644); err != nil {
+	// In this order: what follows starts from the last one.
+	for _, c := range []struct {
+		seen string
+		want Kind
+	}{{"0.25.2", Update}, {"99.0.0", Nothing}} {
+		if err := os.WriteFile(filepath.Join(one, ".git", "relevio", mark), []byte(c.seen+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		due("after "+seen, one, want, seen)
+		due("after "+c.seen, one, c.want, c.seen)
 	}
 	if err := Shown(one); err != nil {
 		t.Fatal(err)
