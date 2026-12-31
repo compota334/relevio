@@ -154,8 +154,8 @@ foresee, take the reversible way later, and write down every question for you wi
 recommendation. It gets no permission it did not have.
 
 From then on a turn has to end in one of two ways: **working**, with something of its
-own running that will wake it, or **put away**, with a handoff written and nothing left
-running. Claude Code tells relevio, at the end of each turn, which tasks and clocks the
+own running that will wake it, or **put away**, with its last work in a handoff that is
+committed and pushed, and nothing left running. Claude Code tells relevio, at the end of each turn, which tasks and clocks the
 session has. When there is none and no handoff, relevio sends the agent back once, with
 what to do: go on with other work, or close. A clock is enough the first time; one that
 wakes the agent again with nothing changed in the project is not.

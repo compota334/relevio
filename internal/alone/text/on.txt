@@ -1,6 +1,7 @@
 relevio-alone: ON for this session. The user is away: nobody will answer until they write again.
 
-- If a decision you can already foresee is theirs, and they are still here, ask it NOW, all in one message.
+- If you can already foresee a decision that is theirs, and they are still here: turn this off, ask everything in
+  one message, and turn it on again with their answers.
 - Keep working through the plan. When a decision comes up later, take the reversible way, write the question down with
   your recommendation, and go on. What cannot be undone, or changes something they decided, waits: do other work.
 - You have no more permissions than before.

@@ -3,6 +3,7 @@ package hooks
 import (
 	"encoding/json"
 	"io"
+	"strings"
 
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
@@ -38,12 +39,17 @@ func turnEnd(p payload, out io.Writer) error {
 		return nil
 	}
 	if handoff := closedBy(project, session); handoff != "" {
-		left := len(base.LaunchedBy(session))
-		if clocks+left == 0 {
+		var missing []string
+		if why := notDelivered(project, handoff); why != "" {
+			missing = append(missing, why)
+		}
+		if left := len(base.LaunchedBy(session)); clocks+left > 0 {
+			missing = append(missing, "Something of yours is still there: "+count(clocks, "clock", "clocks")+" and "+count(left, "process", "processes")+". Nobody will watch them: stop them, or, if the user wants one left running, name it in the handoff ("+base.HandOver+"). Only a clock that waits for the next session to begin may stay.")
+		}
+		if len(missing) == 0 {
 			return nil
 		}
-		return sendBack(out, "You are working alone, your handoff ("+handoff+") is written, and something of yours is still there: "+
-			count(clocks, "clock", "clocks")+" and "+count(left, "process", "processes")+". Nobody will watch them. Stop them, or, if the user wants one left running, name it in the handoff ("+base.HandOver+"). If you went on working after that handoff, bring it up to date too.")
+		return sendBack(out, "You are working alone and your handoff ("+handoff+") is written, but this session is not put away yet. "+strings.Join(missing, " "))
 	}
 	if clocks == 0 {
 		return sendBack(out, "You are working alone, and this turn leaves nothing of yours running and no clock: nobody would ever wake this session. "+whatNow())
@@ -55,6 +61,38 @@ func turnEnd(p payload, out io.Writer) error {
 		return nil
 	}
 	return sendBack(out, "You are working alone, and since the last time your clock woke you nothing changed in the project: no commit, no file. A clock that only waits spends tokens and gets nothing done. "+whatNow())
+}
+
+// notDelivered says what a handoff lacks for the next session to find it and to be
+// able to trust it, or "".
+func notDelivered(project, name string) string {
+	commit, err := base.Git(project, "log", "--all", "-1", "--format=%H", "--", "docs/handoff/"+name)
+	if err != nil {
+		return ""
+	}
+	if commit == "" {
+		return "The handoff is not committed: commit it, and push it if the project has a remote."
+	}
+	tips, _ := base.Git(project, "for-each-ref", "--contains", commit, "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes")
+	// The local branch says whether work went on: its copy on the remote may only be
+	// behind.
+	last, local, sent := false, false, false
+	for line := range strings.Lines(tips) {
+		tip, ref, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if strings.HasPrefix(ref, "refs/remotes/") {
+			sent = true
+			continue
+		}
+		local = true
+		last = last || tip == commit
+	}
+	if local && !last {
+		return "There are commits after it: if they are yours, bring it up to date, and commit and push it."
+	}
+	if remotes, _ := base.Git(project, "remote"); remotes != "" && !sent {
+		return "It is not on the remote: push it. If there is no network, leave it and say so in the handoff."
+	}
+	return ""
 }
 
 // workingAlone says whether the user left this session by itself. Only Claude Code

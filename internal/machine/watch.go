@@ -45,6 +45,9 @@ func Watch(file string, now time.Time, low int, look func() Reading) string {
 	}
 	was := recall(mine) // empty at the first look
 	_ = os.Remove(mine)
+	// Back at once: a tool call that ends meanwhile must not find nothing and take
+	// everything for news.
+	_ = os.WriteFile(file, []byte(was.String()), 0o600)
 	r := look()
 	is, message := was.next(r, now, low)
 	_ = os.WriteFile(file, []byte(is.String()), 0o600)

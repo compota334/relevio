@@ -69,8 +69,21 @@ func TestATurnThatWorksAloneNeverGoesQuiet(t *testing.T) {
 	step("and quiet again", clock, "nothing changed in the project")
 
 	write(t, project+"/docs/handoff/2026-01-01_x.md", "Resume: claude --resume s-1\n")
+	step("a handoff nobody else can see", none, "not committed")
+	git("add", "-A")
+	git("commit", "-qm", "handoff")
 	step("put away", none, "")
 	step("put away, with a clock left", clock, "1 clock and no processes")
+	write(t, project+"/a.txt", "more work after the handoff")
+	git("commit", "-qam", "c")
+	step("work after the handoff", none, "commits after it")
+	write(t, project+"/docs/handoff/2026-01-01_x.md", "Resume: claude --resume s-1\nmore\n")
+	git("commit", "-qam", "handoff again")
+	step("put away again", none, "")
+	git("remote", "add", "origin", "/nowhere")
+	step("not pushed", none, "not on the remote")
+	git("update-ref", "refs/remotes/origin/x", "HEAD")
+	step("pushed", none, "")
 	set(false)
 	step("the user is back", none, "")
 
@@ -80,8 +93,6 @@ func TestATurnThatWorksAloneNeverGoesQuiet(t *testing.T) {
 	if err := os.RemoveAll(project + "/.git/relevio/alone"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(project + "/docs"); err != nil {
-		t.Fatal(err)
-	}
-	step("the project says yes", none, "nobody would ever wake this session")
+	git("commit", "-q", "--allow-empty", "-m", "d")
+	step("the project says yes", none, "commits after it")
 }
