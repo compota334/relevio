@@ -6,6 +6,7 @@ with what needs judgement. It prints plain text, always in this order, and a
 block that is missing means there is nothing to say about it:
 
   WHERE       the branch, how it stands against its remote and the main branch
+  STATE       only when the project keeps its state in docs/STATE.md: the file, and what in it is old
   BATON       the handoff this session continues: its summary and what it
               left pending
   UNFINISHED  files nobody committed, a merge or rebase left half way, or a

@@ -178,6 +178,35 @@ Limits: Claude Code only (2.1.316 and later were tried). relevio starts no sessi
 watches none. It sends the agent back once per turn, so one that insists on stopping
 stops, and the next opening names what it left. Nothing runs between turns.
 
+### A project led by an orchestrator
+
+When one agent leads several sessions, the last handoff is not enough: it says what one
+session left, not where the whole project stands. `relevio-state.sh init` adds one file for
+that, `docs/STATE.md`, with four parts: what is being done **now**, the **open work**, what
+is **waiting for the user**, and what is **in force** (decisions and facts, each with its
+date and source). A session reads it at `/kickoff`, and learns from it which handoffs to
+open for its task. The rules of the project stay in its `CLAUDE.md` or `AGENTS.md`.
+
+A file like this is only worth reading while it is true, so:
+
+- it holds only what is true now. What is done or replaced is deleted, and stays in git and
+  in the handoffs;
+- only one session writes in it, the one named under "In charge". The others ask for
+  changes in their handoffs;
+- it does not say whether a branch was merged. relevio works that out each time;
+- at the opening, relevio says what fell behind: a row whose branch was merged or is gone, a
+  date that passed, an ID that is there twice, a handoff that does not exist, and the
+  handoffs that arrived after the file was last written;
+- at the close, `relevio-state.sh check --closing <session-id>` also finds what the
+  handoff left pending with no row here. A session that works alone cannot end before that
+  is right.
+
+relevio finds what is old or repeated. It cannot see that two decisions, in different
+words, say opposite things: that takes somebody who reads them.
+
+The file is the switch, and it is committed, so the whole team has it. Without it nothing
+changes, and a `docs/STATE.md` that the project already had is never read or touched.
+
 ### How the computer is doing
 
 An agent that works for hours cannot see that the laptop was unplugged. On Linux every

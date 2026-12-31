@@ -156,7 +156,25 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 			add("the handoff is not on the remote: push it")
 		}
 	}
+	if lines, err := stateMissing(session); err != nil {
+		unknown("whether the state is up to date", err)
+	} else {
+		missing = append(missing, lines...)
+	}
 	return "", missing
+}
+
+// stateMissing is what the session in charge left out of the project's state.
+func stateMissing(session string) ([]string, error) {
+	r, err := openRepo()
+	if err != nil {
+		return nil, err
+	}
+	s, err := r.readState()
+	if err != nil || s == nil || !s.leads(session) {
+		return nil, err
+	}
+	return r.missingAtClose(s, session, "")
 }
 
 // isRecorded says whether relevio saw the session start in this repository.

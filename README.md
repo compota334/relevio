@@ -133,6 +133,7 @@ every handoff on every branch:
 | `.claude/scripts/relevio-areas.sh` | Derives a handoff's `Areas:` value from a commit range, for fixing a header by hand. At close-out `relevio-header.sh` computes it with the same code, so the inclusive-range subtlety is handled in one place. |
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
 | `.claude/scripts/relevio-alone.sh` | Turns on and off, for one session, working alone while you are away. The agent runs it when you say you are leaving, and when you are back. |
+| `.claude/scripts/relevio-state.sh` | For a project led by an orchestrator, and only if it is asked for: keeps the project's state in `docs/STATE.md` and says what in it is old. |
 | `.claude/scripts/relevio-migrate.sh` | One-time conversion of pre-v0.22 handoff headers. Run once per repo when upgrading. |
 | `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget, the copy off this machine and the timestamps. See [Archiving every conversation](#archiving-every-conversation). |
 | `docs/handoff/README.md` | A short note for whoever opens the folder without knowing relevio. Written once, with the first handoff. |

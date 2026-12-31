@@ -89,6 +89,9 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if err := o.where(); err != nil {
 		return err
 	}
+	if err := o.showState(); err != nil {
+		return err
+	}
 	if err := o.baton(); err != nil {
 		return err
 	}

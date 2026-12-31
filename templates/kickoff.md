@@ -35,6 +35,14 @@ what git already knows.
    about it, so say nothing about it.
    - `WHERE`: the branch you stand on. Stay on it (on the main branch, follow
      the project's own rule about branches, if it has one).
+   - `STATE`: this project is led by an orchestrator, and this is where it
+     stands: what is being done, the open tasks, the questions waiting for the
+     user and what is in force. It tells you what to read: the handoffs under
+     "Read first", and those in the "Read" column of the row of your task. Read
+     as many as the task needs, and no more. Only the session in charge writes
+     in that file. If you take over as that session, put yourself in "In charge"
+     and correct what `BEHIND` says before anything else; if you do not, what
+     has to change goes in your handoff, under "Pending, in order".
    - `BATON`: the handoff you continue. Its summary and pending work are enough
      to start; open the file when the task needs the detail, and always when
      the script says it found no pending section. A `note` line means it is not

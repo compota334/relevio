@@ -1,0 +1,8 @@
+relevio-state.sh: the project's state in one file, docs/STATE.md, for a project led by an orchestrator.
+
+Usage: relevio-state.sh init
+       relevio-state.sh check [--closing <session-id>] [--main <ref>]
+  init     writes an empty one. The project has the mode from then on: relevio-open.sh shows it, and says where it fell
+           behind. Deleting the file ends the mode.
+  check    says what is old, repeated or malformed in it, and fails if anything is. With --closing, also what the
+           handoff of that session left pending and has no row here.
