@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# relevio v0.30.0
+# relevio v0.31.0
 # relevio: find this machine's build of the relevio program and run it.
 #
 # Every other .sh file of relevio is a door that comes through here. The program
@@ -12,7 +12,7 @@
 #   RELEVIO_BIN=<path>  use that build instead (for developing relevio)
 # Exit 3 when there is no program to run, with the reason on stderr.
 set -u
-VERSION=0.30.0
+VERSION=0.31.0
 case "$0" in */*) here="$(cd "${0%/*}" && pwd)" ;; *) here="$PWD" ;; esac
 export RELEVIO_SCRIPTS_DIR="$here"
 if [ -n "${RELEVIO_BIN:-}" ]; then exec "$RELEVIO_BIN" "$@"; fi

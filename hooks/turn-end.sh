@@ -1,5 +1,5 @@
 #!/bin/bash
-# relevio v0.30.0
+# relevio v0.31.0
 # relevio: the end of a turn. It speaks only to a session that works alone. This is
 # only the door: the work is done by the relevio program (internal/hooks/turn.go).
 rel="${BASH_SOURCE[0]%/*}/../scripts/relevio.sh"
