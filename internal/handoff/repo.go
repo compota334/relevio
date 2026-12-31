@@ -144,12 +144,15 @@ func log(dir string, args ...string) (string, error) {
 	return strings.TrimRight(string(out), "\r\n"), err
 }
 
-// logOf is log with raw output and a list of commits on its standard input.
+// logOf is where the user's settings are put aside: whatever they set for merges, -m
+// means each parent on its own.
+//
+// It is log with raw output and a list of commits on its standard input.
 func logOf(dir string, commits []string, args ...string) ([]byte, error) {
 	var stdin []byte
 	if commits != nil {
 		stdin = []byte(strings.Join(commits, "\n") + "\n")
 		args = append([]string{"--stdin"}, args...)
 	}
-	return base.GitBytes(dir, stdin, append([]string{"-c", "log.showSignature=false", "-c", "core.quotePath=false", "log"}, args...)...)
+	return base.GitBytes(dir, stdin, append([]string{"-c", "log.showSignature=false", "-c", "log.diffMerges=separate", "-c", "core.quotePath=false", "log"}, args...)...)
 }

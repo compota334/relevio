@@ -7,8 +7,6 @@ import (
 	"os"
 	"regexp"
 	"runtime"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -59,17 +57,4 @@ func fileOfURL(system, path string) string {
 		return path[1:]
 	}
 	return path
-}
-
-// older compares two bare versions, number by number.
-func older(a, b string) bool {
-	x, y := strings.Split(a, "."), strings.Split(b, ".")
-	for i := range min(len(x), len(y)) {
-		m, _ := strconv.Atoi(x[i])
-		n, _ := strconv.Atoi(y[i])
-		if m != n {
-			return m < n
-		}
-	}
-	return false
 }

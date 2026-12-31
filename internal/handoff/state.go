@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/compota334/relevio/internal/base"
@@ -64,9 +65,11 @@ var (
 	// nothing is an item that says there is none: the word alone. "Nothing was tested
 	// on Windows" is work, and so may be what follows "None.".
 	nothing     = regexp.MustCompile(`(?i)^(none|nothing|ningun[oa]?|nada)[ \t]*\.?$`)
-	hexadecimal = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
-	namedFile   = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}_[\pL\pM\pN._-]*[\pL\pM\pN]`)
-	checkbox    = regexp.MustCompile(`^\[[ xX]\][ \t]+`)
+	hexadecimal = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[0-9a-f]{7,64}$`) })
+	namedFile   = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}_[\pL\pM\pN._-]*[\pL\pM\pN]`)
+	})
+	checkbox = regexp.MustCompile(`^\[[ xX]\][ \t]+`)
 )
 
 // projectState is the file, read.
@@ -81,7 +84,7 @@ func isState(content string) bool { return strings.Contains(content, stateMark) 
 
 // none is an empty cell, or one that says there is nothing.
 func none(cell string) bool {
-	return cell == "" || cell == "-" || strings.EqualFold(cell, "n/a") || nothing.FindString(cell) == cell
+	return cell == "" || cell == "-" || strings.EqualFold(cell, "n/a") || nothing.MatchString(cell)
 }
 
 func parseState(content string) *projectState {
@@ -231,7 +234,6 @@ type review struct {
 	notes []string // may be right as it is
 
 	mainLine map[string]bool // memo: the commits of the main branch's own line
-	mainTree string          // memo: its files
 }
 
 // The lines of a review reach the agent as relevio's own words, so nothing that somebody
@@ -348,12 +350,11 @@ func (r *repo) reviewBranch(v *review, name, branch string) error {
 		if err != nil {
 			return nil
 		}
-		if v.mainTree == "" {
-			if v.mainTree, err = base.Git(r.top, "rev-parse", r.mainID+"^{tree}"); err != nil {
-				return base.Failf("git could not read %s: %v", base.Safe(r.mainName), err)
-			}
+		main, err := r.objects.get(r.mainID + "^{tree}")
+		if err != nil {
+			return base.Failf("git could not read %s: %v", base.Safe(r.mainName), err)
 		}
-		if tree != v.mainTree {
+		if tree != main.id {
 			return nil
 		}
 	}
@@ -363,13 +364,13 @@ func (r *repo) reviewBranch(v *review, name, branch string) error {
 
 // accepted says whether a file name is one relevio repeats to an agent.
 func accepted(name string) bool {
-	return safeName.MatchString(name) && namedFile.FindString(name) == name
+	return safeName.MatchString(name) && namedFile().FindString(name) == name
 }
 
 // handoffNames takes the handoffs out of whatever way a cell names them.
 func handoffNames(cell string) []string {
 	var names []string
-	for _, name := range namedFile.FindAllString(cell, -1) {
+	for _, name := range namedFile().FindAllString(cell, -1) {
 		if name = strings.TrimSuffix(name, ".md") + ".md"; !slices.Contains(names, name) {
 			names = append(names, name)
 		}
@@ -492,7 +493,7 @@ func (n named) String() string {
 }
 
 func (n named) is(p place, id string) bool {
-	return n.name == strings.TrimPrefix(p.path, folder+"/") && strings.HasPrefix(id, n.blob)
+	return n.name == p.name() && strings.HasPrefix(id, n.blob)
 }
 
 func (s *projectState) taken() taken {
@@ -507,7 +508,7 @@ func (s *projectState) taken() taken {
 			continue
 		}
 		name, blob, _ := strings.Cut(words[0], "@")
-		if !hexadecimal.MatchString(blob) {
+		if !hexadecimal().MatchString(blob) {
 			blob = ""
 		}
 		for _, name := range handoffNames(name) {
@@ -606,11 +607,9 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 		return nil
 	}
 	t := s.taken()
-	if t.commit != "" {
-		if !r.hasCommit(t.commit) {
-			v.add("this clone does not have the commit under %q, so relevio cannot tell which handoffs are new. Fetch the whole history. If nobody has it any more, say up to where they were read: relevio-state.sh taken <a commit of %s>", takenIn, base.Safe(r.main))
-			return nil
-		}
+	if t.commit != "" && !r.hasCommit(t.commit) {
+		v.add("this clone does not have the commit under %q, so relevio cannot tell which handoffs are new. Fetch the whole history. If nobody has it any more, say up to where they were read: relevio-state.sh taken <a commit of %s>", takenIn, base.Safe(r.main))
+		return nil
 	}
 	fresh, err := r.notTaken(s, t)
 	if err != nil {
@@ -618,7 +617,7 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 	}
 	strange := 0
 	for n, p := range fresh {
-		name := strings.TrimPrefix(p.path, folder+"/")
+		name := p.name()
 		switch {
 		case !accepted(name):
 			strange++
@@ -708,26 +707,22 @@ func (r *repo) lastOf(session string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	paths := map[string]bool{}
-	for path := range written {
-		paths[path] = true
-	}
-	if last, err = r.lastWritten(head, paths); err != nil {
+	if last, err = r.lastWritten(head, written); err != nil {
 		return "", err
 	}
 	return written[last], nil
 }
 
-// lastWritten is which of some handoffs a commit's history changed last. The ones git
+// lastWritten is which of some handoffs, by path, a commit's history changed last. The ones git
 // does not have yet, in a folder it names whole, go by their names.
-func (r *repo) lastWritten(commit string, paths map[string]bool) (string, error) {
+func (r *repo) lastWritten(commit string, paths map[string]string) (string, error) {
 	if commit != "" && len(paths) > 1 {
 		out, err := log(r.top, "--format=", "--name-only", commit, "--", ":(top,literal)"+folder)
 		if err != nil {
 			return "", base.Failf("git could not say which handoff came last: %v", err)
 		}
 		for path := range strings.Lines(out) {
-			if path = strings.TrimSpace(path); paths[path] {
+			if path = strings.TrimSpace(path); paths[path] != "" {
 				return path, nil
 			}
 		}
@@ -864,12 +859,12 @@ func (r *repo) reviewAll(s *projectState, session string) (*review, error) {
 // branch is left out, one commit says it all, and the list of names stays short.
 func (r *repo) takeIn(out *bufio.Writer, s *projectState, args []string) error {
 	t := s.taken()
-	if t.commit != "" && !r.hasCommit(t.commit) && !slices.ContainsFunc(args, hexadecimal.MatchString) {
+	if t.commit != "" && !r.hasCommit(t.commit) && !slices.ContainsFunc(args, hexadecimal().MatchString) {
 		// Going on without it would make news again of everything that was read.
 		return base.Failf("this clone does not have the commit under %q. Fetch the whole history. If nobody has it any more, say up to where the handoffs were read: relevio-state.sh taken <a commit of %s>", takenIn, base.Safe(r.main))
 	}
 	for _, arg := range args {
-		if hexadecimal.MatchString(arg) {
+		if hexadecimal().MatchString(arg) {
 			if err := r.takeUpTo(&t, arg); err != nil {
 				return err
 			}
@@ -900,11 +895,7 @@ func (r *repo) takeIn(out *bufio.Writer, s *projectState, args []string) error {
 		if err != nil {
 			return err
 		}
-		onMain := map[place]bool{}
-		for _, p := range list {
-			onMain[p] = true
-		}
-		if !slices.ContainsFunc(left, func(p place) bool { return onMain[p] }) {
+		if !slices.ContainsFunc(left, func(p place) bool { return slices.Contains(list, p) }) {
 			t.commit = r.mainID
 			t.names = slices.DeleteFunc(t.names, func(n named) bool {
 				return slices.ContainsFunc(list, func(p place) bool { return n.is(p, p.blob) })
@@ -921,14 +912,14 @@ func (r *repo) hasCommit(id string) bool {
 
 // takeUpTo is the way out when the commit written down is gone from the history.
 func (r *repo) takeUpTo(t *taken, commit string) error {
-	id, err := base.Git(r.top, "rev-parse", "-q", "--verify", commit+"^{commit}")
-	if err != nil {
+	id, err := r.objects.commit(commit)
+	if err != nil || id == "" {
 		return base.Failf("this clone has no commit %s", commit)
 	}
 	if r.mainID == "" {
 		return base.Failf("this project has no main branch yet, so there is no commit of it to name")
 	}
-	if _, err := base.Git(r.top, "merge-base", "--is-ancestor", id, r.mainID); err != nil {
+	if !r.isAncestor(id, r.mainID) {
 		return base.Failf("the commit %s is not on %s", commit, base.Safe(r.mainName))
 	}
 	t.commit = id
@@ -1067,19 +1058,13 @@ func (r *repo) initState(out *bufio.Writer) error {
 	// Whoever fills it in starts from the handoffs there are: from here on, only the
 	// new ones are news.
 	t := taken{commit: r.mainID}
-	head, err := r.objects.commit("HEAD")
+	fresh, err := r.notTaken(&projectState{}, t)
 	if err != nil {
 		return err
 	}
-	if head != "" {
-		names, err := r.notTaken(&projectState{now: map[string]string{}}, t)
-		if err != nil {
-			return err
-		}
-		for _, p := range names {
-			if name := strings.TrimPrefix(p.path, folder+"/"); accepted(name) {
-				t.names = append(t.names, newNamed(name, p.blob))
-			}
+	for _, p := range fresh {
+		if name := p.name(); accepted(name) {
+			t.names = append(t.names, newNamed(name, p.blob))
 		}
 	}
 	id := "<session-id>"
@@ -1206,9 +1191,9 @@ func (o *opening) handedOff(s *projectState) (newest string, wentOn bool, err er
 		if err != nil {
 			return "", false, err
 		}
-		resumes, own := map[string]string{}, map[string]bool{}
+		resumes := map[string]string{} // by path
 		for _, p := range list {
-			if !accepted(strings.TrimPrefix(p.path, folder+"/")) {
+			if !accepted(p.name()) {
 				continue
 			}
 			content, err := o.read(p)
@@ -1216,10 +1201,10 @@ func (o *opening) handedOff(s *projectState) (newest string, wentOn bool, err er
 				return "", false, err
 			}
 			if s.ledBy(content) {
-				resumes[p.path], own[p.path] = resumeOf(content), true
+				resumes[p.path] = resumeOf(content)
 			}
 		}
-		last, err := o.lastWritten(commit, own)
+		last, err := o.lastWritten(commit, resumes)
 		if err != nil {
 			return "", false, err
 		}

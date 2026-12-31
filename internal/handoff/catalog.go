@@ -26,6 +26,9 @@ type copied struct {
 	writing bool
 }
 
+// name is a handoff's file, without its folder.
+func (p place) name() string { return strings.TrimPrefix(p.path, folder+"/") }
+
 type catalog struct {
 	records []record // by filename, which is by date
 	// Copies left out because a newer one of the same handoff was read. Counted
@@ -343,14 +346,14 @@ func (r *repo) withoutOldNames(cat *catalog, files []listed) ([]listed, error) {
 		onMain[f.path] = now != ""
 	}
 	// Only a file main does not have can be an old name of one it has.
-	moved := slices.ContainsFunc(files, func(f listed) bool { return onMain[f.path] }) &&
-		slices.ContainsFunc(files, func(f listed) bool { return !onMain[f.path] })
-	var past *mainPast
-	if moved {
-		var err error
-		if past, err = r.pastOfMain(); err != nil {
+	dropped := map[string]bool{}
+	if slices.ContainsFunc(files, func(f listed) bool { return onMain[f.path] }) &&
+		slices.ContainsFunc(files, func(f listed) bool { return !onMain[f.path] }) {
+		past, err := r.pastOfMain()
+		if err != nil {
 			return nil, err
 		}
+		dropped = past.dropped
 	}
 	// Of two names, main's is the one to list, and then the one in this folder.
 	rank := func(f listed) int {
@@ -366,7 +369,7 @@ func (r *repo) withoutOldNames(cat *catalog, files []listed) ([]listed, error) {
 	seen := map[string]bool{}
 	var kept []listed
 	for _, f := range files {
-		if seen[f.id] || moved && !onMain[f.path] && past.dropped[f.path] {
+		if seen[f.id] || !onMain[f.path] && dropped[f.path] {
 			cat.renamed = append(cat.renamed, filepath.Base(f.path))
 			continue
 		}
@@ -399,9 +402,8 @@ func (r *repo) pastOfMain() (*mainPast, error) {
 	}
 	h := &mainPast{had: map[place]bool{}, dropped: map[string]bool{}}
 	read := func(args ...string) ([]string, error) {
-		// Whatever the user set for merges, -m means each parent on its own.
-		args = append([]string{"-c", "log.diffMerges=separate", "-c", "log.showSignature=false", "log", "--full-history", "--no-renames", "--format=", "-z"}, args...)
-		out, err := base.Git(r.top, append(args, r.mainID, "--", ":(top,literal)"+folder)...)
+		args = append([]string{"--full-history", "--no-renames", "--format=", "-z"}, args...)
+		out, err := log(r.top, append(args, r.mainID, "--", ":(top,literal)"+folder)...)
 		if err != nil {
 			return nil, base.Failf("git could not read the history of %s on %s: %v", folder, base.Safe(r.main), err)
 		}

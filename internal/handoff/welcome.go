@@ -165,10 +165,8 @@ func (r *repo) setup() (*setup, error) {
 		s.add(off, "Project state", "for a project with several agents. Say \"turn on the project state\"")
 	}
 	// Measured, and not told by version: it only matters where it happens.
-	if info, err := os.Stat(r.file(publishedIndex)); err == nil && info.Mode().IsRegular() && !r.publishes() {
-		if _, err := base.Git(r.top, "ls-files", "--error-unmatch", publishedIndex); err == nil {
-			s.todo = append(s.todo, publishedIndex+" is in git and no longer updated. Do you want to go on publishing it, or remove it?")
-		}
+	if _, inGit := r.oldIndex(); inGit {
+		s.todo = append(s.todo, publishedIndex+" is in git and no longer updated. Do you want to go on publishing it, or remove it?")
 	}
 	return s, nil
 }

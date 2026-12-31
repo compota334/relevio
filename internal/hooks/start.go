@@ -156,8 +156,10 @@ func (o *opening) core(first, where, subagent string) error {
 	prune(marksDir(), 2) // only read during their own session
 	hello := ""
 	// "claude -p" has nobody reading: the news would be used up unseen.
-	if kind, _ := welcome.Due(o.project); kind != welcome.Nothing && o.scripts != "" && leaving != away && os.Getenv("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli" {
-		hello = "FIRST: run relevio-welcome.sh --due and show the user what it prints."
+	if o.scripts != "" && leaving != away && os.Getenv("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli" {
+		if kind, _ := welcome.Due(o.project); kind != welcome.Nothing {
+			hello = "FIRST: run relevio-welcome.sh --due and show the user what it prints."
+		}
 	}
 
 	var blocks []string
