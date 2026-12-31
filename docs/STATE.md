@@ -5,20 +5,18 @@
 
 Updated: 2026-12-31
 Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. Qué es y cómo se usa: `README.md`
-Goal: publicar las tres versiones que están listas, una por vez y cada una con el OK de NICO. Publicada la 0.31.0
-In charge: 31-12-26 relevio 0311 0320 y bienvenida listas (claude --resume 90a43159-d389-4296-98a1-cc39192629f6)
+Goal: publicar la 0.33.0, que junta las tres versiones que estaban listas. Después, el panel en la 0.34.0. Publicada la 0.31.0
+In charge: sesión que unificó las ramas e hizo el panel (claude --resume 0d07b417-a30a-4a89-8350-556109f44ec4)
 Read first: 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md
-Taken in: d3b8d3692ae20510d4b6619a61065221020b928a, 2026-12-31_relevio-modo-agentico-y-state.md@2f299f90ae02
+Taken in: d3b8d3692ae20510d4b6619a61065221020b928a, 2026-12-31_relevio-modo-agentico-y-state.md@2f299f90ae02, 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md@335dffa5af98
 
 ## Open work
 
 | ID | What | Owner | Branch | Next step | Due | Read |
 |---|---|---|---|---|---|---|
-| R-12 | Publicar la 0.31.1: los handoffs que el índice escondía, los nombres y el traspaso | quien tenga el mando | hidden-handoffs | Con el OK: PR, release en borrador, comprobar, publicar y mergear | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
-| R-13 | Publicar la 0.32.0: el estado del proyecto | quien tenga el mando | agentic-state | Después de la 0.31.1, con su propio OK | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
-| R-14 | Publicar la 0.33.0: la bienvenida, las novedades y la ayuda en el chat | quien tenga el mando | welcome | Después de la 0.32.0, con su propio OK | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
+| R-14 | Publicar la 0.33.0: los handoffs escondidos, el estado del proyecto y la bienvenida, juntos | quien tenga el mando | welcome | Con el PR en verde en los tres sistemas, pedir el OK para publicar y mergear | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
 | R-16 | Avisar antes de borrar algo que el proyecto usa, `relevio check` para el CI, e índice publicado en todo el equipo | nadie | - | Diseño en la sección 4 del blueprint | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
-| R-02 | Panel en el chat, que el orquestador actualiza y reordena | orquestador | - | Espera R-19. Primero en el chat, después como extensión | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
+| R-02 | Panel en el chat y al costado, con datos medidos | quien tenga el mando | panel | Hecho y revisado, sin subir. Falta que NICO lo pruebe. Iría en la 0.34.0 | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
 | R-03 | Sueño chico: rescatar pendientes, marcar contradicciones y podar, solo con handoffs nuevos | orquestador | - | Después de R-02 | - | - |
 | R-04 | Línea de la computadora en macOS y Windows | nadie | - | Ver qué se puede leer sin permisos de administrador | - | - |
 | R-05 | Regrabar el GIF del README | NICO | - | Abrir `claude` una vez en `tools/demo/shop-api`; después `tools/demo/make-gif.sh` | - | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
@@ -30,11 +28,9 @@ Taken in: d3b8d3692ae20510d4b6619a61065221020b928a, 2026-12-31_relevio-modo-agen
 
 | ID | Question | Recommended | Meanwhile | Since |
 |---|---|---|---|---|
-| R-12 | ¿Publico la 0.31.1? | Sí | Subida, sin PR | 2026-12-31 |
-| R-13 | ¿Publico la 0.32.0, después de la 0.31.1? | Sí | Subida, sin PR | 2026-12-31 |
-| R-14 | ¿Publico la 0.33.0, después de la 0.32.0? | Sí | Subida, sin PR | 2026-12-31 |
+| R-14 | ¿Publico la 0.33.0? | Sí, con el PR en verde | PR y borrador | 2026-12-31 |
 | R-18 | ¿Agrego un comando `/relevio`, además de poder preguntar "¿qué es relevio?"? | Sí | Sin comando | 2026-12-31 |
-| R-19 | ¿Probás el prototipo del panel en una sesión real? ¿Va como extensión aparte, y se abre solo cuando hay un orquestador? | Sí a todo | Sin construir | 2026-12-31 |
+| R-19 | ¿Te gusta el panel, probado con datos reales? ¿Se abre solo cuando hay un orquestador? | Sí a todo | Está en la rama panel | 2026-12-31 |
 | R-07 | ¿Borro las ramas y carpetas de trabajo ya mergeadas? | Sí, mostrando la lista antes | Quedan | 2026-12-30 |
 | R-08 | Un proyecto sin remoto y con varias ramas propone como principal la rama en la que uno está, aunque exista `main`. ¿Tomo `main`? | Sí | Queda como está | 2026-12-30 |
 | R-09 | ¿Saco del README "What the methodology makes your agent do"? | Sí, repite otras partes | Queda | 2026-12-30 |
@@ -43,6 +39,7 @@ Taken in: d3b8d3692ae20510d4b6619a61065221020b928a, 2026-12-31_relevio-modo-agen
 
 | What | Since | Source |
 |---|---|---|
+| Las tres versiones listas salen juntas como una sola 0.33.0, con la cuenta compota334. Publicar y mergear espera otro OK | 2026-12-31 | A "¿Preparo la 0.33.0 como una sola versión, con la cuenta compota334?", NICO: "Sí, preparala" |
 | No se publica, mergea ni abre un PR sin el OK de NICO, versión por versión | 2026-12-30 | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
 | NICO actualiza relevio en sus proyectos, uno por uno. Desde acá no se tocan | 2026-12-31 | NICO: "yo los actualizare por mi cuneta uuno por uno" |
 | Usar la nube de GitHub lo mínimo posible, y no relanzar corridas sin preguntar | 2026-12-30 | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
