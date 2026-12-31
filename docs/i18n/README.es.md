@@ -1,4 +1,4 @@
-<!-- Translated from README.md f85676b52c06. If they differ, the English one is right. -->
+<!-- Translated from README.md 99dabbc479cf. If they differ, the English one is right. -->
 # relevio
 
 **Memoria compartida para Claude Code.** Al final de cada sesión, el agente escribe en tu repo
@@ -7,6 +7,8 @@ equipo o la de otro agente. relevio además avisa cuando dos ramas cambian los m
 y conserva todas las conversaciones, con una copia cifrada si la quieres.
 
 [English](../../README.md) · Español · [Português](README.pt-BR.md) · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
+
+[![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](../../LICENSE)
 
 ![Una sesión real de Claude Code que empieza con /kickoff: lee la nota de la sesión anterior, dice qué falta y pregunta por dónde seguir](../assets/demo.gif)
 
@@ -34,16 +36,16 @@ y conserva todas las conversaciones, con una copia cifrada si la quieres.
   Drive, Dropbox, Backblaze B2 o S3 (a través de una carpeta sincronizada, o con `rclone`, un programa gratuito), con los nombres también cifrados, y puedes traer todo
   de vuelta en una computadora nueva. Hay dos claves, una frase de contraseña y una clave de recuperación, y solo tú
   las tienes: si pierdes las dos, nadie puede abrirla. [Cómo funciona](../archive.md).
-- **Una sola historia para todo el equipo.** Los handoffs viajan con el código, en git. Una vez que hiciste push del tuyo,
-  alguien de tu equipo puede seguir desde donde se detuvo tu sesión. Pide el tablero del equipo y ves cada
+- **Una sola historia para todas las personas del proyecto.** Los handoffs viajan con el código, en git. Una vez que hiciste push del tuyo,
+  alguien de tu equipo puede seguir desde donde se detuvo tu sesión. Pide el tablero y ves cada
   rama abierta que tiene un handoff: quién, qué y hasta dónde llegó. El aviso sobre archivos ve los
   commits de esta computadora y los que ya tienen push. No ve el trabajo sin commit, los
-  commits de alguien de tu equipo que no tienen push, ni a dos agentes en la misma rama. [Para equipos](../teams.md).
-- **Modo equipo, para un agente que dirige a otros.** Un archivo más dice cómo está el proyecto
-  completo: qué sigue abierto, quién dirige, qué se decidió y qué depende de ti. relevio te dice
-  qué líneas están desactualizadas. Las personas que trabajan cada una por su cuenta no lo necesitan. [Dos formas de trabajar](#dos-formas-de-trabajar).
+  commits de alguien de tu equipo que no tienen push, ni a dos agentes en la misma rama. [Para varias personas](../teams.md).
 - **Trabajo que sigue cuando te vas.** Di "me voy, sigue por tu cuenta". El agente no recibe
   permisos nuevos, así que un permiso que tenga que pedir todavía puede detenerlo.
+- **Un agente que dirige a otros agentes** (modo equipo). Un archivo más dice cómo está el proyecto
+  completo: qué sigue abierto, quién dirige, qué se decidió y qué depende de ti. relevio te dice
+  qué líneas están desactualizadas. Aquí el equipo son los agentes, no las personas. [Dos formas de trabajar](#dos-formas-de-trabajar).
 - **Un agente que sabe cuánto espacio le queda.** No puede verlo por sí mismo. relevio
   se lo dice, para que no empiece algo grande sin espacio para terminarlo.
 
@@ -136,7 +138,7 @@ para usarlo en ZCode o Codex: [docs/install.md](../install.md).
 
 ## Dos formas de trabajar
 
-| | Un agente a la vez | Modo equipo |
+| | Un agente a la vez | Varios agentes (modo equipo) |
 |---|---|---|
 | **Para** | Tú y una sesión | Un agente que dirige a otros, o varias sesiones a la vez |
 | **Cómo se activa** | Viene activado | Di "activa el modo equipo". Pregunta "¿qué es relevio?" y te dice si a este proyecto le conviene |

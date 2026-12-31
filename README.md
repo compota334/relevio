@@ -7,6 +7,8 @@ and keeps every conversation, with an encrypted backup if you want it.
 
 English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.pt-BR.md) · [简体中文](docs/i18n/README.zh-Hans.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Русский](docs/i18n/README.ru.md) · [Українська](docs/i18n/README.uk.md)
 
+[![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](LICENSE)
+
 ![A real Claude Code session that begins with /kickoff: it reads the note of the session before, says what is pending and asks where to go on](docs/assets/demo.gif)
 
 ## Why
@@ -33,16 +35,16 @@ English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.p
   Drive, Dropbox, Backblaze B2 or S3 (through a synced folder, or with `rclone`, a free program), with even the names encrypted, and you can bring it all
   back on a new computer. There are two keys, a passphrase and a recovery key, and only you
   have them: if you lose both, nobody can open it. [How it works](docs/archive.md).
-- **One history for the whole team.** Handoffs travel with the code, in git. Once yours is pushed,
-  a teammate can go on from where your session stopped. Ask for the team board and you see each
+- **One history for everybody who works on the project.** Handoffs travel with the code, in git. Once yours is pushed,
+  a teammate can go on from where your session stopped. Ask for the board and you see each
   open branch that has a handoff: who, what and how far. The warning about files sees the
   commits of this computer and those already pushed. It does not see work without a commit, a
-  teammate's commits that were not pushed, or two agents on the same branch. [For teams](docs/teams.md).
-- **Team mode, for an agent that leads others.** One more file says where the whole project
-  stands: what is open, who leads, what was decided and what waits for you. relevio tells
-  you which lines are out of date. People who work each on their own do not need it. [Two ways to work](#two-ways-to-work).
+  teammate's commits that were not pushed, or two agents on the same branch. [For several people](docs/teams.md).
 - **Work that goes on when you leave.** Say "I'm leaving, go on alone". The agent gets no new
   permissions, so one that it has to ask for can still stop it.
+- **An agent that leads other agents** (team mode). One more file says where the whole project
+  stands: what is open, who leads, what was decided and what waits for you. relevio tells
+  you which lines are out of date. The team here is made of agents, and not of people. [Two ways to work](#two-ways-to-work).
 - **An agent that knows how much room it has left.** It cannot see that by itself. relevio
   tells it, so that it does not start something big with no space to finish.
 
@@ -135,7 +137,7 @@ the main one. To share relevio in one repo with other people, or to use it on ZC
 
 ## Two ways to work
 
-| | One agent at a time | Team mode |
+| | One agent at a time | Several agents (team mode) |
 |---|---|---|
 | **For** | You and one session | An agent that leads others, or several sessions at once |
 | **How it starts** | On from the start | Say "turn on team mode". Ask "what is relevio?" and it tells you if this project would gain from it |

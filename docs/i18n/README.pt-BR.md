@@ -1,4 +1,4 @@
-<!-- Translated from README.md f85676b52c06. If they differ, the English one is right. -->
+<!-- Translated from README.md 99dabbc479cf. If they differ, the English one is right. -->
 # relevio
 
 **Memória compartilhada para o Claude Code.** No fim de cada sessão, o agente escreve o que foi
@@ -7,6 +7,8 @@ equipe ou a de outro agente. O relevio também avisa quando duas branches mudam 
 e guarda todas as conversas, com um backup criptografado se você quiser.
 
 [English](../../README.md) · [Español](README.es.md) · Português · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
+
+[![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](../../LICENSE)
 
 ![Uma sessão real do Claude Code que começa com /kickoff: ela lê a anotação da sessão anterior, diz o que está pendente e pergunta por onde continuar](../assets/demo.gif)
 
@@ -35,18 +37,16 @@ e guarda todas as conversas, com um backup criptografado se você quiser.
   com até os nomes criptografados, e pode trazer tudo de volta em um computador novo. São duas chaves, uma frase secreta e uma chave de
   recuperação, e só você as tem: se você perder as duas, ninguém consegue abrir.
   [Como funciona](../archive.md).
-- **Um só histórico para a equipe inteira.** Os handoffs viajam com o código, no git. Depois que o
-  seu for enviado (push), alguém da equipe pode continuar de onde a sua sessão parou. Peça o quadro
-  da equipe e você vê cada branch aberta que tem um handoff: quem, o quê e até onde chegou. O aviso sobre
+- **Um só histórico para todas as pessoas do projeto.** Os handoffs viajam com o código, no git. Depois que o
+  seu for enviado (push), alguém da equipe pode continuar de onde a sua sessão parou. Peça o quadro e você vê cada branch aberta que tem um handoff: quem, o quê e até onde chegou. O aviso sobre
   arquivos enxerga os commits deste computador e os que já foram enviados (push). Ele não enxerga
   trabalho sem commit, commits de alguém da equipe que não foram enviados, nem dois agentes na
-  mesma branch. [Para equipes](../teams.md).
-- **Modo equipe, para um agente que lidera outros.** Mais um arquivo diz em que pé está o projeto
-  inteiro: o que está aberto, quem lidera, o que foi decidido e o que depende de você. O relevio
-  diz quais linhas estão desatualizadas. Pessoas que trabalham cada uma por conta própria não
-  precisam dele. [Duas formas de trabalhar](#duas-formas-de-trabalhar).
+  mesma branch. [Para várias pessoas](../teams.md).
 - **Trabalho que continua quando você sai.** Diga "vou sair, continue por conta própria". O agente
   não ganha novas permissões, então uma que ele precise pedir ainda pode pará-lo.
+- **Um agente que lidera outros agentes** (modo equipe). Mais um arquivo diz em que pé está o projeto
+  inteiro: o que está aberto, quem lidera, o que foi decidido e o que depende de você. O relevio
+  diz quais linhas estão desatualizadas. Aqui a equipe são os agentes, não as pessoas. [Duas formas de trabalhar](#duas-formas-de-trabalhar).
 - **Um agente que sabe quanto espaço ainda tem.** Ele não consegue ver isso sozinho. O relevio
   informa, para que ele não comece algo grande sem espaço para terminar.
 
@@ -140,7 +140,7 @@ para usá-lo no ZCode ou no Codex: [docs/install.md](../install.md).
 
 ## Duas formas de trabalhar
 
-| | Um agente por vez | Modo equipe |
+| | Um agente por vez | Vários agentes (modo equipe) |
 |---|---|---|
 | **Para** | Você e uma sessão | Um agente que lidera outros, ou várias sessões ao mesmo tempo |
 | **Como começa** | Já vem ativado | Diga "ative o modo equipe". Pergunte "o que é o relevio?" e ele diz se vale a pena para este projeto |

@@ -1,0 +1,33 @@
+name: Something does not work
+description: relevio did something wrong, or did not do what it says. / Algo no funciona.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: In English or Spanish. If relevio showed a message, paste it. Remove passwords and private data first.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of relevio
+      description: Ask your agent "what is relevio?", and it tells you.
+      placeholder: 0.33.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Linux, macOS, Windows]
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Where do you use it?
+      options: [Claude Code in the terminal, Claude Code in the desktop app, Claude Code in an editor, ZCode, Codex]
+    validations:
+      required: true

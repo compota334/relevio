@@ -79,7 +79,7 @@ Working solo, or don't want the methodology in the repo? Add `--private`:
 it also writes a marked block to `.gitignore` so `.claude/` and
 `docs/handoff/` stay local.
 
-### A team, step by step
+### Several people in one repo, step by step
 
 1. **One person** runs the installer above in the repo, commits `.claude/` and pushes. Nobody
    else installs anything.

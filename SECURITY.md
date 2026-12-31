@@ -2,8 +2,9 @@
 
 ## Report a problem
 
-Write to compota334@gmail.com with "relevio security" in the subject. Please do not open a
-public issue before there is a fix. Say what you did, what happened and which version you have.
+[Report it in private on GitHub](https://github.com/compota334/relevio/security/advisories/new), or
+write to compota334@gmail.com with "relevio security" in the subject. Please do not open a public
+issue before there is a fix. Say what you did, what happened and which version you have.
 Only the latest version gets fixes.
 
 ## The program that relevio downloads
