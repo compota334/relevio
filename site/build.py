@@ -1,99 +1,52 @@
 #!/usr/bin/env python3
-"""Build relevio's website from the README and site/articles/. Usage:
+"""Build relevio's website, every page in every language. Usage:
 build.py <out dir>
 
-The README and docs/faq.md, and their translations in
-docs/i18n/, are the only home of the home page's words: the page
-takes the README's opening paragraph, the demo's description and the
-sections of PARTS, and the questions of docs/faq.md, and fills them into
-site/template.html. Each article lives
-in site/articles/<slug>.md, whose front matter is dev.to's, so the same file
-is pasted there as a draft pointing back here (canonical_url). The home
-page's words cannot drift from them; an article's install commands are
-checked against the README's Quick start, and its links to this site against
-the pages that exist. The `published` field is dev.to's (draft or not): on
-this site every article is published. GitHub Pages runs
-this on every push to main (.github/workflows/pages.yml).
+The words have one home each: the home page takes the README's opening
+paragraph, the demo's description, the sections of PARTS (sources.py) and the
+questions of docs/faq.md; an article is site/articles/<slug>.md, whose front
+matter is dev.to's, so the same file is pasted there as a draft pointing back
+here (canonical_url). Their translations are in docs/i18n/ and
+site/articles/<lang>/, and whatever else a page says is in site/i18n.json.
 
-Only a small Markdown subset is understood: paragraphs, numbered and bulleted
-lists (whose items may hold a code block), tables, code blocks, `code`, **bold** and
-[links](...), plus ## headings in articles and ### questions in the FAQ.
-Anything else stops the build with the file and line that has it, instead of
-rendering wrong.
+  config.py        addresses, languages and the groups of articles
+  translations.py  checks the translations against the English
+  sources.py       reads and checks the documents
+  render.py        the Markdown subset, to HTML
+  agents.py        the Markdown pages, llms.txt and llms-full.txt
+  build.py         the pages and the files for search engines
+
+A page has the same path in every language, under the folder of the language.
+Whatever the builder does not understand stops it, with the file and the line.
+GitHub Pages runs this on every push to main (.github/workflows/pages.yml).
 """
-import datetime
 import html
 import json
 import os
-import posixpath
 import re
 import shutil
-import subprocess
 import sys
-import textwrap
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import translations  # noqa: E402  (beside this file: python3 -I does not look there)
+from agents import article_md, home_md, index_md, llms  # noqa: E402
+from config import GROUPS, HOST, LANGS, NAME, OWNER, PAGE, REPO, ROOT, SITE, VERSION, address, fail, home_of, length_problem, width  # noqa: E402
+from render import plain, slug  # noqa: E402
+from sources import PARTS, check_groups, check_guides, dates, read_article, read_home  # noqa: E402
 
-SITE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(SITE)
-PLUGIN = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8"))
-REPO, VERSION = PLUGIN["repository"], PLUGIN["version"]
-OWNER, NAME = REPO.rstrip("/").split("/")[-2:]
-HOST = OWNER + ".github.io"
-PAGE = "https://%s/%s/" % (HOST, NAME)
 ASSETS = ["demo.mp4", "social-preview.png"]
-STATIC = ["site.js"]
+STATIC = ["site.js", "icon.svg"]
 # IndexNow key: public by design (published as <key>.txt), it only proves that
 # requests about pages under this site come from its owner.
 INDEXNOW_KEY = "0d35ba040bb047c90d56e729e3c4a020"
 # Google Search Console ownership proof (HTML file method): public by design,
 # Google fetches <token>.html and expects exactly this one line.
 GOOGLE_VERIFICATION = "googleea67934c584612ce"
-ARTICLES = os.path.join(SITE, "articles")
-FRONT_KEYS = {"title", "published", "description", "tags", "canonical_url"}
-LINK = r"\[([^\]]+)\]\(([^)\s]+)\)"
-FENCE = "```"
-
-
-def fail(msg):
-    sys.exit("site/build.py: " + msg)
-
-
-def slug(text):
-    """GitHub's heading anchor, so README and page links share fragments."""
-    return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
-
-
-def link_target(url):
-    """README links are relative to the repo; on the page they point at it."""
-    if url.startswith(("http://", "https://")):
-        return url
-    if url.startswith("#"):
-        return REPO + url
-    return REPO + "/blob/main/" + url
-
-
-def inline(text):
-    """Markdown inline subset to HTML, escaping everything else."""
-    out, pos = [], 0
-    for m in re.finditer(r"`([^`]+)`|\*\*(.+?)\*\*|" + LINK, text):
-        out.append(html.escape(text[pos:m.start()]))
-        if m.group(1) is not None:
-            out.append("<code>" + html.escape(m.group(1)) + "</code>")
-        elif m.group(2) is not None:
-            out.append("<strong>" + inline(m.group(2)) + "</strong>")
-        else:
-            out.append('<a href="' + html.escape(link_target(m.group(4))) + '">'
-                       + inline(m.group(3)) + "</a>")
-        pos = m.end()
-    out.append(html.escape(text[pos:]))
-    return "".join(out)
-
-
-def plain(text):
-    """The same subset reduced to text, for meta tags and structured data."""
-    return re.sub(r"`|\*\*", "", re.sub(LINK, r"\1", text))
+INDEX = "articles/"
+NAV_ANCHORS = ["get", "install", "faq"]
+TOC_FROM = 4  # headings that an article needs to get a table of contents
+RELATED = 4
+esc = html.escape
 
 
 def jsonld(obj):
@@ -102,126 +55,11 @@ def jsonld(obj):
     return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
 
 
-def section(lines, heading, source="README.md"):
-    """The lines under a '## heading' up to the next '## ', and the index of
-    the first one."""
-    try:
-        start = lines.index("## " + heading) + 1
-    except ValueError:
-        fail(source + " has no '## " + heading + "' section")
-    end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
-    return lines[start:end], start
-
-
-def code_block(cmds, lang):
-    return ('<div class="term"><button class="copy" type="button" data-copied="%s" data-failed="%s">%s</button><pre>'
-            % tuple(html.escape(UI[lang][k]) for k in ("copied", "copy_failed", "copy")) + html.escape("\n".join(cmds)) + "</pre></div>")
-
-
-def table(rows, source, n):
-    """A Markdown table, whose first row is the heading."""
-    cells = [[c.strip() for c in row.strip().strip("|").split("|")] for row in rows]
-    if len(cells) < 3 or any(not re.fullmatch(r"-+", c) for c in cells[1]) or len({len(c) for c in cells}) != 1:
-        fail("%s line %d: a table needs a heading, a line of dashes and rows of the same width" % (source, n))
-    named = cells[0][0] == ""  # no heading over the first column: its cells are the headings of the rows
-    head = "".join('<th scope="col">%s</th>' % inline(c) if c else "<td></td>" for c in cells[0])
-    # On a phone each row is a card, and each cell says which column it is.
-    body = "".join("<tr>%s</tr>" % "".join(
-        '<th scope="row">%s</th>' % inline(c) if named and n == 0 else
-        '<td data-label="%s">%s</td>' % (html.escape(plain(cells[0][n])), inline(c)) for n, c in enumerate(row)) for row in cells[2:])
-    return "<table><thead><tr>%s</tr></thead><tbody>%s</tbody></table>" % (head, body)
-
-
-def blocks(lines, start, source="README.md", headings=False, lang="en"):
-    """Render paragraphs, code blocks, lists and (with `headings`) ## headings;
-    `start` is the index of lines[0] in `source`, for error messages. Returns
-    (html, the paragraphs as plain text)."""
-    out, texts, para, items, i = [], [], [], [], 0
-    kind = None  # "ol" or "ul" while a list is open
-
-    def flush():
-        if para:
-            text = " ".join(para)
-            (items[-1] if items else out).append("<p>" + inline(text) + "</p>")
-            texts.append(plain(text))
-            para.clear()
-
-    def close_list():
-        flush()
-        if items:
-            out.append("<%s>%s</%s>" % (kind, "".join("<li>" + "".join(it) + "</li>" for it in items), kind))
-            items.clear()
-
-    while i < len(lines):
-        line, n = lines[i], start + i + 1
-        stripped = line.strip()
-        item = re.match(r"(\d+\.|-) (.*)", line)
-        if items and stripped and not line.startswith("  ") and not item:
-            if lines[i - 1].strip():
-                fail("%s line %d: indent the continuation of a list item, or leave a blank line before"
-                     " a new paragraph" % (source, n))
-            close_list()
-        if stripped.startswith(FENCE):
-            flush()
-            end = next((j for j in range(i + 1, len(lines)) if lines[j].strip() == FENCE), None)
-            if end is None:
-                fail("%s line %d: code block never closed" % (source, n))
-            code = textwrap.dedent("\n".join(lines[i + 1:end])).split("\n")
-            (items[-1] if items else out).append(code_block(code, lang))
-            i = end + 1
-            continue
-        # A list line starts an item only after a blank line or another item:
-        # inside a paragraph it is a wrapped sentence ("2026. ...").
-        if item and (items or not para):
-            new_kind = "ul" if item.group(1) == "-" else "ol"
-            if items and new_kind != kind:
-                close_list()
-            flush()
-            kind = new_kind
-            items.append([])
-            para.append(item.group(2).strip())
-        elif headings and line.startswith("## "):
-            close_list()
-            out.append('<h2 id="%s">%s</h2>' % (slug(line[3:]), inline(line[3:].strip())))
-        elif line.startswith("|") and not para:
-            close_list()
-            end = next((j for j in range(i, len(lines)) if not lines[j].startswith("|")), len(lines))
-            out.append(table(lines[i:end], source, n))
-            i = end
-            continue
-        elif re.match(r"\s*([*+] |>|\||#)", line) or "![" in line:
-            fail("%s line %d: unsupported Markdown for the page: %s" % (source, n, stripped))
-        elif stripped:
-            para.append(stripped)
-        else:
-            flush()
-        i += 1
-    close_list()
-    return "".join(out), texts
-
-
-def front_matter(path, name):
-    """(fields, body lines, index of the first body line) of an article."""
-    lines = open(path, encoding="utf-8").read().split("\n")
-    if lines[0] != "---" or "---" not in lines[1:]:
-        fail(name + ": must start with a '---' front matter block")
-    end = lines.index("---", 1)
-    fields = {}
-    for n, line in enumerate(lines[1:end], 2):
-        m = re.match(r"(\w+): (.+)$", line)
-        if not m or m.group(1) not in FRONT_KEYS:
-            fail("%s line %d: front matter takes only %s" % (name, n, ", ".join(sorted(FRONT_KEYS))))
-        fields[m.group(1)] = m.group(2).strip().strip('"')
-    missing = FRONT_KEYS - set(fields)
-    if missing:
-        fail(name + ": front matter misses " + ", ".join(sorted(missing)))
-    return fields, lines[end + 1:], end + 1
-
-
 def fill(template, fills):
     """Fill a template's {{PLACEHOLDERS}} in one pass, so a placeholder written
     inside the source text is never filled; every one must be known."""
-    page = open(os.path.join(SITE, template), encoding="utf-8").read()
+    with open(os.path.join(SITE, template), encoding="utf-8") as f:
+        page = f.read()
     found = set(re.findall(r"\{\{\w+\}\}", page))
     if found != set(fills):
         fail("site/%s placeholders differ: missing %s, unknown %s"
@@ -229,308 +67,278 @@ def fill(template, fills):
     return re.sub(r"\{\{\w+\}\}", lambda m: fills[m.group(0)], page)
 
 
-UI = translations.LANGS
-# The sections of the README that the home page shows, by their key in site/i18n.json.
-PARTS = ["why", "get", "shared", "quick", "changes", "compare"]
-NAV_ANCHORS = ["get", "install", "faq", "articles"]
+def words(lang, *keys):
+    """The {{T_KEY}} placeholders: words of site/i18n.json."""
+    return {"{{T_%s}}" % k.upper(): esc(LANGS[lang][k]) for k in keys}
 
 
-def home_of(lang):
-    """Where the home page of a language is, from the root of the site."""
-    return "" if lang == "en" else lang.lower() + "/"
+def summary(text):
+    """The first sentences of a text, as many as a search result shows."""
+    out = ""
+    for sentence in re.split(r"(?<=[.!?])\s+|(?<=。)", text):
+        longer = (out + ("" if out.endswith("。") else " ") + sentence).strip()
+        if out and width(longer) > 160:
+            break
+        out = longer
+    return out
 
 
-def nav(root, lang):
-    """The top menu; `root` leads from the page back to the root of the site."""
-    home = root + home_of(lang)
-    # A list of links and not a script: it works everywhere, and search engines
-    # find the other languages through it.
-    langs = "".join('<a href="%s" lang="%s" hreflang="%s"%s>%s</a>' % (
-        (root + home_of(one)) or "./", one, one, ' aria-current="true"' if one == lang else "", UI[one]["name"]) for one in UI)
-    return ('<nav class="top"><a class="home" href="%s">relevio</a>' % (home or "./")
-            + "".join('<a href="%s#%s">%s</a>' % (home, a, UI[lang][a]) for a in NAV_ANCHORS)
-            + '<a href="%s">GitHub</a><details class="langs"><summary>%s</summary><div>%s</div></details></nav>'
-            % (REPO, UI[lang]["name"], langs))
+def day(lang, iso):
+    """A date as the language writes it."""
+    year, month, number = iso.split("-")
+    return LANGS[lang]["date"].format(year=year, month=LANGS[lang]["months"].split()[int(month) - 1], day=int(number))
 
 
-def alternates():
-    """What tells a search engine that the home pages are one page in many languages."""
-    return "".join('<link rel="alternate" hreflang="%s" href="%s">\n' % (one, PAGE + home_of(one)) for one in UI) + (
-        '<link rel="alternate" hreflang="x-default" href="%s">\n' % PAGE)
+class Site:
+    """Every page of the build: `docs` and `posts` by language."""
+
+    def __init__(self, docs, posts):
+        self.docs, self.posts = docs, posts
+        self.style = open(os.path.join(SITE, "style.css"), encoding="utf-8").read()
+        self.seen = {}
+
+    def languages(self, path):
+        """The languages that have a page: all, except in a preview."""
+        slug_ = path[len(INDEX):].strip("/")
+        return [one for one in LANGS if not slug_ or slug_ in [a["slug"] for a in self.posts[one]]]
+
+    def nav(self, root, lang, path):
+        """The top menu; `root` leads from the page back to the root of the site."""
+        home = root + home_of(lang)
+        # A list of links and not a script: it works everywhere, and search
+        # engines find the other languages through it.
+        langs = "".join('<a href="%s" lang="%s" hreflang="%s"%s>%s</a>' % (
+            (root + home_of(one) + path) or "./", one, one, ' aria-current="true"' if one == lang else "", LANGS[one]["name"])
+            for one in self.languages(path))
+        return ('<a class="skip" href="#content">%s</a>\n<nav class="top" aria-label="%s"><a class="home" href="%s">relevio<span>.</span></a>'
+                % (esc(LANGS[lang]["skip"]), esc(LANGS[lang]["menu"]), home or "./")
+                + "".join('<a href="%s#%s">%s</a>' % (home, a, esc(LANGS[lang][a])) for a in NAV_ANCHORS)
+                + '<a href="%s"%s>%s</a>' % (home + INDEX, ' aria-current="page"' if path == INDEX else "", esc(LANGS[lang]["articles"]))
+                + '<a href="%s">GitHub</a><details class="langs"><summary><span class="sr">%s: </span>%s</summary><div>%s</div></details></nav>'
+                % (REPO, esc(LANGS[lang]["language"]), LANGS[lang]["name"], langs))
+
+    def page(self, template, lang, path, title, description, data, fills, article=None):
+        """A whole page: the shared head and foot, with the stylesheet inlined,
+        around `template` filled with `fills`."""
+        where = article["file"] if article else "%s in %s" % (path or "the home page", lang)
+        for what, text in (("title", title), ("description", description)):
+            if length_problem(what, text):
+                fail("%s: %s" % (where, length_problem(what, text)))
+            if self.seen.setdefault((what, text), where) != where:
+                fail("%s has the same %s as %s: %s" % (where, what, self.seen[what, text], text))
+        root = "../" * (home_of(lang) + path).count("/")
+        others = self.languages(path)
+        og = [("og:locale", LANGS[lang]["locale"])] + [("og:locale:alternate", LANGS[one]["locale"]) for one in others if one != lang]
+        if article:
+            og += [("article:published_time", article["published"]), ("article:modified_time", article["updated"])]
+            og += [("article:tag", tag) for tag in article["tags"].split(", ")]
+        return fill(template, dict(fills, **{
+            "{{LANG}}": lang,
+            "{{HEAD}}": fill("head.html", {
+                "{{TITLE}}": esc(title), "{{DESCRIPTION}}": esc(description), "{{CANONICAL}}": address(lang, path),
+                "{{ALTERNATES}}": "".join('<link rel="alternate" hreflang="%s" href="%s">\n' % one for one in self.alternates(path)),
+                "{{OGTYPE}}": "article" if article else "website", "{{PAGE}}": PAGE, "{{ROOT}}": root,
+                "{{OGMORE}}": "".join('<meta property="%s" content="%s">\n' % (k, esc(v)) for k, v in og),
+                "{{JSONLD}}": jsonld(data), "{{STYLE}}": self.style}),
+            "{{NAV}}": self.nav(root, lang, path),
+            "{{FOOT}}": fill("foot.html", {"{{ROOT}}": root, "{{HOME}}": root + home_of(lang), "{{REPO}}": REPO,
+                                           **words(lang, "foot", "foot_link", "markdown")}),
+        }))
+
+    def alternates(self, path):
+        """(language, address) of a page in every language, for search engines."""
+        return [(one, address(one, path)) for one in self.languages(path)] + [("x-default", address("en", path))]
+
+    def crumbs(self, lang, path, title):
+        """Where a page is: (for the page, for the structured data)."""
+        ui, up = LANGS[lang], "../" * path.count("/")
+        steps = [("relevio", "", up)] + ([(ui["articles"], INDEX, "../")] if path != INDEX else [])
+        shown = '<nav class="crumbs" aria-label="%s"><ol>%s</ol></nav>' % (esc(ui["crumbs"]), "".join(
+            '<li><a href="%s">%s</a></li>' % (href, esc(name)) for name, _, href in steps))
+        return shown, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": n, "name": name, "item": address(lang, to)}
+            for n, (name, to) in enumerate([s[:2] for s in steps] + [(title, path)], 1)]}
+
+    def about(self, lang, path):
+        """From an article to what relevio is and how to install it."""
+        return fill("about.html", {"{{LEAD}}": self.docs[lang]["md"].inline(self.docs[lang]["lead"]),
+                                   "{{HOME}}": "../" * path.count("/"), **words(lang, "about", "install", "get")})
+
+    def groups(self, lang, root, heading, described):
+        """The articles by the problem they solve."""
+        out = []
+        for group, slugs in GROUPS.items():
+            mine = [a for s in slugs for a in self.posts[lang] if a["slug"] == s]
+            if mine:
+                out.append('<section><%s id="%s">%s</%s><ul class="articles">%s</ul></section>' % (
+                    heading, group, esc(LANGS[lang]["group_" + group]), heading, "".join(
+                        '<li><a href="%s%s/">%s</a>%s</li>' % (root, a["slug"], esc(a["title"]),
+                                                               "<p>%s</p>" % esc(a["description"]) if described else "")
+                        for a in mine)))
+        return "\n".join(out)
+
+    def home(self, lang):
+        ui, doc = LANGS[lang], self.docs[lang]
+        features = [plain(x) for x in re.findall(r"(?m)^- \*\*(.+?)\*\*", doc["text"]["get"])]
+        if not features:
+            fail("%s: no '- **Name.**' under '%s'" % (translations.file_of("README", lang), ui["get"]))
+        description = summary(plain(doc["lead"]))
+        out = self.page("home.html", lang, "", ui["title"], description, [
+            {"@context": "https://schema.org", "@type": "SoftwareApplication", "@id": PAGE + "#relevio",
+             "name": "relevio", "applicationCategory": "DeveloperApplication", "inLanguage": lang,
+             "operatingSystem": "Linux, macOS, Windows", "url": address(lang), "codeRepository": REPO,
+             "license": "https://opensource.org/licenses/MIT", "description": plain(doc["lead"]), "softwareVersion": VERSION,
+             "featureList": features, "image": PAGE + "social-preview.png",
+             "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
+             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
+            {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": lang, "url": address(lang) + "#faq",
+             "mainEntity": [{"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": text}}
+                            for q, _, text, _ in doc["faq"]]},
+        ], {
+            "{{ROOT}}": "../" * home_of(lang).count("/"), "{{REPO}}": REPO,
+            "{{LEAD}}": doc["md"].inline(doc["lead"]), "{{DEMO}}": esc(doc["demo"]),
+            **{"{{%s}}" % name.upper(): doc["page"][name] for name in PARTS},
+            "{{MORE}}": doc["md"].inline(ui["more"]),
+            "{{FAQ}}": "\n".join('<section class="q" id="{id}"><h3><a href="#{id}">{q}</a></h3>{a}</section>'.format(
+                id=slug(q), q=doc["md"].inline(q), a=answer) for q, answer, _, _ in doc["faq"]),
+            "{{ARTICLES}}": self.groups(lang, INDEX, "h3", described=False),
+            **words(lang, "kicker", "headline", "install", "source", "why", "get", "shared", "changes", "compare", "faq",
+                    "articles", "articles_intro", "all_articles"),
+        })
+        missing = [a for a in NAV_ANCHORS if 'id="%s"' % a not in out]
+        if missing:
+            fail("the menu links to #%s, which the home page does not have" % ", #".join(missing))
+        return out
+
+    def index(self, lang):
+        ui = LANGS[lang]
+        crumbs, trail = self.crumbs(lang, INDEX, ui["articles"])
+        return self.page("articles.html", lang, INDEX, ui["articles_title"], ui["articles_intro"], [
+            {"@context": "https://schema.org", "@type": "CollectionPage", "name": ui["articles_title"], "inLanguage": lang,
+             "description": ui["articles_intro"], "url": address(lang, INDEX),
+             "mainEntity": {"@type": "ItemList", "itemListElement": [
+                 {"@type": "ListItem", "position": n, "name": a["title"], "url": a["url"]}
+                 for n, a in enumerate(self.posts[lang], 1)]}},
+            trail,
+        ], {"{{CRUMBS}}": crumbs, "{{ARTICLES}}": self.groups(lang, "", "h2", described=True), "{{ABOUT}}": self.about(lang, INDEX),
+            **words(lang, "articles_title", "articles_intro")})
+
+    def article(self, lang, a):
+        ui, posts = LANGS[lang], self.posts[lang]
+        crumbs, trail = self.crumbs(lang, a["path"], a["title"])
+        body = a["body"]
+        if len(a["heads"]) >= TOC_FROM:
+            # After the opening paragraphs, which have the answer.
+            opening, first, rest = body.partition("<h2 ")
+            body = '%s<nav class="toc" aria-labelledby="toc"><p id="toc">%s</p><ol>%s</ol></nav>%s%s' % (
+                opening, esc(ui["toc"]), "".join('<li><a href="#%s">%s</a></li>' % (
+                    i, re.sub(r"</?a\b[^>]*>", "", text)) for i, text in a["heads"]), first, rest)
+        # The ones of its group, and then those of the groups that follow.
+        group = next(g for g, slugs in GROUPS.items() if a["slug"] in slugs)
+        order = list(GROUPS)[list(GROUPS).index(group):] + list(GROUPS)[:list(GROUPS).index(group)]
+        related = [o for g in order for s in GROUPS[g] for o in posts if o["slug"] == s and o is not a][:RELATED]
+        data = {"@context": "https://schema.org", "@type": "TechArticle", "headline": a["title"], "description": a["description"],
+                "inLanguage": lang, "url": a["url"], "mainEntityOfPage": a["url"], "image": PAGE + "social-preview.png",
+                "datePublished": a["published"], "dateModified": a["updated"], "keywords": a["tags"],
+                "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
+                "about": {"@type": "SoftwareApplication", "@id": PAGE + "#relevio", "name": "relevio", "url": address(lang)}}
+        if lang != "en":
+            data["translationOfWork"] = {"@type": "TechArticle", "@id": address("en", a["path"]), "inLanguage": "en"}
+        shown = [ui[k].format(date='<time datetime="%s">%s</time>' % (a[k], day(lang, a[k])))
+                 for k in ("published", "updated") if k == "published" or a["updated"] != a["published"]]
+        return self.page("article.html", lang, a["path"], a["title"], a["description"], [data, trail], {
+            "{{CRUMBS}}": crumbs, "{{TITLE}}": esc(a["title"]), "{{DESCRIPTION}}": esc(a["description"]),
+            "{{DATES}}": " · ".join(shown), "{{BODY}}": body, "{{ABOUT}}": self.about(lang, a["path"]),
+            "{{RELATED}}": "".join('<li><a href="../%s/">%s</a></li>' % (o["slug"], esc(o["title"])) for o in related),
+            **words(lang, "related", "all_articles"),
+        }, a)
+
+    def lost(self):
+        """404.html, in every language: GitHub Pages has one for the whole site."""
+        base = "/%s/" % NAME
+        return fill("404.html", {
+            "{{TITLE}}": esc(LANGS["en"]["lost_title"]) + " - relevio", "{{BASE}}": base, "{{STYLE}}": self.style,
+            "{{SECTIONS}}": "\n".join(
+                '<section lang="{0}"><h1>{1}</h1><p>{2}</p><div class="cta"><a class="btn primary" href="{3}">{4}</a>'
+                '<a class="btn" href="{3}{5}">{6}</a></div></section>'.format(
+                    lang, *(esc(x) for x in (ui["lost_title"], ui["lost_text"], base + home_of(lang), ui["lost_home"], INDEX, ui["articles"])))
+                for lang, ui in LANGS.items())})
 
 
-def page(template, root, title, description, url, og_type, data, fills, lang="en", alternate=""):
-    """A whole page: the shared head and foot (site/head.html, site/foot.html,
-    with the stylesheet inlined) around `template` filled with `fills`."""
-    style = open(os.path.join(SITE, "style.css"), encoding="utf-8").read()
-    common = {"{{ROOT}}": root, "{{REPO}}": REPO, "{{FREE}}": html.escape(UI[lang]["foot"]),
-              "{{SOURCE}}": html.escape(UI[lang]["foot_link"])}
-    return fill(template, dict(fills, **{
-        "{{HEAD}}": fill("head.html", {
-            "{{TITLE}}": html.escape(title), "{{DESCRIPTION}}": html.escape(description),
-            "{{CANONICAL}}": url, "{{OGTYPE}}": og_type, "{{PAGE}}": PAGE,
-            "{{JSONLD}}": jsonld(data), "{{STYLE}}": style, "{{ALTERNATES}}": alternate}),
-        "{{NAV}}": nav(root, lang),
-        "{{FOOT}}": fill("foot.html", common),
-    }))
+def sitemap(site, pages):
+    """Every page with its versions in the other languages; `pages` has (path, language, last change)."""
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+            + "".join("<url><loc>%s</loc>%s<lastmod>%s</lastmod></url>\n" % (address(lang, path), "".join(
+                '<xhtml:link rel="alternate" hreflang="%s" href="%s"/>' % one for one in site.alternates(path)), updated)
+                for path, lang, updated in pages)
+            + "</urlset>\n")
 
 
-def articles(commands):
-    """Every site/articles/*.md, by file name, as its front matter fields plus
-    "slug" and "body" (html). `commands` are the README's install commands: an
-    article that shows them must show them as the README does."""
-    out, names = [], sorted(f[:-3] for f in os.listdir(ARTICLES) if f.endswith(".md"))
-    own = [PAGE] + [PAGE + "articles/" + n + "/" for n in names]
-    for slug_ in names:
-        path = os.path.join(ARTICLES, slug_ + ".md")
-        name = os.path.relpath(path, ROOT)
-        fields, body, start = front_matter(path, name)
-        if not re.match(r"^[a-z0-9]+(-[a-z0-9]+)*$", slug_):
-            fail(name + ": the file name must be lowercase words joined by '-'")
-        if fields["canonical_url"] != own[names.index(slug_) + 1]:
-            fail("%s: canonical_url must be %s" % (name, own[names.index(slug_) + 1]))
-        if any(line.startswith("# ") for line in body):
-            fail(name + ": the title comes from the front matter; the body has no '# ' heading")
-        full = "\n".join(body)
-        prose = re.sub(r"^\s*```.*?^\s*```\s*$", "", full, flags=re.S | re.M)
-        for url in re.findall(LINK, prose):
-            target = url[1]
-            if not target.startswith("https://"):
-                fail("%s: link %s must be a full https:// address (the dev.to copy needs it)" % (name, target))
-            if target.startswith(PAGE) and target.split("#")[0] not in own:
-                fail("%s: link %s points at a page this site does not have" % (name, target))
-        for cmd in re.findall(r"^\s*(/plugin .*)$", full, re.M):
-            if cmd.strip() not in commands:
-                fail("%s: '%s' is not one of the README's install commands" % (name, cmd.strip()))
-        body_html, texts = blocks(body, start, name, headings=True)
-        if not texts:
-            fail(name + ": the article has no text")
-        out.append(dict(fields, slug=slug_, body=body_html, markdown=full.strip(), path=path))
-    if not out:
+def build(out, indexnow=None, allow_missing=False):
+    # The English first: what is wrong in it is wrong in all its translations.
+    slugs = translations.slugs()
+    if not slugs:
         fail("site/articles/ has no articles")
-    return out
-
-
-def from_root(line, path):
-    """Links of a document are relative to it; from here on, to the repo."""
-    def target(m):
-        url = m.group(2)
-        if url.startswith(("http://", "https://")) or url.startswith("#") and path == "README.md":
-            return m.group(0)
-        if url.startswith("#"):
-            url = posixpath.basename(path) + url
-        return "[%s](%s)" % (m.group(1), posixpath.normpath(posixpath.join(posixpath.dirname(path), url)))
-    return re.sub(LINK, target, line)
-
-
-def document(kind, lang):
-    """(path, lines) of README or faq in a language, its links relative to the repo."""
-    path = translations.file_of(kind, lang)
-    return path, [from_root(line, path) for line in translations.text_of(kind, lang).split("\n")]
-
-
-def faq(lang):
-    """(question, answer html, answer text) for each '### ' of docs/faq.md."""
-    path, lines = document("faq", lang)
-    body, start = section(lines, UI[lang]["faq"], path)
-    heads = [i for i, line in enumerate(body) if line.startswith("### ")]
-    if not heads:
-        fail(path + " has no '### ' questions")
-    if any(x.strip() for x in body[:heads[0]]):
-        fail("%s line %d: FAQ text before the first question" % (path, start + 1))
-    items = []
-    for a, b in zip(heads, heads[1:] + [len(body)]):
-        q = body[a][4:].strip()
-        answer, texts = blocks(body[a + 1:b], start + a + 1, path, lang=lang)
-        if not texts:
-            fail(path + " question has no answer: " + q)
-        items.append((q, answer, " ".join(texts), "\n".join(body[a + 1:b]).strip()))
-    return items
-
-
-def demote(md):
-    """Move ## headings down a level, outside code blocks only."""
-    out, fence = [], False
-    for line in md.split("\n"):
-        if line.strip().startswith(FENCE):
-            fence = not fence
-        out.append("#" + line if not fence and line.startswith("## ") else line)
-    return "\n".join(out)
-
-
-def llms(doc, posts):
-    """llms.txt (llmstxt.org): a map of the site for AI agents, and
-    llms-full.txt with the full Markdown of the FAQ and the articles, so an
-    agent that lands here can answer from it without parsing HTML."""
-    lead, commands, items = doc["lead"], doc["commands"], doc["items"]
-    absolute = lambda md: re.sub(LINK, lambda m: "[%s](%s)" % (m.group(1), link_target(m.group(2))), md)
-    # What somebody who chooses a tool for a person needs, limits included.
-    chosen = [(name, "\n".join(section(doc["lines"], name)[0]).strip()) for name in (
-        "Why", "What you get", "What is shared, and what stays yours", "Quick start", "What it changes on your computer", "How it compares",
-        "Where it works", "When it is not for you")]
-    short = "\n\n".join([
-        "# relevio",
-        "> " + plain(lead),
-        "Install it from a terminal, which an agent can do for its user:\n\n```\n%s\n```" % "\n".join(
-            "claude " + c[1:] for c in commands),
-        *("## %s\n\n%s" % (name, absolute(text)) for name, text in chosen),
-        "## FAQ\n\n" + "\n".join("- [%s](%s#%s)" % (plain(q), PAGE, slug(q)) for q, *_ in items),
-        "## Articles\n\n" + "\n".join(
-            "- [%s](%s): %s" % (a["title"], a["canonical_url"], a["description"]) for a in posts),
-        "## Source\n\n- [GitHub repository](%s)\n"
-        "- [Full text of this site for language models](%sllms-full.txt)" % (REPO, PAGE),
-    ]) + "\n"
-    # Each source sits under its own ## title; an article's own ## headings
-    # move down a level so the outline stays unambiguous.
-    full = short + "".join("\n## %s\n\n%s\n" % (plain(q), absolute(md)) for q, _, _, md in items) + "".join(
-        "\n## %s\n\n%s\n\n%s\n" % (a["title"], a["canonical_url"], demote(a["markdown"]))
-        for a in posts)
-    return short, full
-
-
-def git(*args):
-    r = subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True, text=True)
-    if r.returncode != 0:
-        fail("git %s failed: %s" % (" ".join(args), r.stderr.strip()))
-    return r.stdout.strip()
-
-
-def dates(*paths):
-    """(first published, last updated) of a set of files, from git: when the
-    oldest was added and when any last changed. A file git has not seen yet,
-    or one with uncommitted changes, counts as changed today. Needs the full
-    history (checked once per build in build())."""
-    days = git("log", "--format=%cs", "--", *paths).split()
-    if not days or git("status", "--porcelain", "--", *paths):
-        days = [datetime.date.today().isoformat()] + days
-    return min(days), max(days)
-
-
-def write(out, name, text):
-    with open(os.path.join(out, name), "w", encoding="utf-8") as f:
-        f.write(text)
-
-
-def read_home(lang):
-    """What the home page of a language takes from its README and its FAQ."""
-    ui = UI[lang]
-    path, lines = document("README", lang)
-    if lines[0] != "# relevio":
-        fail(path + " does not start with '# relevio'")
-    lead = " ".join(x.strip() for x in lines[2:lines.index("", 2)])
-    demo = next((m.group(1) for x in lines for m in [re.match(r"!\[([^\]]+)\]\(docs/assets/demo\.gif\)$", x)] if m), None)
-    if not demo:
-        fail(path + " has no ![description](docs/assets/demo.gif) line")
-    part = {}
-    for name in PARTS:
-        body, start = section(lines, ui[name], path)
-        part[name] = body, blocks(body, start, path, lang=lang)[0]
-    commands = [c.strip() for c in re.findall(r"^\s*(/plugin .*)$", "\n".join(part["quick"][0]), re.M)]
-    return {"lines": lines, "lead": lead, "demo": demo, "part": part, "commands": commands, "items": faq(lang)}
-
-
-def home(lang, doc, posts):
-    """The home page of a language; `doc` is its read_home()."""
-    ui, lead, part, items = UI[lang], doc["lead"], doc["part"], doc["items"]
-    features = [plain(x) for x in re.findall(r"(?m)^- \*\*(.+?)\*\*", "\n".join(part["get"][0]))]
-    if not features:
-        fail("%s: no '- **Name.**' under '%s'" % (translations.file_of("README", lang), ui["get"]))
-    faq_html = "\n".join(
-        '<section class="q" id="{id}"><h3><a href="#{id}">{q}</a></h3>{a}</section>'
-        .format(id=slug(q), q=inline(q), a=answer) for q, answer, _, _ in items)
-    root = "../" if home_of(lang) else ""
-    out = page("template.html", root, ui["title"], plain(lead), PAGE + home_of(lang), "website", [
-        {"@context": "https://schema.org", "@type": "SoftwareApplication",
-         "name": "relevio", "applicationCategory": "DeveloperApplication", "inLanguage": lang,
-         "operatingSystem": "Linux, macOS, Windows", "url": PAGE, "codeRepository": REPO,
-         "license": "https://opensource.org/licenses/MIT", "description": plain(lead), "softwareVersion": VERSION,
-         "featureList": features,
-         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
-        {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": lang,
-         "mainEntity": [{"@type": "Question", "name": plain(q),
-                         "acceptedAnswer": {"@type": "Answer", "text": text}}
-                        for q, _, text, _ in items]},
-    ], {
-        "{{LANG}}": lang, "{{ROOT}}": root,
-        "{{LEAD}}": inline(lead), "{{REPO}}": REPO, "{{DEMO}}": html.escape(doc["demo"]),
-        "{{HEADLINE}}": html.escape(ui["headline"]),
-        **{"{{%s}}" % name.upper(): part[name][1] for name in PARTS},
-        "{{MORE}}": inline(ui["more"]), "{{FAQ}}": faq_html,
-        **{"{{T_%s}}" % k.upper(): html.escape(ui[k]) for k in ("why", "get", "shared", "install", "changes", "compare", "faq", "articles", "source")},
-        "{{NOTE}}": '<p>%s</p>' % html.escape(ui["articles_note"]) if ui["articles_note"] else "",
-        "{{ARTICLES}}": "".join(
-            '<li><a href="%sarticles/%s/">%s</a><p>%s</p></li>'
-            % (root, a["slug"], html.escape(a["title"]), html.escape(a["description"]))
-            for a in posts),
-    }, lang, alternates())
-    missing = [a for a in NAV_ANCHORS if 'id="%s"' % a not in out]
-    if missing:
-        fail("the menu links to #%s, which the home page does not have" % ", #".join(missing))
-    return out
-
-
-def build(out, indexnow=None):
-    en = read_home("en")
-    posts = articles(en["commands"])
-    # The README lists every article under ## Guides (GitHub ranks the README
-    # well); the list must name exactly the articles that exist.
-    guides, gstart = section(en["lines"], "Guides")
-    listed = {m[1] for m in re.findall(LINK, "\n".join(guides)) if m[1].startswith(PAGE + "articles/")}
-    have = {a["canonical_url"] for a in posts}
-    for a in posts:
-        if "[%s](%s)" % (a["title"], a["canonical_url"]) not in "\n".join(guides):
-            fail("README.md ## Guides (line %d) does not list [%s](%s)" % (gstart, a["title"], a["canonical_url"]))
-    for url in sorted(listed - have):
-        fail("README.md ## Guides links to %s, which is not an article" % url)
-    late = translations.problems()
+    docs = {"en": read_home("en")}
+    posts = {"en": [read_article(s, "en", slugs, docs["en"]["commands"]) for s in slugs]}
+    check_groups(slugs)
+    check_guides(docs["en"], posts["en"])
+    missing = translations.missing_articles() if allow_missing else []
+    late = translations.problems(skip=missing)
     if late:
         fail("the translations are not up to date (site/translations.py check):\n  " + "\n  ".join(late))
-    if git("rev-parse", "--is-shallow-repository") == "true":
-        fail("article dates need the full git history: check out with fetch-depth: 0")
-    for a in posts:
-        # Renames are not followed: a renamed article is a new page.
-        a["published"], a["updated"] = dates(a["path"])
-    posts.sort(key=lambda a: a["updated"], reverse=True)
-    os.makedirs(out, exist_ok=True)
-    for lang in UI:
-        os.makedirs(os.path.join(out, home_of(lang)), exist_ok=True)
-        write(out, home_of(lang) + "index.html", home(lang, en if lang == "en" else read_home(lang), posts))
-    for a in posts:
-        os.makedirs(os.path.join(out, "articles", a["slug"]), exist_ok=True)
-        write(out, os.path.join("articles", a["slug"], "index.html"), page(
-            "article.html", "../../", a["title"], a["description"], a["canonical_url"], "article",
-            {"@context": "https://schema.org", "@type": "TechArticle",
-             "headline": a["title"], "description": a["description"], "url": a["canonical_url"],
-             "datePublished": a["published"], "dateModified": a["updated"],
-             "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
-             "about": {"@type": "SoftwareApplication", "name": "relevio", "url": PAGE}},
-            {"{{TITLE}}": html.escape(a["title"]), "{{DESCRIPTION}}": html.escape(a["description"]),
-             "{{BODY}}": a["body"], "{{PUBLISHED}}": a["published"], "{{UPDATED}}": a["updated"],
-             "{{RELATED}}": "".join('<li><a href="../%s/">%s</a></li>' % (o["slug"], html.escape(o["title"]))
-                                    for o in posts if o is not a)}))
-    short, full = llms(en, posts)
-    write(out, "llms.txt", short)
-    write(out, "llms-full.txt", full)
-    write(out, INDEXNOW_KEY + ".txt", INDEXNOW_KEY)
-    write(out, GOOGLE_VERIFICATION + ".html", "google-site-verification: %s.html" % GOOGLE_VERIFICATION)
+    for lang in LANGS:
+        if lang == "en":
+            continue
+        docs[lang] = read_home(lang)
+        mine = [s for s in slugs if translations.file_of(s, lang) not in missing]
+        posts[lang] = [read_article(s, lang, mine, docs["en"]["commands"]) for s in mine]
+    for a in (a for one in posts.values() for a in one):
+        a["published"], a["updated"] = dates(a["file"])
+    order = [s for group in GROUPS.values() for s in group]
+    for one in posts.values():
+        one.sort(key=lambda a: order.index(a["slug"]))
+
+    site = Site(docs, posts)
+    files, pages = {}, []
+    # The home page and the list are made of the documents, the articles and these.
+    shared = dates("site/i18n.json", "site/style.css")[1]
+
+    def add(lang, path, page, md, updated):
+        files[home_of(lang) + path + "index.html"], files[home_of(lang) + path + "index.md"] = page, md
+        pages.append((path, lang, updated))
+
+    for lang in LANGS:
+        doc, mine = docs[lang], posts[lang]
+        newest = max([shared] + [a["updated"] for a in mine])
+        add(lang, "", site.home(lang), home_md(lang, doc, mine),
+            max(newest, dates("site/home.html", *(translations.file_of(k, lang) for k in translations.DOCS))[1]))
+        add(lang, INDEX, site.index(lang), index_md(lang, mine), max(newest, dates("site/articles.html")[1]))
+        for a in mine:
+            add(lang, a["path"], site.article(lang, a), article_md(a), a["updated"])
+        files[home_of(lang) + "llms.txt"], files[home_of(lang) + "llms-full.txt"] = llms(lang, doc, mine)
+    files["404.html"] = site.lost()
+    files["sitemap.xml"] = sitemap(site, pages)
+    files["robots.txt"] = "User-agent: *\nAllow: /\nSitemap: " + PAGE + "sitemap.xml\n"
+    files[INDEXNOW_KEY + ".txt"] = INDEXNOW_KEY
+    files[GOOGLE_VERIFICATION + ".html"] = "google-site-verification: %s.html" % GOOGLE_VERIFICATION
+    for name, text in files.items():
+        path = os.path.join(out, *name.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
     for src, names in ((os.path.join(ROOT, "docs", "assets"), ASSETS), (SITE, STATIC)):
         for n in names:
             shutil.copy(os.path.join(src, n), os.path.join(out, n))
-    # The home page is built from the README and its template, and lists the articles.
-    home_updated = max([dates("README.md", "docs/faq.md", "site/template.html", "site/style.css", "site/i18n.json")[1]] + [a["updated"] for a in posts])
-    pages = [(PAGE + home_of(one), max(home_updated, dates(*(translations.file_of(k, one) for k in translations.SOURCES))[1])) for one in UI] + [
-        (a["canonical_url"], a["updated"]) for a in posts]
-    urls = [u for u, _ in pages]
-    write(out, "robots.txt", "User-agent: *\nAllow: /\nSitemap: " + PAGE + "sitemap.xml\n")
-    write(out, "sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n'
-          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-          + "".join("<url><loc>%s</loc><lastmod>%s</lastmod></url>" % p for p in pages)
-          + "</urlset>\n")
-    print("site/build.py: wrote %s (%d FAQ entries, %d articles)" % (out, len(en["items"]), len(posts)))
+    if missing:
+        print("PREVIEW, not to be published. %d articles are not translated yet, and their pages are left out:\n  %s"
+              % (len(missing), "\n  ".join(missing)))
+    print("site/build.py: wrote %s (%d pages in %d languages, %d articles)" % (out, len(pages), len(LANGS), len(slugs)))
     if indexnow:
         with open(indexnow, "w", encoding="utf-8") as f:
             json.dump({"host": HOST, "key": INDEXNOW_KEY, "keyLocation": PAGE + INDEXNOW_KEY + ".txt",
-                       "urlList": urls}, f)
+                       "urlList": [address(lang, path) for path, lang, _ in pages]}, f)
 
 
 if __name__ == "__main__":
@@ -539,5 +347,8 @@ if __name__ == "__main__":
     args.add_argument("out", help="output directory")
     args.add_argument("--indexnow", metavar="FILE",
                       help="also write the IndexNow request for every page (the Pages workflow sends it)")
+    args.add_argument("--preview-missing-articles", action="store_true",
+                      help="to look at the site before every article is translated: leave those pages out and list them, "
+                           "instead of stopping")
     a = args.parse_args()
-    build(a.out, a.indexnow)
+    build(a.out, a.indexnow, a.preview_missing_articles)

@@ -1,16 +1,16 @@
 <!doctype html>
-<!-- Template of relevio's website. The words come from README.md and docs/faq.md: build with
-     python3 site/build.py <out dir>. GitHub Pages does it on every push. -->
+<!-- Template of relevio's home page in every language. The words come from README.md, docs/faq.md
+     and site/i18n.json: build with python3 site/build.py <out dir>. GitHub Pages does it on every push. -->
 <html lang="{{LANG}}">
 <head>
 {{HEAD}}
 </head>
 <body>
 {{NAV}}
-<main>
+<main id="content">
 <header>
-  <div class="name">relevio<span>.</span></div>
-  <h1>{{HEADLINE}}</h1>
+  <p class="kicker">{{T_KICKER}}</p>
+  <h1>{{T_HEADLINE}}</h1>
   <p class="lead">{{LEAD}}</p>
   <div class="cta">
     <a class="btn primary" href="#install">{{T_INSTALL}}</a>
@@ -45,8 +45,11 @@
 {{FAQ}}
 
 <h2 id="articles">{{T_ARTICLES}}</h2>
-{{NOTE}}
-<ul class="articles">{{ARTICLES}}</ul>
+<p>{{T_ARTICLES_INTRO}}</p>
+<div class="groups">
+{{ARTICLES}}
+</div>
+<p><a class="more" href="articles/">{{T_ALL_ARTICLES}}</a></p>
 </main>
 {{FOOT}}
 </body>

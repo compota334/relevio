@@ -21,6 +21,19 @@ The short version, by situation:
 - One running document of learnings and dead ends: handover.
 - One handoff per session committed to git, with per-branch lanes for a team, and compaction and the 30-day deletion turned off: relevio.
 
+The eight side by side:
+
+| Tool | Who writes the notes, and when | Where they are kept |
+|---|---|---|
+| **CLAUDE.md and auto memory** | You write the first; Claude writes the second as you work | In the repo, and in `~/.claude/projects/<project>/memory/` |
+| **claude-mem** | A second agent, as you work | A database, `~/.claude-mem/claude-mem.db` |
+| **claude-remember** | Haiku, as daily summaries | `.remember/` in the project |
+| **claude-handoff** | The agent, when you type `/handoff` | `~/.claude/projects/<encoded-cwd>/memory/` |
+| **cc-handoff** | The agent, when you type `/handoff` | `~/.claude/handoffs/<project>/` |
+| **auto-handoff** | The agent, after 50 idle minutes | `docs/handoffs/`, not committed |
+| **handover** | The agent, when you type `/handover` | One file, `.claude/handover.md` |
+| **relevio** | The agent, when the session ends | `docs/handoff/`, committed to git |
+
 Disclosure: I built relevio. To keep this fair, every description below comes from each tool's own README or docs, read on December 3, 2026 (relevio's was updated on December 30). Star counts are from the GitHub API, December 2026.
 
 ## Built-in: CLAUDE.md and auto memory

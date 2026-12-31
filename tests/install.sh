@@ -1401,8 +1401,9 @@ check "README: ... which fits GitHub's 350-character repo description" \
 # build instead of rendering wrong.
 if command -v python3 >/dev/null 2>&1; then
   out="$(mktemp -d)"
-  python3 -I "$REPO/site/build.py" "$out/site" --indexnow "$out/indexnow.json" >/dev/null 2>&1
-  check "site: builds from the README" "$?" "0"
+  msg="$(python3 -I "$REPO/site/build.py" "$out/site" --indexnow "$out/indexnow.json" 2>&1)"
+  rc=$?
+  check "site: builds from the README, the articles and their translations" "$([ "$rc" -eq 0 ] && echo built || printf '%s' "$msg" | head -3)" "built"
   page="$out/site/index.html"
   check "site: carries the README's opening paragraph" \
     "$(grep -o '<p class="lead">.*</p>' "$page" | sed "s/<[^>]*>//g; s/&#x27;/'/g")" "$lead"
@@ -1423,99 +1424,68 @@ PY
   check "site: every Quick start command and FAQ question is on the page" "${missing:-all}" "all"
   check "site: ships the demo video and the share image" \
     "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | grep -c .)" "2"
-  bad="$out/bad"; mkdir -p "$bad/.claude-plugin" "$bad/docs"; cp -r "$REPO/docs/i18n" "$bad/docs/"; cp "$REPO/README.md" "$bad/README.md"
+  bad="$out/bad"; mkdir -p "$bad/.claude-plugin" "$bad/docs"; cp -r "$REPO/docs/i18n" "$REPO/docs/assets" "$bad/docs/"; cp "$REPO/README.md" "$bad/README.md"
   cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
   sed 's/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/docs/faq.md" > "$bad/docs/faq.md"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: a quote block in the FAQ stops the build, naming the line" \
     "$(printf '%s' "$msg" | grep -c 'docs/faq.md line [0-9]*: unsupported Markdown for the page')" "1"
-  # Articles: one page per site/articles/*.md, listed on the home page and in
-  # the sitemap. Their front matter is dev.to's, so canonical_url must be the
-  # page's own address or the dev.to copy would point elsewhere.
-  missing=""
-  for f in "$REPO"/site/articles/*.md; do
-    s="$(basename "$f" .md)"
-    [ -f "$out/site/articles/$s/index.html" ] || missing="$missing [page $s]"
-    grep -q "href=\"articles/$s/\"" "$page" || missing="$missing [home $s]"
-    grep -q "/articles/$s/</loc>" "$out/site/sitemap.xml" || missing="$missing [sitemap $s]"
+  # Every page in every language, as a browser, a search engine and an AI
+  # agent read it: tests/check_site.py says what each topic covers.
+  msg="$(python3 -I "$REPO/tests/check_site.py" "$REPO" "$out/site" "$out/indexnow.json" 2>&1)"
+  for t in pages selector links words search agents lost; do
+    check "site: $t" "$(printf '%s\n' "$msg" | grep "^$t: " || printf '%s' "$msg" | tail -1)" "$t: ok"
   done
-  check "site: every article has its page, a home page link and a sitemap entry" "${missing:-all}" "all"
-  # For AI agents: llms.txt maps the site (every FAQ question and article),
-  # llms-full.txt carries their text, and the IndexNow request lists exactly
-  # the pages of the sitemap.
-  missing="$(python3 -I - "$REPO" "$out/site" <<'PY'
-import json, os, re, sys
-from urllib.parse import urljoin
-repo, site = sys.argv[1], sys.argv[2]
-faq = open(os.path.join(repo, "docs/faq.md"), encoding="utf-8").read()
-qs = re.findall(r"^### (.*)$", faq, re.M)
-titles = [re.search(r'^title: "?(.*?)"?$', open(os.path.join(repo, "site/articles", f), encoding="utf-8").read(), re.M).group(1)
-          for f in sorted(os.listdir(os.path.join(repo, "site/articles"))) if f.endswith(".md")]
-short = open(os.path.join(site, "llms.txt"), encoding="utf-8").read()
-full = open(os.path.join(site, "llms-full.txt"), encoding="utf-8").read()
-bad = ["[llms.txt %s]" % t for t in qs + titles if "[%s](" % t not in short]
-bad += ["[llms.txt has no %s]" % h for h in ("What you get", "What it changes on your computer", "When it is not for you") if "\n## %s\n" % h not in short]
-bad += ["[llms-full.txt %s]" % t for t in qs + titles if "\n## %s\n" % t not in full]
-r = json.load(open(os.path.join(site, "..", "indexnow.json")))
-locs = re.findall(r"<loc>([^<]+)</loc>", open(os.path.join(site, "sitemap.xml")).read())
-if r["urlList"] != locs: bad.append("[indexnow urls differ from sitemap]")
-if len(re.findall(r"<lastmod>\d{4}-\d{2}-\d{2}</lastmod>", open(os.path.join(site, "sitemap.xml")).read())) != len(locs):
-    bad.append("[sitemap entry without lastmod]")
-posts = [u for u in locs if "/articles/" in u]
-for u in posts:
-    html_ = open(os.path.join(site, u.split("/relevio/", 1)[1], "index.html"), encoding="utf-8").read()
-    if not re.search(r'"datePublished": "\d{4}-\d{2}-\d{2}", "dateModified": "\d{4}-\d{2}-\d{2}"', html_):
-        bad.append("[no dates in %s]" % u)
-    if len(re.findall(r'<li><a href="\.\./[a-z0-9-]+/">', html_)) != len(posts) - 1:
-        bad.append("[related guides incomplete in %s]" % u)
-if not os.path.isfile(os.path.join(site, r["key"] + ".txt")): bad.append("[indexnow key file not published]")
-g = [f for f in os.listdir(site) if re.fullmatch(r"google[0-9a-f]+\.html", f)]
-if len(g) != 1 or open(os.path.join(site, g[0]), encoding="utf-8").read() != "google-site-verification: %s" % g[0]:
-    bad.append("[google search console file missing or malformed]")
-print(" ".join(bad) if qs and titles else "nothing to look for")
-PY
-)"
-  check "site: llms.txt, llms-full.txt, IndexNow, Search Console file, dates and related guides cover every page" "${missing:-all}" "all"
-  # The translations: up to date, whole, and each with its page and its links to the others.
   check "translations: they are up to date and keep the code, the links and the structure" \
-    "$(python3 -I "$REPO/site/translations.py" check 2>&1)" "ok"
-  missing="$(python3 -I - "$REPO" "$out/site" <<'PY'
-import html, json, os, re, sys
-from urllib.parse import urljoin
-repo, site = sys.argv[1], sys.argv[2]
-langs = json.load(open(os.path.join(repo, "site/i18n.json"), encoding="utf-8"))
-bad = []
-host = "https://compota334.github.io/"
-base = host + "relevio/"
-# A list and not os.path.exists: macOS and Windows do not tell pt-BR from pt-br, and the site's server does.
-files = {os.path.relpath(os.path.join(d, f), site).replace(os.sep, "/") for d, _, fs in os.walk(site) for f in fs}
-for lang in langs:
-    path = os.path.join(site, "" if lang == "en" else lang.lower(), "index.html")
-    page = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
-    if '<html lang="%s">' % lang not in page: bad.append("[no page %s]" % lang)
-    if re.findall(r"<h1>(.*?)</h1>", page) != [html.escape(langs[lang]["headline"])]: bad.append("[headline %s]" % lang)
-    if page.count("<table>") != 3: bad.append("[tables %s]" % lang)
-    if len(re.findall(r'<link rel="alternate" hreflang=', page)) != len(langs) + 1: bad.append("[alternates %s]" % lang)
-    if len(re.findall(r'<a href="[^"]*" lang="', page)) != len(langs): bad.append("[selector %s]" % lang)
-    if ' data-copied="%s" data-failed="%s">%s</button>' % tuple(langs[lang][k] for k in ("copied", "copy_failed", "copy")) not in page: bad.append("[copy button %s]" % lang)
-    here = base + ("" if lang == "en" else lang.lower() + "/")
-    if '<link rel="canonical" href="%s">' % here not in page: bad.append("[canonical %s]" % lang)
-    for src in re.findall(r'(?:src|href)="([^"#]+)', page):
-        url = urljoin(here, src)
-        if not url.startswith(host): continue
-        file = url[len(base):] if url.startswith(base) else "?"
-        if file == "" or file.endswith("/"): file += "index.html"
-        if file not in files: bad.append("[%s: %s]" % (lang, src))
-print(" ".join(bad) or "all")
-PY
-)"
-  check "site: every language has its page, its links to the others and working paths" "$missing" "all"
+    "$(python3 -I "$REPO/site/translations.py" check 2>&1 | head -5)" "ok"
   cp "$REPO/docs/faq.md" "$bad/docs/faq.md"
   echo "One more line." >> "$bad/README.md"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: a translation older than the English stops the build, naming the file" \
     "$(printf '%s' "$msg" | grep -c 'docs/i18n/README.es.md is older than README.md')" "1"
   cp "$REPO/README.md" "$bad/README.md"
+  # What a translated article can lose. The translation is made here, from the
+  # English, so that each case has one thing wrong with it and no other.
+  one="$(ls "$bad"/site/articles/*.md | head -1)"; one="$(basename "$one" .md)"
+  es="$bad/site/articles/es/$one.md"; mkdir -p "$bad/site/articles/es"
+  translate() {
+    sed 's|^title: "|title: "ES |; s|^description: "|description: "ES |; s|https://compota334.github.io/relevio/|https://compota334.github.io/relevio/es/|g' \
+      "$REPO/site/articles/$one.md" > "$es"
+    python3 -I "$bad/site/translations.py" stamp es "$one"
+  }
+  said() { python3 -I "$bad/site/translations.py" check 2>&1 | grep "^site/articles/es/$one.md"; }
+  translate
+  check "translations: an article that lost nothing is accepted" "$(said)" ""
+  while IFS='~' read -r what edit want; do
+    translate; sedi "$edit" "$es"
+    check "translations: an article with $what is named" "$(said | grep -c "$want")" "1"
+  done <<'EDITS'
+no stamp~1d~stamp it
+a missing heading~/^## Why/d~the same headings
+a missing list item~/^- keeps one file/d~the same list items
+a changed command~s/^age-keygen/age-key/~the same code blocks
+a lost link~s/\[age\]([^)]*)/age/~the same links
+a link to the English page~s|relevio/es/articles/claude-code-deletes|relevio/articles/claude-code-deletes|~in another language: it must be https://compota334.github.io/relevio/es/articles/claude-code-deletes
+a canonical_url that is not its own~s|^canonical_url: .*|canonical_url: https://compota334.github.io/relevio/|~canonical_url must be https://compota334.github.io/relevio/es/articles/
+other tags~s/^tags: .*/tags: otra/~tags must be
+a title that is too long~s/^title: "/&0123456789012345678901234567890123456789012345678901234567890123456789/~its title takes
+EDITS
+  translate; sedi "s/^title: .*/$(grep '^title: ' "$REPO/site/articles/$one.md")/" "$es"
+  check "translations: an article with the title in English is named" "$(said | grep -c 'its title is still in English')" "1"
+  translate; echo "One more line." >> "$bad/site/articles/$one.md"
+  check "translations: an article older than the English is named" "$(said | grep -c "is older than site/articles/$one.md")" "1"
+  cp "$REPO/site/articles/$one.md" "$bad/site/articles/$one.md"; rm "$es"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: an article that is not translated stops the build, naming the file" \
+    "$(printf '%s' "$msg" | grep -c "site/articles/es/$one.md is missing")" "1"
+  # The preview is the only way to build without it, and says what it left out.
+  git -C "$bad" init -q
+  git -C "$bad" add -A 2>/dev/null  # Windows warns about line ends
+  git -C "$bad" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm t
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" --preview-missing-articles 2>&1)"
+  check "site: ... except in a preview, which lists it and links no page that is not there" \
+    "$(printf '%s' "$msg" | grep -c "^  site/articles/es/$one.md"):$([ -f "$bad/out/articles/$one/index.html" ] && echo page):$(grep -c "relevio/es/articles/$one/" "$bad/out/articles/$one/index.html")" "1:page:0"
+  rm -rf "$bad/.git" "$bad/out"; translate
   first="$(ls "$bad"/site/articles/*.md | head -1)"
   sedi 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"

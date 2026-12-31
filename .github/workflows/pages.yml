@@ -1,5 +1,5 @@
 # Publishes relevio's website (https://compota334.github.io/relevio/) from the
-# README: site/build.py takes its words, site/template.html its layout.
+# README, the FAQ, the articles and their translations: site/build.py.
 name: Website
 
 on:

@@ -1,63 +1,143 @@
-:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--text:#e6edf3;--soft:#c9d1d9;--muted:#8b949e;--green:#3fb950;--red:#ff7b72;--link:#58a6ff}
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--line:#30363d;--text:#e6edf3;--soft:#c9d1d9;--muted:#9198a1;--green:#3fb950;--on-green:#04260f;--link:#58a6ff;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Helvetica,Arial,sans-serif}
+@media (prefers-color-scheme:light){
+:root{color-scheme:light;--bg:#fff;--panel:#f6f8fa;--line:#d1d9e0;--text:#1f2328;--soft:#32383f;--muted:#59636e;--green:#1a7f37;--on-green:#fff;--link:#0969da}
+}
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--soft);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-main{max-width:860px;margin:0 auto;padding:56px 16px 40px}
-a{color:var(--link)}
-code{font-family:ui-monospace,SFMono-Regular,"DejaVu Sans Mono",Menlo,monospace;font-size:.88em;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.1em .35em;color:var(--text)}
-header .name{font-size:clamp(48px,9vw,80px);font-weight:700;letter-spacing:-2px;color:var(--text);line-height:1}
-header .name span{color:var(--green)}
-.lead{font-size:clamp(19px,2.6vw,23px);line-height:1.5;margin:22px 0 0}
-.lead strong{color:var(--green);font-weight:600}
-.cta{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--soft);font:17px/1.65 var(--sans);overflow-wrap:break-word}
+/* Without its own font first, Chinese, Japanese and Korean share characters and take each other's shapes. */
+:lang(zh-Hans){--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif}
+:lang(ja){--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Yu Gothic UI",Meiryo,"Noto Sans JP","Noto Sans CJK JP",sans-serif}
+:lang(ko){--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif}
+body:lang(zh-Hans),body:lang(ja){line-height:1.85;line-break:strict;text-autospace:normal}
+body:lang(ko){line-height:1.75;word-break:keep-all}
+a[lang]{font-family:var(--sans)}
+main,nav.top,footer{max-width:760px;margin:0 auto;padding-inline:20px}
+main{padding-block:44px 40px}
+main:focus{outline:0}
+p,li{text-wrap:pretty}
+a{color:var(--link);text-underline-offset:.15em}
+:focus-visible{outline:2px solid var(--link);outline-offset:3px;border-radius:4px}
+code{font-family:var(--mono);font-size:.88em;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.1em .35em;color:var(--text);overflow-wrap:anywhere}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;z-index:2;padding:10px 16px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.skip:focus{top:12px}
+
+h1,h2,h3{color:var(--text);line-height:1.25;text-wrap:balance}
+h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.015em;margin:0 0 14px}
+h2{font-size:26px;margin:56px 0 14px}
+h3{font-size:19px}
+:is(h1,h2,h3):lang(zh-Hans),:is(h1,h2,h3):lang(ja),:is(h1,h2,h3):lang(ko){letter-spacing:0;line-height:1.4}
+:is(h1,h2,h3):lang(ja){word-break:auto-phrase}
+h1:lang(zh-Hans),h1:lang(ja),h1:lang(ko){font-size:clamp(26px,4.6vw,38px)}
+
+/* The languages hang from the bar and not from their button, which on a phone can be at the left edge. */
+nav.top{position:relative;padding-top:14px;display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;font-size:15px}
+nav.top a,.langs summary{padding:6px 0;color:var(--muted);text-decoration:none}
+nav.top a:hover,.langs summary:hover,nav.top [aria-current]{color:var(--text)}
+nav.top a:hover{text-decoration:underline}
+nav.top .home{color:var(--text);font-size:19px;font-weight:700;margin-right:auto}
+nav.top .home span{color:var(--green)}
+.langs summary{cursor:pointer;list-style:none}
+.langs summary::before{content:"\1F310\FE0E\A0"}
+.langs summary::after{content:"\A0\25BE"}
+.langs summary::-webkit-details-marker{display:none}
+.langs div{position:absolute;right:20px;z-index:1;margin-top:4px;padding:8px 0;min-width:170px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.langs div a{display:block;padding:8px 16px}
+.langs div [aria-current]{font-weight:600}
+
+.kicker{margin:0 0 12px;color:var(--green);font-size:15px;font-weight:600}
+.lead{font-size:clamp(18px,2.4vw,21px);line-height:1.6;margin:18px 0 0}
+.lead:lang(zh-Hans),.lead:lang(ja){line-height:1.8}
+.lead strong{color:var(--text)}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 0}
 .btn{display:inline-block;padding:10px 18px;border-radius:8px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600}
-.btn.primary{background:var(--green);border-color:var(--green);color:#04260f}
-.btn:hover,.btn:focus-visible{border-color:var(--muted)}
+.btn.primary{background:var(--green);border-color:var(--green);color:var(--on-green)}
+.btn:hover{border-color:var(--muted)}
 .demo{margin:40px 0 0}
 .demo video{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
-h2{color:var(--text);font-size:26px;margin:56px 0 14px}
-.term{position:relative;margin:14px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;overflow-x:auto}
-.term pre{margin:0;font:15px/1.7 ui-monospace,SFMono-Regular,"DejaVu Sans Mono",Menlo,monospace;color:var(--text)}
-.copy{position:absolute;top:10px;right:10px;background:var(--bg);color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}
-.copy:hover,.copy:focus-visible{color:var(--text)}
-main ol,main ul{padding-left:22px}
+
+/* The button is beside the code and not over it: on a phone it would cover the command. */
+.term{display:flex;align-items:flex-start;margin:16px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.term pre{flex:1;min-width:0;margin:0;padding:14px 16px;overflow-x:auto;font:14px/1.7 var(--mono);color:var(--text)}
+.term .wrap{white-space:pre-wrap;width:100%}
+.term:has(.wrap){flex-direction:column}
+.term:has(.wrap) .copy{align-self:flex-end;margin-top:0}
+.copy{flex:none;margin:9px 9px 9px 0;padding:4px 10px;background:var(--bg);color:var(--muted);border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;cursor:pointer}
+.copy:hover{color:var(--text)}
+
+main ol,main ul{padding-left:24px}
 main li{margin:10px 0}
 main li p{margin:0}
 .q{border-top:1px solid var(--line);padding:6px 0 4px}
-.q h3{font-size:19px;margin:16px 0 4px}
+.q h3{margin:16px 0 4px}
 .q h3 a{color:var(--text);text-decoration:none}
-.q h3 a:hover,.q h3 a:focus-visible{text-decoration:underline}
+.q h3 a:hover{text-decoration:underline}
 .q p{margin:8px 0}
-footer{max-width:860px;margin:0 auto;padding:24px 16px 48px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
-nav.top{max-width:860px;margin:0 auto;padding:16px 16px 0;display:flex;flex-wrap:wrap;gap:6px 20px;font-size:15px}
-nav.top a{color:var(--muted);text-decoration:none}
-nav.top a:hover,nav.top a:focus-visible{color:var(--text);text-decoration:underline}
-nav.top .home{color:var(--text);font-weight:700;margin-right:auto}
-.articles a{color:var(--text);font-weight:600}
-.articles p{margin:4px 0 0;color:var(--muted)}
-.articles li{margin:14px 0}
-article h1{color:var(--text);font-size:clamp(30px,5vw,42px);line-height:1.2;margin:0 0 12px}
-article .desc{color:var(--muted);font-size:19px;margin:0 0 8px}
-article .meta{color:var(--muted);font-size:14px;margin:0 0 28px}
-article h2{font-size:24px;margin:40px 0 10px}
-.related{margin-top:56px;border-top:1px solid var(--line)}
-/* The menu hangs from the bar and not from its button, which on a phone can be at the left edge. */
-nav.top{position:relative}
-.langs summary{color:var(--muted);cursor:pointer;list-style:none}
-.langs summary::before{content:"\1F310\FE0E  "}
-.langs summary::-webkit-details-marker{display:none}
-.langs summary:hover,.langs summary:focus-visible{color:var(--text)}
-.langs div{position:absolute;right:16px;z-index:1;margin-top:8px;padding:8px 0;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
-.langs div a{display:block;padding:6px 16px}
-.langs [aria-current]{color:var(--text);font-weight:600}
-header h1{color:var(--text);font-size:clamp(28px,4.6vw,42px);line-height:1.2;letter-spacing:-.5px;margin:20px 0 0}
-table{width:100%;border-collapse:collapse;margin:14px 0;font-size:16px;line-height:1.5}
+
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:16px;line-height:1.5}
+table:lang(zh-Hans),table:lang(ja){line-height:1.7}
 th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-size:14px;font-weight:600}
 td strong,th strong{color:var(--text)}
 tbody th{color:var(--soft);font-size:inherit;font-weight:400}
+
+.crumbs{font-size:14px;margin:0 0 20px}
+.crumbs ol{display:flex;flex-wrap:wrap;margin:0;padding:0;list-style:none}
+.crumbs li{margin:0}
+.crumbs li+li::before{content:"/";padding:0 8px;color:var(--muted)}
+.crumbs a{color:var(--muted)}
+.desc{color:var(--muted);font-size:19px;margin:0 0 10px}
+.meta{color:var(--muted);font-size:14px;margin:0 0 28px}
+article h2{font-size:24px;margin:44px 0 10px}
+.toc{margin:28px 0;padding:14px 18px;border:1px solid var(--line);border-radius:10px;font-size:15px}
+.toc p{margin:0;color:var(--text);font-weight:600}
+.toc ol{margin:6px 0 0;padding:0;list-style:none}
+.toc li{margin:6px 0;line-height:1.45}
+.about{margin:56px 0 0;padding:22px 24px 24px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.about h2{font-size:21px;margin:0 0 8px}
+.about p{margin:0}
+.about .cta{margin-top:18px}
+.related h2{font-size:21px;margin:44px 0 0}
+.articles{list-style:none}
+main .articles{padding:0}
+.articles a{color:var(--text);font-weight:600}
+.articles a:hover{color:var(--link)}
+.articles p{margin:4px 0 0;color:var(--muted)}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.groups section{padding:16px 20px 8px;border:1px solid var(--line);border-radius:12px}
+.groups h3{margin:0;font-size:17px}
+.groups ul{margin:8px 0}
+.groups a{font-weight:400}
+.more{font-weight:600}
+.lost{padding-block:80px}
+.lost section+section{margin-top:56px}
+
+footer{padding-block:20px 48px;color:var(--muted);font-size:14px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 24px}
+footer p{margin:6px 0}
+footer a{color:inherit}
+
+/* Beside the text when there is room, and in view all along the article. */
+@media (min-width:1280px){
+.toc{float:right;position:sticky;top:24px;width:225px;max-height:calc(100vh - 48px);overflow-y:auto;margin:0 -265px 20px 0;padding:2px 0 2px 18px;border:0;border-left:1px solid var(--line);border-radius:0;font-size:14px}
+.toc a{color:var(--muted);text-decoration:none}
+.toc a:hover{color:var(--text);text-decoration:underline}
+}
 @media (max-width:640px){
+main,nav.top,footer{padding-inline:16px}
+main{padding-top:32px}
+nav.top{gap:0 16px}
+.langs div{right:16px}
+h2{margin-top:48px;font-size:24px}
+article h2{font-size:22px}
+h1:is(:lang(ru),:lang(uk),:lang(es),:lang(pt-BR)){hyphens:auto}
+.term{flex-direction:column}
+.term pre{width:100%;padding:12px;font-size:13.5px;white-space:pre-wrap}
+.term .copy{align-self:flex-end;margin-top:0}
+.about{padding:18px}
 thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+table,tbody{display:block}
 tr{display:block;margin:0 0 14px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
 td,tbody th{display:block;border:0;padding:4px 0}
 tbody td::before{content:attr(data-label);display:block;color:var(--muted);font-size:13px}

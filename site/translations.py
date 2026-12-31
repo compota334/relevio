@@ -1,45 +1,74 @@
 #!/usr/bin/env python3
-"""Keep the translations of README.md and docs/faq.md true to the English ones.
+"""Keep the translations of README.md, docs/faq.md and the articles true to the
+English ones.
 
-  translations.py check          names each translation that is out of date or
-                                 lost something (exit 1)
-  translations.py stamp <lang> <README|faq>
+  translations.py check          names each translation that is missing, out of
+                                 date or lost something (exit 1)
+  translations.py stamp <lang> <README|faq|article>
                                  says that this file was brought up to date with
-                                 the English as it is now
+                                 the English as it is now; <article> is the name
+                                 of its file, without .md
 
-Each file in docs/i18n/ begins with the fingerprint of the English text it was
-translated from. What a translation has to keep as it is: the code, the links,
-the images, and the number of headings, list items and table rows.
+Each translation (docs/i18n/, site/articles/<lang>/) begins with the
+fingerprint of the English text it was translated from. What it has to keep as
+it is: the code, the links, the images, and the number of headings, list items
+and table rows. In an article, a link to this site goes to the page in the same
+language, and what is inside a ```text block is translated, except its ##
+headings and its paths.
 """
 import hashlib
-import json
 import os
 import posixpath
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from config import LANGS, PAGE, ROOT, address, length_problem, localized, page_language  # noqa: E402  (python3 -I does not look beside this file)
+
 DIR = "docs/i18n"
-SOURCES = {"README": "README.md", "faq": "docs/faq.md"}
+DOCS = {"README": "README.md", "faq": "docs/faq.md"}
+ARTICLES = "site/articles"
 STAMP = re.compile(r"<!-- Translated from (\S+) ([0-9a-f]{12})\. .*-->\n")
-LANGS = json.load(open(os.path.join(ROOT, "site", "i18n.json"), encoding="utf-8"))
+BLOCK = r"(?ms)^ *```.*?^ *```"
+# What an article's front matter has to say in the language of the page.
+WORDS = ("title", "description")
 
 
 def read(path):
-    return open(os.path.join(ROOT, path), encoding="utf-8").read()
+    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+        return f.read()
+
+
+def exists(path):
+    # Not os.path.exists: macOS and Windows would take pt-br for pt-BR.
+    folder, name = posixpath.split(path)
+    folder = os.path.join(ROOT, folder)
+    return os.path.isdir(folder) and name in os.listdir(folder)
+
+
+def slugs():
+    return sorted(f[:-3] for f in os.listdir(os.path.join(ROOT, ARTICLES)) if f.endswith(".md"))
+
+
+def file_of(kind, lang):
+    """The file of a document, "README", "faq" or the slug of an article, in a language."""
+    if kind in DOCS:
+        return DOCS[kind] if lang == "en" else "%s/%s.%s.md" % (DIR, kind, lang)
+    return "%s/%s%s.md" % (ARTICLES, "" if lang == "en" else lang + "/", kind)
 
 
 def fingerprint(source):
     return hashlib.sha256(read(source).encode()).hexdigest()[:12]
 
 
-def file_of(kind, lang):
-    return SOURCES[kind] if lang == "en" else "%s/%s.%s.md" % (DIR, kind, lang)
-
-
 def text_of(kind, lang):
     """A document without its stamp."""
     return STAMP.sub("", read(file_of(kind, lang)), count=1)
+
+
+def prose(text):
+    """A document without its code blocks."""
+    return re.sub(BLOCK, "", text)
 
 
 def selector(lang):
@@ -49,41 +78,97 @@ def selector(lang):
         LANGS[one]["name"], posixpath.relpath(file_of("README", one), here or ".")) for one in LANGS)
 
 
+def block(code, article):
+    """What a translation keeps of a code block: all of it, except in an
+    article's ```text, where the words are for a person to paste."""
+    code = re.sub(r"(?m)^ +", "", code)
+    if not article or not code.startswith("```text\n"):
+        return code
+    # Sorted: another language may name the paths in another order.
+    return " ".join(["text with"] + re.findall(r"(?m)^## .*$", code) + sorted(re.findall(r"\b(?:docs|src)/[\w./-]*[\w/]", code, re.ASCII)))
+
+
 def shape(path, text):
     """What has to be the same in every language."""
-    code = re.findall(r"(?ms)^ *```.*?^ *```", text)
-    prose = re.sub(r"(?ms)^ *```.*?^ *```", "", text)
-    links = []
-    for url in re.findall(r"\]\(([^)\s]+)\)", prose):
-        if not url.startswith("http"):
+    article = path.startswith(ARTICLES)
+    words, links = prose(text), []
+    for url in re.findall(r"\]\(([^)\s]+)\)", words):
+        if article:
+            url = localized(url, "en")
+        elif not url.startswith("http"):
             url = posixpath.normpath(posixpath.join(posixpath.dirname(path), url.split("#")[0])) if url[0] != "#" else "#"
-            url = re.sub(r"^%s/(README|faq)\.[\w-]+\.md$" % DIR, lambda m: SOURCES[m.group(1)], url)
+            url = re.sub(r"^%s/(README|faq)\.[\w-]+\.md$" % DIR, lambda m: DOCS[m.group(1)], url)
         links.append(url)
     return {
-        "code blocks": [re.sub(r"(?m)^ +", "", c) for c in code],
+        "code blocks": [block(c, article) for c in re.findall(BLOCK, text)],
         "links": sorted(links),
-        "headings": [len(h) for h in re.findall(r"(?m)^(#+) ", prose)],
-        "list items": len(re.findall(r"(?m)^(?:- |\d+\. )", prose)),
-        "table rows": len(re.findall(r"(?m)^\|", prose)),
-        "`code`": sorted({" ".join(c.split()) for c in re.findall(r"`[^`]+?`", prose)}),
+        "headings": [len(h) for h in re.findall(r"(?m)^(#+) ", words)],
+        "list items": len(re.findall(r"(?m)^(?:- |\d+\. )", words)),
+        "table rows": len(re.findall(r"(?m)^\|", words)),
+        "`code`": sorted({" ".join(c.split()) for c in re.findall(r"`[^`]+?`", words)}),
     }
 
 
-def problems():
+def front(text):
+    """The front matter of an article, as it is written."""
+    return dict(re.findall(r"(?m)^(\w+): (.*)$", text.split("\n---\n")[0]))
+
+
+def article_problems(slug, lang):
+    """What only an article has: its front matter, and links to pages in its own language."""
+    path, text = file_of(slug, lang), text_of(slug, lang)
+    ours, theirs = front(text), front(read(file_of(slug, "en")))
+    bad = []
+    if list(ours) != list(theirs):
+        bad.append("%s: its front matter must have %s, in this order" % (path, ", ".join(theirs)))
+    for key in set(ours) & set(theirs):
+        want = address(lang, "articles/%s/" % slug) if key == "canonical_url" else theirs[key]
+        if key in WORDS and ours[key] == want:
+            bad.append("%s: its %s is still in English" % (path, key))
+        elif key not in WORDS and ours[key] != want:
+            bad.append("%s: %s must be %s" % (path, key, want))
+        if key in WORDS and length_problem(key, ours[key].strip('"')):
+            bad.append("%s: %s" % (path, length_problem(key, ours[key].strip('"'))))
+    for url in re.findall(r"\]\((%s[^)\s]*)\)" % re.escape(PAGE), prose(text)):
+        if page_language(url)[0] != lang:
+            bad.append("%s links to %s, which is in another language: it must be %s" % (path, url, localized(url, lang)))
+    return bad
+
+
+def word_problems(lang):
+    """site/i18n.json: every language has the same keys, each with something in it."""
+    ours, theirs, bad = LANGS[lang], LANGS["en"], []
+    for key in sorted(set(theirs) | set(ours)):
+        if not ours.get(key):
+            bad.append("site/i18n.json: %s misses %s" % (lang, key))
+        elif key not in theirs:
+            bad.append("site/i18n.json: %s has %s, which English does not" % (lang, key))
+        elif key != "date" and re.findall(r"\{\w+\}", ours[key]) != re.findall(r"\{\w+\}", theirs[key]):
+            bad.append("site/i18n.json: %s has other {places} to fill in %s" % (lang, key))
+    if len(ours.get("months", "").split()) != 12:
+        bad.append("site/i18n.json: %s must have 12 months" % lang)
+    return bad
+
+
+def missing_articles():
+    return [file_of(s, lang) for lang in LANGS if lang != "en" for s in slugs() if not exists(file_of(s, lang))]
+
+
+def problems(skip=()):
+    """Everything wrong with the translations, except that the files in `skip` are missing."""
     bad = []
     for lang in LANGS:
         path = file_of("README", lang)
-        if os.path.exists(os.path.join(ROOT, path)) and selector(lang) not in text_of("README", lang).split("\n"):
+        if exists(path) and selector(lang) not in text_of("README", lang).split("\n"):
             bad.append("%s does not link every language with this line: %s" % (path, selector(lang)))
+        bad += word_problems(lang)
         if lang == "en":
             continue
-        missing = set(LANGS["en"]) - set(LANGS[lang])
-        if missing:
-            bad.append("site/i18n.json: %s misses %s" % (lang, ", ".join(sorted(missing))))
-        for kind, source in SOURCES.items():
-            path = file_of(kind, lang)
-            if not os.path.exists(os.path.join(ROOT, path)):
-                bad.append(path + " is missing")
+        for kind in list(DOCS) + slugs():
+            path, source = file_of(kind, lang), file_of(kind, "en")
+            if not exists(path):
+                if path not in skip:
+                    bad.append(path + " is missing")
                 continue
             m = STAMP.match(read(path))
             if not m or m.group(1) != source:
@@ -94,8 +179,18 @@ def problems():
             for what in theirs:
                 if ours[what] != theirs[what]:
                     bad.append("%s does not have the same %s as %s: %s" % (path, what, source, difference(ours[what], theirs[what])))
-        if text_of("README", lang).split("\n")[0] != "# relevio":
+            if kind not in DOCS:
+                bad += article_problems(kind, lang)
+        if exists(file_of("README", lang)) and text_of("README", lang).split("\n")[0] != "# relevio":
             bad.append(file_of("README", lang) + " does not start with '# relevio'")
+        # A translation of an article that is gone, or in a folder with another name.
+        folder = os.path.join(ROOT, ARTICLES, lang)
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            if name[:-3] not in slugs():
+                bad.append("%s/%s/%s is not the translation of any article" % (ARTICLES, lang, name))
+    folders = {f for f in os.listdir(os.path.join(ROOT, ARTICLES)) if os.path.isdir(os.path.join(ROOT, ARTICLES, f))}
+    for name in sorted(folders - set(LANGS)):
+        bad.append("%s/%s is not one of the languages of site/i18n.json" % (ARTICLES, name))
     return bad
 
 
@@ -109,10 +204,13 @@ def difference(ours, theirs):
 def stamp(lang, kind):
     if lang not in LANGS or lang == "en":
         sys.exit("translations.py: there is no translation to %r" % lang)
-    if kind not in SOURCES:
-        sys.exit("translations.py: %r is not one of %s" % (kind, ", ".join(SOURCES)))
-    source, text = SOURCES[kind], text_of(kind, lang)
-    with open(os.path.join(ROOT, file_of(kind, lang)), "w", encoding="utf-8") as f:
+    if kind not in list(DOCS) + slugs():
+        sys.exit("translations.py: %r is not one of %s" % (kind, ", ".join(list(DOCS) + slugs())))
+    path, source = file_of(kind, lang), file_of(kind, "en")
+    if not exists(path):
+        sys.exit("translations.py: write %s first" % path)
+    text = text_of(kind, lang)
+    with open(os.path.join(ROOT, path), "w", encoding="utf-8", newline="\n") as f:
         f.write("<!-- Translated from %s %s. If they differ, the English one is right. -->\n%s" % (source, fingerprint(source), text))
 
 
