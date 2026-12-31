@@ -236,14 +236,18 @@ func (a *archive) ailing() ailment {
 	if exists(a.keyFile("main.key")) {
 		return ailment{"ARCHIVE USES INSECURE TEST KEYS: its main key is stored unprotected" + tell, "its key is stored without protection"}
 	}
-	if err := a.checkFormat(); err != nil {
-		what := cut(safeMessage(err.Error()), 200)
-		return ailment{"ARCHIVE FAILING: " + what + tell, "failing: " + what}
-	}
 	if at, why := a.lastFailure(); at != "" {
 		since, what := localTime(number(at)), cut(safeMessage(why), 150)
 		return ailment{fmt.Sprintf("ARCHIVE FAILING since %s: %s. Tell the user in one line; the details are in: %s status", since, what, a.self),
 			"failing since " + since + ": " + what}
+	}
+	// Of another version, runs refuse it. With no config at all they fail, and say so
+	// above.
+	if exists(a.home + "/config") {
+		if err := a.checkFormat(); err != nil {
+			what := cut(safeMessage(err.Error()), 200)
+			return ailment{"ARCHIVE FAILING: " + what + tell, "failing: " + what}
+		}
 	}
 	// The copy, only when the archive itself has nothing to say.
 	if a.copyIsSet() && a.stepField("remote", "state") == "fail" {
