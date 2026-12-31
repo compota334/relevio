@@ -103,8 +103,11 @@ func runIndex(out *bufio.Writer, args []string) error {
 }
 
 // publishes reads relevio.publishIndex as git reads a yes or no.
-func (r *repo) publishes() bool {
-	value := strings.ToLower(r.config["relevio.publishindex"])
+func (r *repo) publishes() bool { return r.isOn("relevio.publishindex") }
+
+// isOn reads a setting as git reads a yes or no. Git gives its name in lower case.
+func (r *repo) isOn(key string) bool {
+	value := strings.ToLower(r.config[key])
 	n, err := strconv.Atoi(value)
 	return value == "true" || value == "yes" || value == "on" || (err == nil && n != 0)
 }

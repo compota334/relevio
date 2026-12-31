@@ -146,6 +146,21 @@ message that triggers it, never earlier**. The agent cannot anticipate a
 close-out it has never heard of, so it works at full speed until the moment
 the hook actually asks for something.
 
+### What relevio says to you
+
+relevio speaks to the agent all the time, and to you three times, always in the chat and
+through the agent, because that is where you are:
+
+- **the first time**, it introduces itself: what is on in this project and what to say to
+  turn on the rest. In your next projects it only shows how each one is;
+- **after an update**, what changed since the version you had, with what you have to do
+  first. Skipped versions are added up;
+- **when you ask** "what is relevio?" or how to use a part of it.
+
+The agent takes it from `relevio-welcome.sh`, which looks up what is on each time. That it
+was shown is written down in the clone, inside `.git`, and in relevio's cache folder on this
+computer. A session that works alone does not show it: it waits for you.
+
 ### When you leave it working alone
 
 Tell the agent that you are leaving and that it should go on. It runs
