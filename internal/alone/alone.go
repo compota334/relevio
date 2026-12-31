@@ -100,7 +100,7 @@ func Look(dir string) string {
 			fmt.Fprintf(h, "%s\x00", commit) // a commit on no branch counts too
 		}
 		if top, is := strings.CutPrefix(field, "worktree "); is {
-			for _, file := range Changed(top) {
+			for _, file := range changed(top) {
 				fmt.Fprintf(h, "%s\x00", file)
 				if info, err := os.Lstat(filepath.Join(top, filepath.FromSlash(file[3:]))); err == nil {
 					fmt.Fprintf(h, "%d %d\x00", info.Size(), info.ModTime().UnixNano())
@@ -111,11 +111,12 @@ func Look(dir string) string {
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
-// Changed lists the uncommitted files of a folder that is the top of a checkout,
+// changed lists the uncommitted files of a folder that is the top of a checkout,
 // each after git's two letters and a space.
-func Changed(top string) []string {
-	// With no lock, because another session may be working there. Every file by its name: a new folder is otherwise one entry, whatever happens
-	// inside it. And no renames, so that each entry is one path.
+func changed(top string) []string {
+	// With no lock, because another session may be working there. Every file by its
+	// name: a new folder is otherwise one entry, whatever happens inside it. And no
+	// renames, so that each entry is one path.
 	out, err := base.GitBytes(top, nil, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--no-renames", "-z")
 	if err != nil {
 		return nil // a folder that was deleted by hand

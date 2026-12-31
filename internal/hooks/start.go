@@ -153,9 +153,6 @@ func (o *opening) core(first, where, subagent string) error {
 		}
 	}
 	prune(marksDir(), 2) // only read during their own session
-	if state, err := base.StateDir(o.project); err == nil {
-		prune(state+"/alone", 30) // as long as the records of the sessions
-	}
 
 	var blocks []string
 	for _, block := range []string{
@@ -233,7 +230,7 @@ func closedBy(project, session string) string {
 	// In batches: a command line has a length limit, and Windows' is short.
 	for batch := range slices.Chunk(base.Words(refs), 200) {
 		args := append([]string{"-c", "grep.lineNumber=false", "-c", "grep.column=false",
-			"grep", "--no-color", "-z", "^Resume:"}, batch...)
+			"grep", "--no-color", "-G", "-z", "-e", "^Resume:"}, batch...)
 		// The error is not read: git also fails when nothing matches.
 		out, _ := base.GitBytes(project, nil, append(args, "--", "docs/handoff/")...)
 		for line := range strings.Lines(string(out)) {
@@ -273,6 +270,7 @@ func (o *opening) recordStart() string {
 	dir := state + "/sessions"
 	// A month covers a session resumed weeks later.
 	prune(dir, 30)
+	prune(state+"/alone", 30)
 	if isFile(dir + "/" + o.session) {
 		return line
 	}

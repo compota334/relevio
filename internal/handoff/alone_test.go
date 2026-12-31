@@ -89,7 +89,7 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	pushed()
 	put("new/a.txt", "x")
 	put("new/b.txt", "x")
-	end("new files", "2 uncommitted file(s)")
+	end("new files", "1 uncommitted file(s) or new folder(s)")
 	if err := os.RemoveAll("new"); err != nil {
 		t.Fatal(err)
 	}
@@ -145,6 +145,19 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	if got := run("off"); !strings.Contains(got, "OFF for this session") {
 		t.Errorf("it cannot be turned off: %q", got)
 	}
+
+	// A git that cannot answer is never "nothing is missing".
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-1")
+	git("reset", "-q", "--hard", "HEAD~1")
+	run("on")
+	index, err := os.ReadFile(".git/index")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(".git/index", "broken")
+	end("git cannot read what is not committed", "git could not say what is not committed")
+	put(".git/index", string(index))
+	end("and it can again", ended)
 
 	if got := run("end", "--as-is", "--other"); !strings.Contains(got, "usage:") {
 		t.Errorf("an unknown option was taken: %q", got)

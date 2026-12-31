@@ -267,7 +267,7 @@ func (m *meter) band(name string, pct int64, soft, hard string) string {
 	free := num(max(m.limit-m.used, 0))
 	count := num(pct) + "% of your context window used: " + num(m.used) + " of " + num(m.limit) + " tokens, "
 	still := "CONTEXT: " + count + free + " still free"
-	m.reported, m.stop = name != "g99", name == "g99"
+	m.reported, m.stop = true, name == "g99"
 	switch name {
 	case "":
 		return ""

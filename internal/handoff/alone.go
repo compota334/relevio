@@ -98,14 +98,21 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	if err != nil {
 		return "this folder is not inside a git checkout: run it from the one you worked in", nil
 	}
-	if n := len(alone.Changed(top)); n > 0 {
-		add("%d uncommitted file(s) in %s: commit yours", n, base.Printable(top))
+	// A question git does not answer is never taken for "nothing is missing".
+	unknown := func(what string, err error) { add("git could not say %s: %v", what, err) }
+	if files, err := changedIn(top); err != nil {
+		unknown("what is not committed", err)
+	} else if len(files) > 0 {
+		add("%d uncommitted file(s) or new folder(s) in %s: commit yours", len(files), base.Printable(top))
 	}
 	if lines := runningLines(func(p base.Launched) bool { return p.Session == session }); len(lines) > 0 {
 		add("still running, with nobody to watch it: stop it, or name it in the handoff (%s)\n  %s", base.HandOver, strings.Join(lines, "\n  "))
 	}
 	// By its Resume line: two branches can hold different handoffs under one name.
-	files, _ := base.GitBytes(top, nil, "grep", "--no-color", "-G", "-l", "-z", "-e", "^Resume:.*"+session, "HEAD", "--", folder+"/")
+	files, err := base.GitBytes(top, nil, "grep", "--no-color", "-G", "-l", "-z", "-e", "^Resume:.*"+session, "HEAD", "--", folder+"/")
+	if err != nil && base.ExitCode(err) != 1 { // 1 is "no match"
+		return fmt.Sprintf("git could not search the handoffs: %v", err), nil
+	}
 	args := []string{"--literal-pathspecs", "log", "-1", "--format=%H %ct", "HEAD", "--"}
 	named := len(args)
 	for file := range strings.SplitSeq(string(files), "\x00") {
@@ -116,7 +123,10 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	if len(args) == named {
 		return "no handoff committed on this branch names this session: write it, or go to the folder where you committed it", nil
 	}
-	last, _ := base.Git(top, args...)
+	last, err := base.Git(top, args...)
+	if err != nil || last == "" {
+		return fmt.Sprintf("git could not say when the handoff was committed: %v", err), nil
+	}
 	commit, at, _ := strings.Cut(last, " ")
 	if when, _ := strconv.ParseInt(at, 10, 64); when < since {
 		add("the handoff is from before you began to work alone: bring it up to date")
@@ -126,13 +136,19 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	_, me, _ := strings.Cut(ident, "<")
 	if me, _, _ = strings.Cut(me, ">"); me != "" {
 		// Merges, and what others commit on a shared branch, are not its work.
-		later, _ := base.Git(top, "log", "--no-merges", "--format=%ce", "HEAD", "^"+commit)
-		if slices.Contains(strings.Split(later, "\n"), me) {
+		later, err := base.Git(top, "log", "--no-merges", "--format=%ce", "HEAD", "^"+commit)
+		if err != nil {
+			unknown("what was committed after the handoff", err)
+		} else if slices.Contains(strings.Split(later, "\n"), me) {
 			add("there are commits after the handoff: bring it up to date")
 		}
 	}
-	if remotes, _ := base.Git(top, "remote"); remotes != "" {
-		if sent, _ := base.Git(top, "for-each-ref", "--contains", commit, "--format=%(refname)", "refs/remotes"); sent == "" {
+	if remotes, err := base.Git(top, "remote"); err != nil {
+		unknown("whether there is a remote", err)
+	} else if remotes != "" {
+		if sent, err := base.Git(top, "for-each-ref", "--contains", commit, "--format=%(refname)", "refs/remotes"); err != nil {
+			unknown("whether the handoff is on the remote", err)
+		} else if sent == "" {
 			add("the handoff is not on the remote: push it")
 		}
 	}

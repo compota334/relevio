@@ -2,7 +2,6 @@ package base
 
 import (
 	"regexp"
-	"slices"
 	"time"
 )
 
@@ -19,11 +18,6 @@ type Launched struct {
 	Folder  string
 	Age     time.Duration
 	Session string
-}
-
-// LaunchedBy is what one session left running.
-func LaunchedBy(session string) []Launched {
-	return slices.DeleteFunc(LaunchedBySessions(), func(p Launched) bool { return p.Session != session })
 }
 
 // SessionID is the form of a session's id, checked before it becomes a file name.
