@@ -201,6 +201,15 @@ func TestNoHandoffIsHiddenInSilence(t *testing.T) {
 			p.put(a, good)
 			p.commit()
 		}, []string{a}, "1 older copy superseded"},
+		{"an old branch with a name relevio refused, which main corrected", func(p project) {
+			p.put("2026-09-30_día.md", good)
+			p.commit()
+			p.git("branch", "stale")
+			p.remove("2026-09-30_día.md")
+			p.put(b, good)
+			p.commit()
+			p.git("switch", "-q", "stale")
+		}, []string{b}, "1 older copy superseded"},
 		{"a broken one main dropped, and its session is nowhere else", func(p project) {
 			p.put("x.txt", "")
 			p.put(a, broken)
