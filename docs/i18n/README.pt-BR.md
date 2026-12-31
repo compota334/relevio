@@ -114,7 +114,7 @@ para usá-lo no ZCode ou no Codex: [docs/install.md](../install.md).
   e para de trocar as longas por um resumo. O relevio avisa quando muda esses hábitos. São quatro
   linhas em `~/.claude/settings.json`, que continuam lá se você desinstalar:
   [quais são](../reference.md#claude-codes-automatic-compaction-is-turned-off).
-- **Uma conversa que enche para** em vez de ser resumida. É por isso que o agente é orientado a
+- **Quando uma conversa enche, ela para** em vez de ser resumida. É por isso que o agente é orientado a
   escrever o handoff bem antes. Você ainda pode digitar `/compact` quando quiser.
 - **Um programa de cerca de 7 MB**, baixado das releases deste repositório e usado só se a
   impressão digital (checksum) dele for a publicada.

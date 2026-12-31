@@ -154,7 +154,7 @@ Claude Code o la herramienta que ya uses. relevio evita que se pierda lo que sab
 
 ## Cuándo no es para ti
 
-- Tus sesiones son cortas y no tienen relación entre sí: no hay nada que pasar.
+- Tus sesiones son cortas y no tienen relación entre sí: no hay nada que traspasar.
 - Quieres que una misma conversación siga sola cuando se llena: relevio desactiva a propósito el
   resumen automático y empieza una sesión nueva a partir del handoff.
 - Quieres algo que lance y dirija una flota de agentes: relevio no lo hace.
