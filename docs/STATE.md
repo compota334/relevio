@@ -15,6 +15,7 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5
 | ID | What | Owner | Branch | Next step | Due | Read |
 |---|---|---|---|---|---|---|
 | R-23 | Presentar relevio por lo que resuelve, con todo el sitio en ocho idiomas (portada, índice y once artículos), y lo que leen los buscadores y los agentes de IA | quien tenga el mando | positioning | PR a main. NICO decide el merge. Después, cambiar la descripción y los temas del repo en GitHub, y subir la imagen a mano | - | - |
+| R-25 | Entrar al directorio de plugins de Claude. Primero, retirar el envío viejo de julio y usar "Validate" en el portal, que no envía nada | quien tenga el mando | directory | Subir la rama al PR 40. Después, NICO abre el portal | - | - |
 | R-21 | Codex y ZCode: probarlos de verdad y achicar lo que falta ahí; un modo básico para cualquier agente con AGENTS.md | nadie | - | Codex primero. Diseño en el handoff | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-16 | Avisar antes de borrar algo que el proyecto usa, `relevio check` para el CI, e índice publicado en todo el equipo | nadie | - | Diseño en la sección 4 del blueprint | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
 | R-02 | Panel en el chat y al costado, con datos medidos | quien tenga el mando | panel | Hecho, revisado y subido. Traerle la 0.33.0. Falta que NICO lo pruebe. Iría en la 0.34.0 | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
@@ -32,7 +33,8 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5
 | R-19 | ¿Te gusta el panel, probado con datos reales? ¿Se abre solo cuando hay un orquestador? | Sí a todo | Está en la rama panel | 2026-12-31 |
 | R-22 | ¿Alguien que hable chino, japonés, coreano, ruso o ucraniano puede leer su traducción? | Sí, antes de difundirla | Revisadas por otro agente, no por una persona | 2026-12-31 |
 | R-24 | ¿Hacemos que un equipo comparta conversaciones cifradas? Hoy no existe: `pull` se niega si la computadora ya tiene su archivo | Sí, eligiendo cuál y para quién, nunca todas solas | El sitio dice que no se comparten | 2026-12-31 |
-| R-07 | ¿Borro las ramas y carpetas de trabajo ya mergeadas? | Sí, mostrando la lista antes | Quedan | 2026-12-30 |
+| R-26 | ¿Cambio el nombre "modo equipo"? Confunde: "equipo" suena a personas y es de agentes | Sí, "modo orquestador", en la 0.34.0 junto con el panel | La página ya lo separa y lo aclara | 2026-12-31 |
+| R-07 | ¿Borro las 44 ramas de GitHub que ya están en main? | Sí: no se pierde ningún cambio. Quedarían main, positioning, panel y ci-probe, que tiene 2 commits propios | Quedan | 2026-12-30 |
 | R-08 | Un proyecto sin remoto y con varias ramas propone como principal la rama en la que uno está, aunque exista `main`. ¿Tomo `main`? | Sí | Queda como está | 2026-12-30 |
 
 ## In force
