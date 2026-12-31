@@ -54,10 +54,11 @@ header h1{color:var(--text);font-size:clamp(28px,4.6vw,42px);line-height:1.2;let
 table{width:100%;border-collapse:collapse;margin:14px 0;font-size:16px;line-height:1.5}
 th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-size:14px;font-weight:600}
-td strong{color:var(--text)}
+td strong,th strong{color:var(--text)}
+tbody th{color:var(--soft);font-size:inherit;font-weight:400}
 @media (max-width:640px){
 thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 tr{display:block;margin:0 0 14px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
-td{display:block;border:0;padding:4px 0}
-td:not([data-label=""])::before{content:attr(data-label);display:block;color:var(--muted);font-size:13px}
+td,tbody th{display:block;border:0;padding:4px 0}
+tbody td::before{content:attr(data-label);display:block;color:var(--muted);font-size:13px}
 }

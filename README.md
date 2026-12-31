@@ -13,9 +13,9 @@ English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.p
 
 | Today | With relevio |
 |---|---|
-| Each session starts from zero, and you explain your project again | It reads the note the last session left, and tells you where things stood |
+| Each session begins without knowing where the last one stopped, and you explain it again | It reads the note the last session left, and tells you where things stood |
 | A long conversation is replaced by a summary, and what you agreed gets lost | Nothing is summarized on its own. Before the conversation is full, the agent writes down what matters, and you open a new one that goes on from there |
-| Claude Code deletes conversations from the terminal after 30 days | They stay. An encrypted backup can bring back one that is lost |
+| Claude Code deletes conversations from the terminal after 30 days | That deletion is turned off. If one is lost anyway, because of a bug or a broken disk, an encrypted backup can bring it back |
 | Two people, or two agents, change the same files without knowing | Before its first edit, the agent looks for other branches with commits on those files, and tells you |
 | You leave, and the agent stops at the first question | It goes on with what it can, and keeps its questions for you, together |
 
@@ -30,13 +30,14 @@ English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.p
 - **An encrypted backup of your chats** (optional). Say "set up the encrypted copy". It
   starts with the conversations you already have, and adds each new one when its session ends.
   All of it is encrypted on your computer. You choose if a copy also goes to your own Google
-  Drive, Dropbox, Backblaze B2 or S3, with even the names encrypted, and you can bring it all
+  Drive, Dropbox, Backblaze B2 or S3 (through a synced folder, or with `rclone`, a free program), with even the names encrypted, and you can bring it all
   back on a new computer. There are two keys, a passphrase and a recovery key, and only you
   have them: if you lose both, nobody can open it. [How it works](docs/archive.md).
 - **One history for the whole team.** Handoffs travel with the code, in git. Once yours is pushed,
   a teammate can go on from where your session stopped. Ask for the team board and you see each
-  open branch: who, what and how far. The warning about files sees what was committed on other
-  branches. It does not see work without a commit, or two agents on the same branch. [For teams](docs/teams.md).
+  open branch that has a handoff: who, what and how far. The warning about files sees the
+  commits of this computer and those already pushed. It does not see work without a commit, a
+  teammate's commits that were not pushed, or two agents on the same branch. [For teams](docs/teams.md).
 - **Team mode, for an agent that leads others.** One more file says where the whole project
   stands: what is open, who leads, what was decided and what waits for you. relevio tells
   you which lines are out of date. People who work each on their own do not need it. [Two ways to work](#two-ways-to-work).
@@ -47,7 +48,7 @@ English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.p
 
 ## What a handoff looks like
 
-A real one from this project, shortened and translated:
+Real lines from this project, shortened and translated:
 
 > **Pending, in order**
 > 1. A project with no GitHub remote: the first `/kickoff` stops and asks for the main
@@ -65,11 +66,11 @@ You can read it, correct it, and review it in a pull request like any other file
 |---|---|---|---|
 | **Handoffs and project state** | In your repo: `docs/handoff/` and `docs/STATE.md` | Whoever can read the repo. **In a public repo, everybody** | No |
 | **Full conversations** | On your computer, where Claude Code keeps them | You | No |
-| **Encrypted backup** (optional) | On your computer, and in your own cloud if you want | Only someone with your keys | Yes |
+| **Encrypted backup** (optional) | On your computer, and in your own cloud if you want | Only someone with your keys | Yes. On your computer, a list of folder names and sizes is not |
 
 relevio does not share conversations between people: a teammate gets the handoff, and not the
-chat. It has no server and no account, and sends your code and conversations to nobody. It goes
-online to fetch from your own remotes, to see if there is a new version, and to download its
+chat. It has no server and no account, and sends your code and conversations to nobody. Out of the box, it goes
+online only to fetch from your own remotes, to see if there is a new version, and to download its
 program once per version. [More](docs/faq.md#does-it-send-my-code-or-conversations-anywhere).
 
 ## Quick start
@@ -109,13 +110,16 @@ the main one. To share relevio in one repo with other people, or to use it on ZC
 - **Two habits of Claude Code, for all your projects:** it stops deleting old conversations,
   and it stops replacing long ones with a summary. relevio tells you when it changes them. They
   are four lines in `~/.claude/settings.json`, which stay if you uninstall:
-  [which ones](docs/reference.md#claude-codes-automatic-compaction-is-turned-off).
+  [which ones](docs/reference.md#claude-codes-automatic-compaction-is-turned-off). If your
+  company manages those settings, the company's win.
 - **A full conversation stops** instead of being summarized. That is why the agent is told to
   write the handoff well before. You can still type `/compact` when you want.
 - **A program of about 7 MB**, downloaded from this repo's releases and used only if its
   fingerprint is the published one.
 - **Commits in your repo:** the agent commits each handoff and pushes it with your work.
-  In a client's repo, or if you want them only for you, [install it in private mode](docs/install.md#option-2-script-installer-one-repo-shared-with-your-team).
+  In a client's repo, or if you want them only for you, do not install the plugin: use the
+  [script installer with `--private`](docs/install.md#option-2-script-installer-one-repo-shared-with-your-team),
+  which keeps them out of git with a few lines in `.gitignore`. Never both in one project.
 - **To take it out:** `claude plugin uninstall relevio@relevio`. Your handoffs and your backup
   stay. relevio is free and open source, under the MIT license.
 
@@ -123,7 +127,7 @@ the main one. To share relevio in one repo with other people, or to use it on ZC
 
 | | What it is for | What relevio adds |
 |---|---|---|
-| **CLAUDE.md and auto memory** | Rules and preferences that are always true | Where the work stands today. Use both |
+| **CLAUDE.md and auto memory** | Rules, preferences and lasting facts about the project | Where the work stands today. Use both |
 | **`claude --resume`** | Reopening one conversation, on the computer that has it | A note that any session or teammate can start from. And the conversation is still there to resume |
 | **claude-mem and other memory tools** | Recording everything on their own, and searching it | One note, written by who did the work, that you can check. It has no search over everything |
 

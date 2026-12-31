@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md c88b9e7eec7b. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md 0878694caaf8. If they differ, the English one is right. -->
 # Preguntas frecuentes sobre relevio
 
 Parte de la documentación de [relevio](README.es.md). El sitio web usa esta página tal como está.
@@ -21,7 +21,8 @@ copia de cada una.
 Con relevio, di "configura la copia cifrada". Empieza con las que ya
 tienes, y agrega cada nueva cuando termina su sesión. Se cifran en tu
 computadora y se guardan en `~/.relevio/`. Si quieres, también va
-una copia a tu propio Google Drive, Dropbox, Backblaze B2 o S3. Escribes dos claves, una sola vez,
+una copia a tu propio Google Drive, Dropbox, Backblaze B2 o S3: a través de una carpeta que alguno de ellos
+ya sincroniza, o con `rclone`, un programa gratuito. Escribes dos claves, una sola vez,
 en tu propia terminal: una frase de contraseña para el día a día, y una clave de recuperación por si la olvidas. Si
 pierdes las dos, nadie puede abrir la copia, ni siquiera relevio. Una conversación perdida vuelve
 con un solo comando, y `claude --resume` la abre otra vez. Es opcional y está desactivada hasta que la pidas

@@ -5,16 +5,16 @@
 
 Updated: 2026-12-31
 Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. Qué es y cómo se usa: `README.md`
-Goal: el README en ocho idiomas y los artículos, y después el panel en la 0.34.0. Publicada la 0.33.0
+Goal: presentar relevio por lo que resuelve, y después el panel en la 0.34.0. Publicada la 0.33.0, con el sitio en ocho idiomas
 In charge: 31-12-26 relevio 0330 publicada, idiomas y panel (claude --resume cdfd6d43-8c38-4e81-b2d3-4947ceea9758)
 Read first: 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md
-Taken in: 64396f807f97e7f2b62bdc57ca3bf7334426c9a1, 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md@eeaa7330ed8d
+Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5
 
 ## Open work
 
 | ID | What | Owner | Branch | Next step | Due | Read |
 |---|---|---|---|---|---|---|
-| R-20 | README y sitio en ocho idiomas, y tres artículos sobre varios agentes | quien tenga el mando | languages | PR propio a main. NICO decide el merge | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
+| R-23 | Presentar relevio por lo que resuelve: README, sitio, preguntas, un artículo y lo que leen los agentes de IA | quien tenga el mando | positioning | PR a main. NICO decide el merge. Después, cambiar la descripción y los temas del repo en GitHub, y subir la imagen a mano | - | - |
 | R-21 | Codex y ZCode: probarlos de verdad y achicar lo que falta ahí; un modo básico para cualquier agente con AGENTS.md | nadie | - | Codex primero. Diseño en el handoff | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-16 | Avisar antes de borrar algo que el proyecto usa, `relevio check` para el CI, e índice publicado en todo el equipo | nadie | - | Diseño en la sección 4 del blueprint | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
 | R-02 | Panel en el chat y al costado, con datos medidos | quien tenga el mando | panel | Hecho, revisado y subido. Traerle la 0.33.0. Falta que NICO lo pruebe. Iría en la 0.34.0 | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
@@ -31,6 +31,7 @@ Taken in: 64396f807f97e7f2b62bdc57ca3bf7334426c9a1, 2026-12-31_relevio-0330-list
 | R-18 | ¿Agrego un comando `/relevio`, además de poder preguntar "¿qué es relevio?"? | Sí | Sin comando | 2026-12-31 |
 | R-19 | ¿Te gusta el panel, probado con datos reales? ¿Se abre solo cuando hay un orquestador? | Sí a todo | Está en la rama panel | 2026-12-31 |
 | R-22 | ¿Alguien que hable chino, japonés, coreano, ruso o ucraniano puede leer su traducción? | Sí, antes de difundirla | Revisadas por otro agente, no por una persona | 2026-12-31 |
+| R-24 | ¿Hacemos que un equipo comparta conversaciones cifradas? Hoy no existe: `pull` se niega si la computadora ya tiene su archivo | Sí, eligiendo cuál y para quién, nunca todas solas | El sitio dice que no se comparten | 2026-12-31 |
 | R-07 | ¿Borro las ramas y carpetas de trabajo ya mergeadas? | Sí, mostrando la lista antes | Quedan | 2026-12-30 |
 | R-08 | Un proyecto sin remoto y con varias ramas propone como principal la rama en la que uno está, aunque exista `main`. ¿Tomo `main`? | Sí | Queda como está | 2026-12-30 |
 
@@ -38,7 +39,7 @@ Taken in: 64396f807f97e7f2b62bdc57ca3bf7334426c9a1, 2026-12-31_relevio-0330-list
 
 | What | Since | Source |
 |---|---|---|
-| relevio se presenta como "la memoria compartida de tu equipo de agentes", y no como un framework | 2026-12-31 | A esa pregunta, NICO: "Sí, con esa idea" |
+| relevio se presenta como memoria compartida, y no como un framework. La primera frase habla del problema que resuelve, y no solo de equipos de agentes | 2026-12-31 | NICO: "relevio es mucho mas de lo que la pagina dice y su descripcion es muy pobre. arregla eso" |
 | El panel usa piezas de tamaño fijo, con estilo de cajas, y se conecta a datos medidos | 2026-12-31 | NICO: "Sí, piezas fijas", "b- cajas." y "Sí, conectalo" |
 | No se publica, mergea ni abre un PR sin el OK de NICO, versión por versión | 2026-12-30 | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
 | NICO actualiza relevio en sus proyectos, uno por uno. Desde acá no se tocan | 2026-12-31 | NICO: "yo los actualizare por mi cuneta uuno por uno" |

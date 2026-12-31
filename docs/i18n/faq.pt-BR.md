@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md c88b9e7eec7b. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md 0878694caaf8. If they differ, the English one is right. -->
 # Perguntas frequentes sobre o relevio
 
 Parte da documentação do [relevio](README.pt-BR.md). O site usa esta página como ela está.
@@ -20,7 +20,8 @@ um [histórico criptografado](../archive.md) que guarda uma cópia de cada uma.
 Com o relevio, diga "configure a cópia criptografada". Ele começa pelas que você já tem e
 adiciona cada nova quando a sessão dela termina. Elas são criptografadas no seu
 computador e guardadas em `~/.relevio/`. Se você quiser, uma
-cópia vai também para o seu próprio Google Drive, Dropbox, Backblaze B2 ou S3. Você digita duas
+cópia vai também para o seu próprio Google Drive, Dropbox, Backblaze B2 ou S3: por uma pasta que um deles
+já sincroniza, ou com `rclone`, um programa gratuito. Você digita duas
 chaves, uma única vez, no seu próprio terminal: uma frase secreta para o dia a dia e uma chave de
 recuperação para o caso de você esquecê-la. Se você perder as duas, ninguém consegue abrir o
 backup, nem o próprio relevio. Uma conversa perdida volta com um comando, e `claude --resume` a

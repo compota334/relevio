@@ -20,7 +20,8 @@ copy of each one.
 With relevio, say "set up the encrypted copy". It starts with the ones you
 already have, and adds each new one when its session ends. They are encrypted on your
 computer and kept in `~/.relevio/`. If you want, a
-copy also goes to your own Google Drive, Dropbox, Backblaze B2 or S3. You type two keys, once,
+copy also goes to your own Google Drive, Dropbox, Backblaze B2 or S3: through a folder that one of them
+already syncs, or with `rclone`, a free program. You type two keys, once,
 in your own terminal: a passphrase for every day, and a recovery key in case you forget it. If
 you lose both, nobody can open the backup, relevio included. A lost conversation comes back
 with one command, and `claude --resume` opens it again. It is optional and off until you ask

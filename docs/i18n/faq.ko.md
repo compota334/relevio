@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md c88b9e7eec7b. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md 0878694caaf8. If they differ, the English one is right. -->
 # 자주 묻는 질문
 
 [relevio](README.ko.md) 문서의 일부입니다. 웹사이트는 이 페이지를 그대로 가져다 씁니다.
@@ -19,7 +19,8 @@ Claude Code는 `cleanupPeriodDays`보다 오래된 대화를 모두 지웁니다
 
 relevio를 쓴다면 "암호화 사본 설정해 줘"라고 말하세요. 이미 있는 대화부터 시작해서, 새 대화는
 세션이 끝날 때마다 추가합니다. 대화는 내 컴퓨터에서 암호화되어 `~/.relevio/`에 보관됩니다.
-원하면 내 Google Drive, Dropbox, Backblaze B2 또는 S3에도 사본을 보냅니다. 키 두 개를 내
+원하면 내 Google Drive, Dropbox, Backblaze B2 또는 S3에도 사본을 보냅니다. 그중 하나가 이미 동기화하는 폴더를
+통하거나, 무료 프로그램인 `rclone`을 사용합니다. 키 두 개를 내
 터미널에서 한 번만 입력합니다. 평소에 쓰는 암호 문구와, 그것을 잊었을 때를 위한 복구 키입니다.
 둘 다 잃어버리면 relevio를 포함해 아무도 백업을 열 수 없습니다. 잃어버린 대화는 명령 하나로
 되돌아오고, `claude --resume`으로 다시 열 수 있습니다. 선택 사항이며, 요청하기 전까지는 꺼져

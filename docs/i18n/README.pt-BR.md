@@ -1,4 +1,4 @@
-<!-- Translated from README.md 8439fafc331d. If they differ, the English one is right. -->
+<!-- Translated from README.md cd73313b5f22. If they differ, the English one is right. -->
 # relevio
 
 **Memória compartilhada para o Claude Code.** No fim de cada sessão, o agente escreve o que foi
@@ -14,9 +14,9 @@ e guarda todas as conversas, com um backup criptografado se você quiser.
 
 | Hoje | Com o relevio |
 |---|---|
-| Toda sessão começa do zero, e você explica seu projeto de novo | Ela lê a anotação que a última sessão deixou e diz a você em que pé as coisas estavam |
+| Toda sessão começa sem saber onde a anterior parou, e você explica de novo | Ela lê a anotação que a última sessão deixou e diz a você em que pé as coisas estavam |
 | Uma conversa longa é trocada por um resumo, e o que vocês combinaram se perde | Nada é resumido automaticamente. Antes de a conversa encher, o agente escreve o que importa, e você abre uma nova que continua dali |
-| O Claude Code apaga as conversas do terminal depois de 30 dias | Elas ficam. Um backup criptografado pode trazer de volta uma que se perdeu |
+| O Claude Code apaga as conversas do terminal depois de 30 dias | Essa exclusão é desativada. Se uma se perder mesmo assim, por um bug ou um disco quebrado, um backup criptografado pode trazê-la de volta |
 | Duas pessoas, ou dois agentes, mudam os mesmos arquivos sem saber | Antes da primeira edição, o agente procura outras branches com commits nesses arquivos e avisa você |
 | Você sai, e o agente para na primeira pergunta | Ele continua com o que consegue e guarda as perguntas para você, todas juntas |
 
@@ -31,15 +31,16 @@ e guarda todas as conversas, com um backup criptografado se você quiser.
 - **Um backup criptografado das suas conversas** (opcional). Diga "configure a cópia
   criptografada". Ele começa pelas conversas que você já tem e adiciona cada nova quando a sessão
   dela termina. Tudo é criptografado no seu computador. Você escolhe se uma cópia vai também para o
-  seu próprio Google Drive, Dropbox, Backblaze B2 ou S3, com até os nomes criptografados, e pode
-  trazer tudo de volta em um computador novo. São duas chaves, uma frase secreta e uma chave de
+  seu próprio Google Drive, Dropbox, Backblaze B2 ou S3 (por uma pasta sincronizada, ou com `rclone`, um programa gratuito),
+  com até os nomes criptografados, e pode trazer tudo de volta em um computador novo. São duas chaves, uma frase secreta e uma chave de
   recuperação, e só você as tem: se você perder as duas, ninguém consegue abrir.
   [Como funciona](../archive.md).
 - **Um só histórico para a equipe inteira.** Os handoffs viajam com o código, no git. Depois que o
   seu for enviado (push), alguém da equipe pode continuar de onde a sua sessão parou. Peça o quadro
-  da equipe e você vê cada branch aberta: quem, o quê e até onde chegou. O aviso sobre arquivos
-  enxerga o que recebeu commit em outras branches. Ele não enxerga trabalho sem commit, nem dois
-  agentes na mesma branch. [Para equipes](../teams.md).
+  da equipe e você vê cada branch aberta que tem um handoff: quem, o quê e até onde chegou. O aviso sobre
+  arquivos enxerga os commits deste computador e os que já foram enviados (push). Ele não enxerga
+  trabalho sem commit, commits de alguém da equipe que não foram enviados, nem dois agentes na
+  mesma branch. [Para equipes](../teams.md).
 - **Modo equipe, para um agente que lidera outros.** Mais um arquivo diz em que pé está o projeto
   inteiro: o que está aberto, quem lidera, o que foi decidido e o que depende de você. O relevio
   diz quais linhas estão desatualizadas. Pessoas que trabalham cada uma por conta própria não
@@ -51,7 +52,7 @@ e guarda todas as conversas, com um backup criptografado se você quiser.
 
 ## Como é um handoff
 
-Um exemplo real deste projeto, resumido e traduzido:
+Linhas reais deste projeto, resumidas e traduzidas:
 
 > **Pendente, em ordem**
 > 1. Um projeto sem remoto no GitHub: o primeiro `/kickoff` para e pergunta qual é a branch
@@ -69,11 +70,11 @@ Você pode ler, corrigir e revisar o handoff em um pull request, como qualquer o
 |---|---|---|---|
 | **Handoffs e estado do projeto** | No seu repositório: `docs/handoff/` e `docs/STATE.md` | Quem puder ler o repositório. **Em um repositório público, todo mundo** | Não |
 | **Conversas completas** | No seu computador, onde o Claude Code as guarda | Você | Não |
-| **Backup criptografado** (opcional) | No seu computador, e na sua própria nuvem se você quiser | Só quem tiver as suas chaves | Sim |
+| **Backup criptografado** (opcional) | No seu computador, e na sua própria nuvem se você quiser | Só quem tiver as suas chaves | Sim. No seu computador, uma lista de nomes e tamanhos de pastas não é |
 
 O relevio não compartilha conversas entre pessoas: alguém da equipe recebe o handoff, e não a
-conversa. Ele não tem servidor nem conta, e não envia seu código nem suas conversas a ninguém. Ele
-acessa a internet para fazer fetch dos seus próprios remotos, para ver se há uma versão nova e para
+conversa. Ele não tem servidor nem conta, e não envia seu código nem suas conversas a ninguém. Por
+padrão, ele acessa a internet só para fazer fetch dos seus próprios remotos, para ver se há uma versão nova e para
 baixar o programa dele uma vez por versão. [Mais](faq.pt-BR.md#ele-envia-meu-código-ou-minhas-conversas-para-algum-lugar).
 
 ## Início rápido
@@ -113,14 +114,17 @@ para usá-lo no ZCode ou no Codex: [docs/install.md](../install.md).
 - **Dois hábitos do Claude Code, em todos os seus projetos:** ele para de apagar conversas antigas
   e para de trocar as longas por um resumo. O relevio avisa quando muda esses hábitos. São quatro
   linhas em `~/.claude/settings.json`, que continuam lá se você desinstalar:
-  [quais são](../reference.md#claude-codes-automatic-compaction-is-turned-off).
+  [quais são](../reference.md#claude-codes-automatic-compaction-is-turned-off). Se a sua
+  empresa gerencia essas configurações, as da empresa prevalecem.
 - **Quando uma conversa enche, ela para** em vez de ser resumida. É por isso que o agente é orientado a
   escrever o handoff bem antes. Você ainda pode digitar `/compact` quando quiser.
 - **Um programa de cerca de 7 MB**, baixado das releases deste repositório e usado só se a
   impressão digital (checksum) dele for a publicada.
 - **Commits no seu repositório:** o agente faz commit de cada handoff e o envia (push) junto com o
   seu trabalho. No repositório de um cliente, ou se você quiser os handoffs só para você,
-  [instale em modo privado](../install.md#option-2-script-installer-one-repo-shared-with-your-team).
+  não instale o plugin: use o
+  [instalador por script com `--private`](../install.md#option-2-script-installer-one-repo-shared-with-your-team),
+  que os deixa fora do git com algumas linhas no `.gitignore`. Nunca os dois no mesmo projeto.
 - **Para tirar:** `claude plugin uninstall relevio@relevio`. Seus handoffs e seu backup
   ficam. O relevio é gratuito e de código aberto, sob a licença MIT.
 
@@ -128,7 +132,7 @@ para usá-lo no ZCode ou no Codex: [docs/install.md](../install.md).
 
 | | Para que serve | O que o relevio acrescenta |
 |---|---|---|
-| **CLAUDE.md e memória automática** | Regras e preferências que valem sempre | Em que pé está o trabalho hoje. Use os dois |
+| **CLAUDE.md e memória automática** | Regras, preferências e fatos duradouros sobre o projeto | Em que pé está o trabalho hoje. Use os dois |
 | **`claude --resume`** | Reabrir uma conversa, no computador que a tem | Uma anotação da qual qualquer sessão ou pessoa da equipe pode partir. E a conversa continua lá para ser retomada |
 | **claude-mem e outras ferramentas de memória** | Registrar tudo sozinhas e buscar nesses registros | Uma única anotação, escrita por quem fez o trabalho, que você pode conferir. Ele não tem busca em tudo |
 

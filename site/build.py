@@ -119,14 +119,16 @@ def code_block(cmds, lang):
 
 
 def table(rows, source, n):
-    """A Markdown table: its first row is the heading, its first column names each row."""
+    """A Markdown table, whose first row is the heading."""
     cells = [[c.strip() for c in row.strip().strip("|").split("|")] for row in rows]
     if len(cells) < 3 or any(not re.fullmatch(r"-+", c) for c in cells[1]) or len({len(c) for c in cells}) != 1:
         fail("%s line %d: a table needs a heading, a line of dashes and rows of the same width" % (source, n))
-    head = "".join("<th>%s</th>" % inline(c) for c in cells[0])
+    named = cells[0][0] == ""  # no heading over the first column: its cells are the headings of the rows
+    head = "".join('<th scope="col">%s</th>' % inline(c) if c else "<td></td>" for c in cells[0])
     # On a phone each row is a card, and each cell says which column it is.
-    body = "".join("<tr>%s</tr>" % "".join('<td data-label="%s">%s</td>' % (html.escape(plain(h)), inline(c))
-                                           for h, c in zip(cells[0], row)) for row in cells[2:])
+    body = "".join("<tr>%s</tr>" % "".join(
+        '<th scope="row">%s</th>' % inline(c) if named and n == 0 else
+        '<td data-label="%s">%s</td>' % (html.escape(plain(cells[0][n])), inline(c)) for n, c in enumerate(row)) for row in cells[2:])
     return "<table><thead><tr>%s</tr></thead><tbody>%s</tbody></table>" % (head, body)
 
 
@@ -430,6 +432,9 @@ def read_home(lang):
 def home(lang, doc, posts):
     """The home page of a language; `doc` is its read_home()."""
     ui, lead, part, items = UI[lang], doc["lead"], doc["part"], doc["items"]
+    features = [plain(x) for x in re.findall(r"(?m)^- \*\*(.+?)\*\*", "\n".join(part["get"][0]))]
+    if not features:
+        fail("%s: no '- **Name.**' under '%s'" % (translations.file_of("README", lang), ui["get"]))
     faq_html = "\n".join(
         '<section class="q" id="{id}"><h3><a href="#{id}">{q}</a></h3>{a}</section>'
         .format(id=slug(q), q=inline(q), a=answer) for q, answer, _, _ in items)
@@ -439,7 +444,7 @@ def home(lang, doc, posts):
          "name": "relevio", "applicationCategory": "DeveloperApplication", "inLanguage": lang,
          "operatingSystem": "Linux, macOS, Windows", "url": PAGE, "codeRepository": REPO,
          "license": "https://opensource.org/licenses/MIT", "description": plain(lead), "softwareVersion": VERSION,
-         "featureList": [plain(x) for x in re.findall(r"(?m)^- \*\*(.+?)\*\*", "\n".join(part["get"][0]))],
+         "featureList": features,
          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
         {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": lang,
          "mainEntity": [{"@type": "Question", "name": plain(q),

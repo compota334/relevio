@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md c88b9e7eec7b. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md 0878694caaf8. If they differ, the English one is right. -->
 # よくある質問
 
 このページは[relevio](README.ja.md)のドキュメントの一部です。Webサイトにもこの内容がそのまま使われます。
@@ -11,7 +11,7 @@ Claude Codeは、`cleanupPeriodDays`より古い会話をすべて削除しま�
 
 ### Claude Codeの会話をバックアップするには？
 
-relevioを使っているなら、「暗号化コピーを設定して」と言います。すでにある会話から始めて、その後は新しい会話を、そのセッションが終わるたびに追加します。会話はあなたのコンピューター上で暗号化され、`~/.relevio/`に保管されます。希望すれば、自分のGoogle Drive、Dropbox、Backblaze B2、S3にもコピーが送られます。鍵は2つあり、自分のターミナルで一度だけ入力します。毎日使うパスフレーズと、それを忘れたときのための復旧キーです。両方を失うと、relevioを含め、誰もバックアップを開けません。失われた会話は1つのコマンドで戻り、`claude --resume`でまた開けます。これはオプションで、あなたが頼むまではオフです（[詳細](../archive.md)）。
+relevioを使っているなら、「暗号化コピーを設定して」と言います。すでにある会話から始めて、その後は新しい会話を、そのセッションが終わるたびに追加します。会話はあなたのコンピューター上で暗号化され、`~/.relevio/`に保管されます。希望すれば、自分のGoogle Drive、Dropbox、Backblaze B2、S3にもコピーが送られます。どれかがすでに同期しているフォルダー経由か、無料のプログラム`rclone`を使います。鍵は2つあり、自分のターミナルで一度だけ入力します。毎日使うパスフレーズと、それを忘れたときのための復旧キーです。両方を失うと、relevioを含め、誰もバックアップを開けません。失われた会話は1つのコマンドで戻り、`claude --resume`でまた開けます。これはオプションで、あなたが頼むまではオフです（[詳細](../archive.md)）。
 
 ### Claude Codeの自動コンパクト（auto-compact）をオフにするには？
 

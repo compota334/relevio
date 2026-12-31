@@ -1,4 +1,4 @@
-<!-- Translated from README.md 8439fafc331d. If they differ, the English one is right. -->
+<!-- Translated from README.md cd73313b5f22. If they differ, the English one is right. -->
 # relevio
 
 **Memoria compartida para Claude Code.** Al final de cada sesión, el agente escribe en tu repo
@@ -14,9 +14,9 @@ y conserva todas las conversaciones, con una copia cifrada si la quieres.
 
 | Hoy | Con relevio |
 |---|---|
-| Cada sesión empieza de cero, y vuelves a explicar tu proyecto | Lee la nota que dejó la sesión anterior y te dice en qué habían quedado las cosas |
+| Cada sesión empieza sin saber dónde quedó la anterior, y lo vuelves a explicar | Lee la nota que dejó la sesión anterior y te dice en qué habían quedado las cosas |
 | Una conversación larga se reemplaza por un resumen, y se pierde lo que habían acordado | Nada se resume solo. Antes de que la conversación se llene, el agente escribe lo que importa, y tú abres una nueva que sigue desde ahí |
-| Claude Code borra las conversaciones de la terminal a los 30 días | Se quedan. Una copia cifrada puede recuperar una que se haya perdido |
+| Claude Code borra las conversaciones de la terminal a los 30 días | Ese borrado se desactiva. Si aun así se pierde una, por un error o un disco roto, una copia cifrada puede recuperarla |
 | Dos personas, o dos agentes, cambian los mismos archivos sin saberlo | Antes de su primera edición, el agente busca otras ramas con commits en esos archivos, y te avisa |
 | Te vas, y el agente se detiene en la primera pregunta | Sigue con lo que puede, y te guarda sus preguntas, todas juntas |
 
@@ -31,13 +31,14 @@ y conserva todas las conversaciones, con una copia cifrada si la quieres.
 - **Una copia cifrada de tus chats** (opcional). Di "configura la copia cifrada". Empieza
   con las conversaciones que ya tienes, y agrega cada nueva cuando termina su sesión.
   Todo se cifra en tu computadora. Tú eliges si además va una copia a tu propio Google
-  Drive, Dropbox, Backblaze B2 o S3, con hasta los nombres cifrados, y puedes traer todo
+  Drive, Dropbox, Backblaze B2 o S3 (a través de una carpeta sincronizada, o con `rclone`, un programa gratuito), con hasta los nombres cifrados, y puedes traer todo
   de vuelta en una computadora nueva. Hay dos claves, una frase de contraseña y una clave de recuperación, y solo tú
   las tienes: si pierdes las dos, nadie puede abrirla. [Cómo funciona](../archive.md).
 - **Una sola historia para todo el equipo.** Los handoffs viajan con el código, en git. Una vez que hiciste push del tuyo,
   alguien de tu equipo puede seguir desde donde se detuvo tu sesión. Pide el tablero del equipo y ves cada
-  rama abierta: quién, qué y hasta dónde llegó. El aviso sobre archivos ve lo que tiene commit en otras
-  ramas. No ve el trabajo sin commit, ni a dos agentes en la misma rama. [Para equipos](../teams.md).
+  rama abierta que tiene un handoff: quién, qué y hasta dónde llegó. El aviso sobre archivos ve los
+  commits de esta computadora y los que ya tienen push. No ve el trabajo sin commit, los
+  commits de alguien de tu equipo que no tienen push, ni a dos agentes en la misma rama. [Para equipos](../teams.md).
 - **Modo equipo, para un agente que dirige a otros.** Un archivo más dice cómo está el proyecto
   completo: qué sigue abierto, quién dirige, qué se decidió y qué depende de ti. relevio te dice
   qué líneas están desactualizadas. Las personas que trabajan cada una por su cuenta no lo necesitan. [Dos formas de trabajar](#dos-formas-de-trabajar).
@@ -48,7 +49,7 @@ y conserva todas las conversaciones, con una copia cifrada si la quieres.
 
 ## Cómo es un handoff
 
-Uno real de este proyecto, abreviado y traducido:
+Líneas reales de este proyecto, abreviadas y traducidas:
 
 > **Pendiente, en orden**
 > 1. Un proyecto sin remoto en GitHub: el primer `/kickoff` se detiene y pregunta cuál es la
@@ -66,11 +67,11 @@ Puedes leerlo, corregirlo y revisarlo en un pull request como cualquier otro arc
 |---|---|---|---|
 | **Handoffs y estado del proyecto** | En tu repo: `docs/handoff/` y `docs/STATE.md` | Quien pueda leer el repo. **En un repo público, todo el mundo** | No |
 | **Conversaciones completas** | En tu computadora, donde Claude Code las guarda | Tú | No |
-| **Copia cifrada** (opcional) | En tu computadora, y en tu propia nube si quieres | Solo alguien con tus claves | Sí |
+| **Copia cifrada** (opcional) | En tu computadora, y en tu propia nube si quieres | Solo alguien con tus claves | Sí. En tu computadora, una lista con nombres y tamaños de carpetas no lo está |
 
 relevio no comparte conversaciones entre personas: tu equipo recibe el handoff, y no el
-chat. No tiene servidor ni cuenta, y no le envía tu código ni tus conversaciones a nadie. Se conecta
-a internet para hacer fetch de tus propios remotos, para ver si hay una versión nueva y para descargar su
+chat. No tiene servidor ni cuenta, y no le envía tu código ni tus conversaciones a nadie. Tal como viene, se conecta
+a internet solo para hacer fetch de tus propios remotos, para ver si hay una versión nueva y para descargar su
 programa una vez por versión. [Más](faq.es.md#envía-mi-código-o-mis-conversaciones-a-algún-lado).
 
 ## Inicio rápido
@@ -110,13 +111,16 @@ para usarlo en ZCode o Codex: [docs/install.md](../install.md).
 - **Dos hábitos de Claude Code, para todos tus proyectos:** deja de borrar conversaciones viejas,
   y deja de reemplazar las largas por un resumen. relevio te avisa cuando los cambia. Son
   cuatro líneas en `~/.claude/settings.json`, que se quedan si desinstalas:
-  [cuáles son](../reference.md#claude-codes-automatic-compaction-is-turned-off).
+  [cuáles son](../reference.md#claude-codes-automatic-compaction-is-turned-off). Si tu
+  empresa administra esos ajustes, mandan los de la empresa.
 - **Una conversación llena se detiene** en lugar de resumirse. Por eso al agente se le pide
   escribir el handoff mucho antes. Todavía puedes escribir `/compact` cuando quieras.
 - **Un programa de unos 7 MB**, descargado de los releases de este repo y usado solo si su
   huella es la publicada.
 - **Commits en tu repo:** el agente hace commit de cada handoff y le hace push junto con tu trabajo.
-  En el repo de un cliente, o si los quieres solo para ti, [instálalo en modo privado](../install.md#option-2-script-installer-one-repo-shared-with-your-team).
+  En el repo de un cliente, o si los quieres solo para ti, no instales el plugin: usa el
+  [instalador por script con `--private`](../install.md#option-2-script-installer-one-repo-shared-with-your-team),
+  que los deja fuera de git con unas líneas en `.gitignore`. Nunca los dos en un mismo proyecto.
 - **Para quitarlo:** `claude plugin uninstall relevio@relevio`. Tus handoffs y tu copia cifrada
   se quedan. relevio es gratis y de código abierto, bajo la licencia MIT.
 
@@ -124,7 +128,7 @@ para usarlo en ZCode o Codex: [docs/install.md](../install.md).
 
 | | Para qué sirve | Qué agrega relevio |
 |---|---|---|
-| **CLAUDE.md y memoria automática** | Reglas y preferencias que siempre son ciertas | En qué está el trabajo hoy. Usa las dos cosas |
+| **CLAUDE.md y memoria automática** | Reglas, preferencias y datos duraderos sobre el proyecto | En qué está el trabajo hoy. Usa las dos cosas |
 | **`claude --resume`** | Reabrir una conversación, en la computadora que la tiene | Una nota desde la que puede partir cualquier sesión o persona del equipo. Y la conversación sigue ahí para reabrirla |
 | **claude-mem y otras herramientas de memoria** | Registrar todo por su cuenta, y buscar en ello | Una sola nota, escrita por quien hizo el trabajo, que puedes revisar. No tiene búsqueda sobre todo |
 

@@ -1454,6 +1454,7 @@ titles = [re.search(r'^title: "?(.*?)"?$', open(os.path.join(repo, "site/article
 short = open(os.path.join(site, "llms.txt"), encoding="utf-8").read()
 full = open(os.path.join(site, "llms-full.txt"), encoding="utf-8").read()
 bad = ["[llms.txt %s]" % t for t in qs + titles if "[%s](" % t not in short]
+bad += ["[llms.txt has no %s]" % h for h in ("What you get", "What it changes on your computer", "When it is not for you") if "\n## %s\n" % h not in short]
 bad += ["[llms-full.txt %s]" % t for t in qs + titles if "\n## %s\n" % t not in full]
 r = json.load(open(os.path.join(site, "..", "indexnow.json")))
 locs = re.findall(r"<loc>([^<]+)</loc>", open(os.path.join(site, "sitemap.xml")).read())
@@ -1479,7 +1480,7 @@ PY
   check "translations: they are up to date and keep the code, the links and the structure" \
     "$(python3 -I "$REPO/site/translations.py" check 2>&1)" "ok"
   missing="$(python3 -I - "$REPO" "$out/site" <<'PY'
-import json, os, re, sys
+import html, json, os, re, sys
 from urllib.parse import urljoin
 repo, site = sys.argv[1], sys.argv[2]
 langs = json.load(open(os.path.join(repo, "site/i18n.json"), encoding="utf-8"))
@@ -1492,6 +1493,8 @@ for lang in langs:
     path = os.path.join(site, "" if lang == "en" else lang.lower(), "index.html")
     page = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
     if '<html lang="%s">' % lang not in page: bad.append("[no page %s]" % lang)
+    if re.findall(r"<h1>(.*?)</h1>", page) != [html.escape(langs[lang]["headline"])]: bad.append("[headline %s]" % lang)
+    if page.count("<table>") != 3: bad.append("[tables %s]" % lang)
     if len(re.findall(r'<link rel="alternate" hreflang=', page)) != len(langs) + 1: bad.append("[alternates %s]" % lang)
     if len(re.findall(r'<a href="[^"]*" lang="', page)) != len(langs): bad.append("[selector %s]" % lang)
     if ' data-copied="%s" data-failed="%s">%s</button>' % tuple(langs[lang][k] for k in ("copied", "copy_failed", "copy")) not in page: bad.append("[copy button %s]" % lang)

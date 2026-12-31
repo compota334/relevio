@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md c88b9e7eec7b. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md 0878694caaf8. If they differ, the English one is right. -->
 # 常见问题解答
 
 本页是 [relevio](README.zh-Hans.md) 文档的一部分，网站直接使用这一页的内容。
@@ -11,7 +11,7 @@ Claude Code 会删除所有早于 `cleanupPeriodDays` 的对话，默认是 30 �
 
 ### 怎么备份我的 Claude Code 对话？
 
-用 relevio 时，说一句“设置加密副本”。它先备份你已有的对话，之后每个会话结束时把新对话加进去。这些对话在你的电脑上加密，保存在 `~/.relevio/`。如果你愿意，还可以再存一份到你自己的 Google Drive、Dropbox、Backblaze B2 或 S3。你只需在自己的终端里输入一次两把密钥：一个日常使用的口令（passphrase），以及一个以防忘记口令的恢复密钥。如果两把都丢了，没有任何人能打开备份，relevio 也不能。丢失的对话用一条命令就能找回，之后 `claude --resume` 可以再次打开它。这个功能是可选的，你不提出就一直关闭（[详情](../archive.md)）。
+用 relevio 时，说一句“设置加密副本”。它先备份你已有的对话，之后每个会话结束时把新对话加进去。这些对话在你的电脑上加密，保存在 `~/.relevio/`。如果你愿意，还可以再存一份到你自己的 Google Drive、Dropbox、Backblaze B2 或 S3：通过其中某个服务已经在同步的文件夹，或用免费程序 `rclone`。你只需在自己的终端里输入一次两把密钥：一个日常使用的口令（passphrase），以及一个以防忘记口令的恢复密钥。如果两把都丢了，没有任何人能打开备份，relevio 也不能。丢失的对话用一条命令就能找回，之后 `claude --resume` 可以再次打开它。这个功能是可选的，你不提出就一直关闭（[详情](../archive.md)）。
 
 ### 怎么关闭 Claude Code 的自动压缩（auto-compact）？
 
