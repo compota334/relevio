@@ -39,6 +39,7 @@ func runIndex(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	if err := r.loadRefs(); err != nil {
 		return err
 	}
@@ -74,6 +75,14 @@ func runIndex(out *bufio.Writer, args []string) error {
 	} else if n > 1 {
 		fmt.Fprintf(out, ", %d older copies superseded by a newer version and left out", n)
 	}
+	if n := len(cat.renamed); n > 0 {
+		shown := cat.renamed[:min(n, 3)]
+		more := ""
+		if n > len(shown) {
+			more = fmt.Sprintf(" and %d more", n-len(shown))
+		}
+		fmt.Fprintf(out, ", %d file(s) left out (%s%s): their session is listed from another file, and they have its content or %s removed them", n, strings.Join(shown, ", "), more, base.Safe(r.mainName))
+	}
 	if n := len(cat.needsFix); n > 0 {
 		fmt.Fprintf(out, ", %d malformed handoff(s) on other developers' branches left out and listed under Needs fixing", n)
 	}
@@ -81,8 +90,8 @@ func runIndex(out *bufio.Writer, args []string) error {
 
 	// A copy from before v0.26 is no longer updated: left in place, it would show
 	// an old board as if it were today's.
-	if info, err := os.Stat(r.file(publishedIndex)); !published && err == nil && info.Mode().IsRegular() {
-		if _, err := base.Git(r.top, "ls-files", "--error-unmatch", publishedIndex); err == nil {
+	if there, inGit := r.oldIndex(); there {
+		if inGit {
 			fmt.Fprintf(out, "relevio-index: %s is still in git and no longer updated. Remove it with the next commit: git rm -f %[1]s (or keep publishing it: git config relevio.publishIndex true)\n", publishedIndex)
 		} else {
 			fmt.Fprintf(out, "relevio-index: %s is an old copy, not in git and no longer updated: it can be deleted.\n", publishedIndex)
@@ -94,9 +103,23 @@ func runIndex(out *bufio.Writer, args []string) error {
 	return r.explainFolder(out)
 }
 
+// oldIndex says whether this folder has a published index that is no longer updated,
+// and whether git has it.
+func (r *repo) oldIndex() (there, inGit bool) {
+	info, err := os.Stat(r.file(publishedIndex))
+	if err != nil || !info.Mode().IsRegular() || r.publishes() {
+		return false, false
+	}
+	_, err = base.Git(r.top, "ls-files", "--error-unmatch", publishedIndex)
+	return true, err == nil
+}
+
 // publishes reads relevio.publishIndex as git reads a yes or no.
-func (r *repo) publishes() bool {
-	value := strings.ToLower(r.config["relevio.publishindex"])
+func (r *repo) publishes() bool { return r.isOn("relevio.publishindex") }
+
+// isOn reads a setting as git reads a yes or no. Git gives its name in lower case.
+func (r *repo) isOn(key string) bool {
+	value := strings.ToLower(r.config[key])
 	n, err := strconv.Atoi(value)
 	return value == "true" || value == "yes" || value == "on" || (err == nil && n != 0)
 }

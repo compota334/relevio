@@ -1,5 +1,5 @@
 #!/bin/bash
-# relevio v0.31.0
+# relevio v0.33.0
 # relevio: hand the session cycle to the agent. This is only the door: the work
 # is done by the relevio program (internal/hooks/start.go).
 rel="$(dirname "${BASH_SOURCE[0]}")/../scripts/relevio.sh"

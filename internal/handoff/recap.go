@@ -54,6 +54,7 @@ func runRecap(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	from := time.Now().AddDate(0, 0, -recapDays)
 	if since != "" {
 		if from, err = r.dateOf(since); err != nil {

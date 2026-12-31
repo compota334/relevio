@@ -12,13 +12,13 @@
 # leftovers so you are not left running two copies of the rules.
 set -euo pipefail
 
-VERSION="0.31.0"
+VERSION="0.33.0"
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
 TEMPLATES=(context-warn.sh session-start.sh session-end.sh turn-end.sh handoff.md kickoff.md revisit.md)
 # Since v0.22 the library index is generated rather than hand-edited, so the
 # commands need the generator next to them. These live in scripts/, not
 # templates/: both install channels ship the same copy.
-SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-alone.sh relevio-archive.sh)
+SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-alone.sh relevio-state.sh relevio-welcome.sh relevio-archive.sh)
 # What earlier versions installed there and this one does not have.
 OLD_SCRIPTS=(relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
 STAMPED=(context-warn.sh session-start.sh session-end.sh turn-end.sh)
@@ -457,8 +457,9 @@ cat <<'EOF'
 
 Done. Next steps:
 
-  1. The hooks load when a session STARTS: restart Claude Code (or open a new
-     session) in this project.
+  1. Open a NEW session in this project and say hello: relevio introduces
+     itself in the chat, with what is on and what to say to turn on the rest.
+     (Its hooks load when a session starts, so an open one does not have it.)
   2. Per dev, once:
        - claude update            (old versions do not support the hooks)
        - /statusline              (see your own context % as the human)

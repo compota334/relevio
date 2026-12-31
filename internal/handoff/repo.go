@@ -49,6 +49,7 @@ type repo struct {
 	lanes   map[string]lane
 	commits map[string][]string // memo of unmerged
 	trees   map[string][]place  // memo of handoffsAt
+	past    *mainPast           // memo of pastOfMain
 }
 
 func openRepo() (*repo, error) {
@@ -83,6 +84,8 @@ func openRepo() (*repo, error) {
 	r.objects = newObjects(r.top)
 	return r, err
 }
+
+func (r *repo) close() { r.objects.close() }
 
 // parseConfig reads "key\nvalue\0" records. Git lists the widest scope first, so
 // the last value of a key is the one that holds. A key with no value is "true".
@@ -143,12 +146,13 @@ func log(dir string, args ...string) (string, error) {
 	return strings.TrimRight(string(out), "\r\n"), err
 }
 
-// logOf is log with raw output and a list of commits on its standard input.
+// logOf is log with raw output and a list of commits on its standard input. Whatever
+// the user set for merges, -m means each parent on its own.
 func logOf(dir string, commits []string, args ...string) ([]byte, error) {
 	var stdin []byte
 	if commits != nil {
 		stdin = []byte(strings.Join(commits, "\n") + "\n")
 		args = append([]string{"--stdin"}, args...)
 	}
-	return base.GitBytes(dir, stdin, append([]string{"-c", "log.showSignature=false", "-c", "core.quotePath=false", "log"}, args...)...)
+	return base.GitBytes(dir, stdin, append([]string{"-c", "log.showSignature=false", "-c", "log.diffMerges=separate", "-c", "core.quotePath=false", "log"}, args...)...)
 }

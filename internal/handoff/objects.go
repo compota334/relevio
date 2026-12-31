@@ -105,6 +105,16 @@ func (o *objects) get(name string) (object, error) {
 	return o.seen[name], err
 }
 
+// close ends the git process. On Windows a folder that some process still has open
+// cannot be moved or deleted.
+func (o *objects) close() {
+	if o.cmd != nil {
+		o.in.Close()
+		_ = o.cmd.Wait()
+		o.cmd = nil
+	}
+}
+
 // commit is the id of the commit a name leads to, or "".
 func (o *objects) commit(name string) (string, error) {
 	got, err := o.get(name + "^{commit}")

@@ -53,7 +53,7 @@ else (window table, bands, messages) is shared. On Claude Code, the reader
 uses the JSONL transcript the host emits per session: the model and the token
 usage come from the same record, the main agent's last answer, so a subagent
 running on another model never changes the session's window; on ZCode, it queries ZCode's local usage database
-(see [ZCode support](../README.md#zcode-zai-support) in the README); on a host it cannot read at all, it says so
+(see [ZCode support](install.md#zcode-zai-support)); on a host it cannot read at all, it says so
 loudly once instead of staying silent. On every tool call (PostToolUse,
 matcher `*`), the hook reads the most recent usage; what it does with it
 depends on whether it can size the window. For a model it recognizes it computes a percentage against that
@@ -131,20 +131,35 @@ change.
 | First tool call | One status line with a real number (percentage, used, free), even below 10%, so no session spends its opening stretch without a figure. In raw-count mode, the running token count instead. |
 | 10-60% (every 10%) | A bare status line: the percentage, used and free tokens, "no action needed". Nothing else, on purpose: these fire six times, so anything they said would be the strongest anchor of all. |
 | 70% (soft, configurable) | The sweet spot: maximum understanding loaded AND plenty of free tokens, so put that combination to work. Finish and polish what is open, new user requests welcome at any size, begin thinking about what the next session will need. Explicitly: nothing needs writing yet, a later message will say when. |
-| 80% (hard, configurable) | The complete close-out checklist, first time it appears: close the agents still running (their work saved and checked, then stopped) and the session's timers and background tasks, or hand over the ones the user wants kept, bring the work to a coherent stopping point (nothing abandoned mid-change), write the handoff while the understanding is still loaded (structure included), run the project's checks, then commit everything and push, hand the user the close-out (on Claude Code two commands, `/rename` plus the kickoff; on ZCode the kickoff command plus a rename-from-the-UI request, since ZCode has no rename command). Explicitly: the free tokens are enough to do it well, no rushing. |
+| 80% (hard, configurable) | The complete close-out checklist, first time it appears: close the agents still running (their work saved and checked, then stopped) and the session's timers and background tasks, or hand over the ones the user wants kept, bring the work to a coherent stopping point (nothing abandoned mid-change), write the handoff while the understanding is still loaded (structure included), run the project's checks, then commit everything and push, hand the user the close-out (on Claude Code two commands, `/rename` plus the kickoff; on ZCode, which has no rename command, the agent changes the title in ZCode's own database and asks you only if that fails). The dated name means closed, so the rename waits until nothing of the session is running and no question of it is pending, and sessions it started are detached first. Explicitly: the free tokens are enough to do it well, no rushing. |
 | 85 / 90 / 95% | Escalating guards: at 85%, close any agent still running before anything else; short answers, no new work, remind the user the window is nearly full. |
 | 99% | Full STOP: do not answer the pending request; warn that one more exchange may fill the window (with compaction off the next message fails as too long; with it turned back on, the conversation is summarized) and wait for explicit confirmation. |
 | End of a turn, only when the session works alone | Nothing, if something of its own is running, or it ended and nothing is left. Otherwise it goes back once: go on with work that can go on, wait with something that will wake it, or put the session away. |
 | Unknown model | The raw token count on the first tool call and every 100k after, with the reasoning spelled out (relevio refuses to guess a window size). If the window is nearly full the agent tells the user, and the user decides. |
 | Foreign host, session start | Some Claude-compatible harnesses (e.g. Devin) load `.claude/` hooks but send no transcript path, so usage cannot be measured there. The startup core then does NOT promise the report cadence: it says no usage reports will arrive, silence tells you nothing, and never guess a figure. |
 | Foreign host, first tool call | One loud notice, once per session: usage reporting is OFF, no counts or warnings will come, the agent must use its own knowledge of its window to time the handoff and keep the user informed. Never silence: an agent waiting for reports that structurally cannot arrive is the exact failure relevio exists to prevent. |
-| ZCode sessions | The same checkpoints and warnings, with the usage read from ZCode's local database instead of a transcript, and the close-out adapted to the host: unprefixed `/kickoff`, no `/rename` (the user renames from ZCode's session list). If that database (or python3) is unreachable, the loud OFF notice above fires instead of silence. |
+| ZCode sessions | The same checkpoints and warnings, with the usage read from ZCode's local database instead of a transcript, and the close-out adapted to the host: unprefixed `/kickoff`, no `/rename` (the agent changes the title in ZCode's database, and asks the user to do it from the session list only if that fails). If that database (or python3) is unreachable, the loud OFF notice above fires instead of silence. |
 | Errors | A misconfigured threshold variable, a `CLAUDE_CONTEXT_LIMIT` that is not a whole number, an impossible measured usage or a broken context math are each reported loudly, once, with warnings disabled rather than silently wrong. A private marker directory that is missing, a symlink or another user's turns reporting off with a message on every call. |
 
 The design rule behind the dosing: **an instruction travels inside the
 message that triggers it, never earlier**. The agent cannot anticipate a
 close-out it has never heard of, so it works at full speed until the moment
 the hook actually asks for something.
+
+### What relevio says to you
+
+relevio speaks to the agent all the time, and to you three times, always in the chat and
+through the agent, because that is where you are:
+
+- **the first time**, it introduces itself: what is on in this project and what to say to
+  turn on the rest. In your next projects it only shows how each one is;
+- **after an update**, what changed since the version you had, with what you have to do
+  first. Skipped versions are added up;
+- **when you ask** "what is relevio?" or how to use a part of it.
+
+The agent takes it from `relevio-welcome.sh`, which looks up what is on each time. That it
+was shown is written down in the clone, inside `.git`, and in relevio's cache folder on this
+computer. A session that works alone does not show it: it waits for you.
 
 ### When you leave it working alone
 
@@ -177,6 +192,46 @@ together. For every session of a project to start this way:
 Limits: Claude Code only (2.1.316 and later were tried). relevio starts no session and
 watches none. It sends the agent back once per turn, so one that insists on stopping
 stops, and the next opening names what it left. Nothing runs between turns.
+
+### Team mode: a project led by one agent
+
+When one agent leads several sessions, the last handoff is not enough: it says what one
+session left, not where the whole project stands. Say "turn on team mode", and
+`relevio-state.sh init` adds one file for
+that, `docs/STATE.md`, with four parts: what is being done **now**, the **open work**, what
+is **waiting for the user**, and what is **in force** (decisions and facts, each with its
+date and source). A session reads it at `/kickoff`, and learns from it which handoffs to
+open for its task. The rules of the project stay in its `CLAUDE.md` or `AGENTS.md`.
+
+A file like this is only worth reading while it is true, so:
+
+- it holds only what is true now. What is done or replaced is deleted, and stays in git and
+  in the handoffs;
+- only one session writes in it, the one named under "In charge". The others ask for
+  changes in their handoffs;
+- it does not say whether a branch was merged. relevio works that out each time;
+- at the opening, relevio says what fell behind: a row whose branch was merged or is gone, a
+  date that passed, an ID that is there twice, a handoff that does not exist, a newer
+  version of the file on the main branch, and anything written where nobody checks it;
+- it says whether the session in charge is still there. If it closed, the next one that
+  goes on with its handoff takes over;
+- it names every handoff of this branch and of the main one that is not in the state yet, until the session in charge reads it
+  and says so with `relevio-state.sh taken <handoff>`. The file itself keeps which ones
+  are in. Each is kept with its content, so one that changes later is named again.
+  A date would not do: editing the file for something else is not reading them;
+- at the close, `relevio-state.sh check --closing <session-id>` also finds what the
+  newest handoff of that session left pending with no row here. A session that works alone cannot end before that
+  is right.
+
+The state shown is the one of the branch you are on. One that is newer on a branch not
+merged yet is not mentioned from another.
+
+relevio finds what is old or repeated. A branch that was merged by a fast-forward looks the
+same as one not started, so it is only mentioned. And relevio cannot see that two decisions, in different
+words, say opposite things: that takes somebody who reads them.
+
+The file is the switch, and it is committed, so the whole team has it. Without it nothing
+changes, and a `docs/STATE.md` that the project already had is never read or touched.
 
 ### How the computer is doing
 
@@ -248,7 +303,7 @@ was installed:
 
 | Installed as | Where | Why there |
 |---|---|---|
-| Script installer | the project's `.claude/settings.json` | the file the installer already owns; in team mode it reaches every teammate who clones the repository, and it leaves your other projects alone |
+| Script installer | the project's `.claude/settings.json` | the file the installer already owns; when it is committed, it reaches every teammate who clones the repository, and it leaves your other projects alone |
 | Plugin | your `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR`) | a plugin cannot ship these keys, since Claude Code drops every plugin setting except two; and a plugin is enabled for all your projects anyway |
 
 With automatic compaction off, a session that fills its window stops with an

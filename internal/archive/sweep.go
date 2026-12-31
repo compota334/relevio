@@ -28,8 +28,22 @@ func (r runState) counts() string {
 }
 
 func (a *archive) writeStatus(state, message string) error {
-	return writeFile(a.home+"/status", fmt.Appendf(nil, "state %s\nat %d\npid %d\nscope %s\ncounts %s\nmessage %s\n",
-		state, time.Now().Unix(), os.Getpid(), field(a.run.scope), a.run.counts(), statusLine(message)))
+	content := fmt.Appendf(nil, "state %s\nat %d\npid %d\nscope %s\ncounts %s\nmessage %s\n",
+		state, time.Now().Unix(), os.Getpid(), field(a.run.scope), a.run.counts(), statusLine(message))
+	// Until this run ends well, the failure of the one before still stands: whoever
+	// looked in the meantime saw a healthy archive.
+	if since, why := a.lastFailure(); state == "running" && since != "" {
+		content = fmt.Appendf(content, "failing %s\nfailure %s\n", since, statusLine(why))
+	}
+	return writeFile(a.home+"/status", content)
+}
+
+// lastFailure is when the last finished run failed and why, or "" when it did not.
+func (a *archive) lastFailure() (since, why string) {
+	if a.statusField("state") == "fail" {
+		return a.statusField("at"), a.statusField("message")
+	}
+	return a.statusField("failing"), a.statusField("failure")
 }
 
 func (a *archive) statusField(name string) string { return lineValue(a.home+"/status", name+" ") }

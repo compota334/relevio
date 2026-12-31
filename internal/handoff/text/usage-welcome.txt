@@ -1,0 +1,7 @@
+relevio-welcome.sh: what relevio is and how it is set up here, for the agent to show the user in the chat.
+
+Usage: relevio-welcome.sh [--due]
+  (nothing)  the whole welcome: what is on in this project, and what to say to turn on the rest
+  --due      only what this user was not shown yet: the welcome the first time, what changed after an update, or nothing
+
+What is on is looked up each time. Showing it is written down in this clone (inside .git) and on this computer.

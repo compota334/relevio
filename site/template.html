@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Template of relevio's website. The words come from README.md: build with
+<!-- Template of relevio's website. The words come from README.md and docs/faq.md: build with
      python3 site/build.py <out dir>. GitHub Pages does it on every push. -->
 <html lang="en">
 <head>
@@ -21,9 +21,15 @@
   <video src="demo.mp4" width="800" height="558" autoplay muted loop playsinline controls aria-label="{{DEMO}}">{{DEMO}}</video>
 </figure>
 
+<h2 id="why">Why</h2>
+{{WHY}}
+
 <h2 id="install">Install</h2>
 {{QUICKSTART}}
-<p>Team setup, ZCode and the script installer: <a href="{{REPO}}#install">full install guide</a>.</p>
+<p>Sharing it in one repo, ZCode and Codex: <a href="{{REPO}}/blob/main/docs/install.md">full install guide</a>. Several agents in one project: <a href="{{REPO}}#two-ways-to-work">team mode</a>.</p>
+
+<h2 id="get">What you get</h2>
+{{GET}}
 
 <h2 id="faq">FAQ</h2>
 {{FAQ}}

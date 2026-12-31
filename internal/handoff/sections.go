@@ -78,6 +78,11 @@ func cutAt(limit int, lines []string, notice string) string {
 // same level or higher. A heading that STARTS with such words ("5. Pending, in
 // order") wins over one that only mentions them ("PR #3, review pending").
 func pendingSection(content string) string {
+	return cutAt(pendingMax, pendingLines(content), "[cut here: the section goes on in the file]")
+}
+
+// pendingLines is that section whole, and nil when there is none.
+func pendingLines(content string) []string {
 	lines := splitLines(content)
 	level := make([]int, len(lines)) // 0 where there is no heading
 	fence := false
@@ -98,15 +103,15 @@ func pendingSection(content string) string {
 		}
 	}
 	if from < 0 {
-		return ""
+		return nil
 	}
-	var section []string
+	section := []string{}
 	for i := from + 1; i < len(lines) && (level[i] == 0 || level[i] > level[from]); i++ {
 		if len(section) > 0 || !blank(lines[i]) {
 			section = append(section, lines[i])
 		}
 	}
-	return cutAt(pendingMax, section, "[cut here: the section goes on in the file]")
+	return section
 }
 
 // saysPending looks for whole words only: "todo" is a common word in Spanish, so

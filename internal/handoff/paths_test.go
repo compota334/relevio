@@ -43,12 +43,6 @@ func TestMigrationKeepsLineBreaks(t *testing.T) {
 	}
 }
 
-func TestOlder(t *testing.T) {
-	if !older("0.9.9", "0.25.4") || older("0.25.4", "0.25.4") || older("1.0.0", "0.99.0") {
-		t.Error("versions compared wrongly")
-	}
-}
-
 func TestSessionWalk(t *testing.T) {
 	// 0 is a merge of 1 and 2, and both come from 3, whose parent is 4.
 	h := &history{ids: []string{"m", "a", "b", "c", "r"}, parents: [][]int{{1, 2}, {3}, {3}, {4}, {}}}

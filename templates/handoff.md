@@ -146,6 +146,17 @@ Also record any operational state that git does not capture: services or jobs
 left running, which database or environment is the source of truth right now,
 and any long process in progress with the information needed to resume it.
 
+If the opening showed a `STATE` block, the project keeps its state in
+`docs/STATE.md`, and only the session named there under "In charge" writes in it.
+- **You are not that session:** do not touch the file. Start each item under
+  "Pending, in order" with the ID of its row, or with "new:" if it has none.
+- **You are:** bring it up to date now, in the same commit as the handoff. Delete the
+  rows of what is done, move what the user answered to "In force" with their words,
+  delete what that replaces, and change "Updated". Every item under "Pending, in
+  order" starts with the ID of its row. Then, until it says it is up to date:
+
+      bash "$S/relevio-state.sh" check --closing <session-id>
+
 After writing the handoff, run the index script. It checks the header you just
 wrote, and rebuilds the library index from the header of every handoff on every
 branch. The index is generated and lives inside `.git`, so there is nothing to
@@ -185,13 +196,21 @@ inexperienced user):
    locked for every future session. Detaching frees it instantly while the
    worktree directory stays alive, pinned at this session's final commit, so
    this conversation remains revisitable. Tell the user you did it.
-3. If you are working alone (relevio said the user is away), nobody would copy
+3. The dated name says that a session is CLOSED, so it comes last: only when
+   nothing of this session is running and no question of it waits for an answer
+   here (one written under pending in the handoff does not count).
+   Until then it keeps the name it has. If it started other sessions that go on
+   working, detach them first if your host has a tool for that: until then they
+   keep waking this one, and archiving it can take them along. If there is no
+   such tool, tell the user which ones are still tied to it.
+4. If you are working alone (relevio said the user is away), nobody would copy
    anything: run `bash "$S/relevio-alone.sh" close`, follow it, and skip the rest.
    Otherwise, close with TWO commands, and put EACH in its own fenced code block so the
    user copies it in one click, never buried inline in a sentence:
    - To rename this session: say "Copy and paste this into this same chat and
      press Enter:" then a code block with `/rename <the exact Session name from
-     the header>` (only the human can rename).
+     the header>`. If your host gives you a tool that renames this session, use it
+     yourself instead, and leave this block out.
    - To open the next one: say "Then close this conversation, open a NEW one, and
      paste this as the first message:" then a code block with just `/kickoff`
      (it already finds and reads the latest handoff on its own). Apart from the
