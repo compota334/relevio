@@ -273,6 +273,13 @@ func (o *opening) recordStart() string {
 	if err != nil {
 		return line // not a git repository: there is nowhere to keep it
 	}
+	if o.scripts != "" { // for the panel, which is not told where relevio is
+		if file := state + "/scripts"; os.MkdirAll(state, 0o755) == nil {
+			if was, _ := os.ReadFile(file); string(was) != o.scripts+"\n" {
+				_ = base.ReplaceWith(file, 0o644, []byte(o.scripts+"\n")) // without it the panel says so
+			}
+		}
+	}
 	dir := state + "/sessions"
 	// A month covers a session resumed weeks later.
 	prune(dir, 30)

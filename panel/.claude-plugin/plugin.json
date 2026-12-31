@@ -1,0 +1,10 @@
+{
+  "name": "relevio-panel",
+  "version": "0.1.0",
+  "description": "relevio's panel beside the chat: what waits for you, what is going on and what is on. Needs relevio in the project.",
+  "author": { "name": "compota334", "email": "compota334@gmail.com", "url": "https://github.com/compota334" },
+  "homepage": "https://github.com/compota334/relevio",
+  "repository": "https://github.com/compota334/relevio",
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

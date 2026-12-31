@@ -1,0 +1,735 @@
+package handoff
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/compota334/relevio/internal/base"
+	"github.com/compota334/relevio/internal/machine"
+	"github.com/compota334/relevio/internal/welcome"
+)
+
+// The panel: what the project is doing, what waits for the user and what is on.
+//
+// DESIGN RULE: one program works the panel out, and the chat and the pane beside it
+// only draw it, so the two cannot say different things. The agent chooses where each
+// thing goes and adds its own words; what is measured it can place, and not write.
+//
+// Its limits are held when the agent writes it (set), not when it is drawn: a drawing
+// that is too big is refused with what to shorten, while the agent is there to do it.
+const (
+	panelFile    = "panel.md" // in relevio's folder inside git's: of this clone, never committed
+	languageMark = "<!-- language: "
+
+	panelSections  = 8
+	panelText      = 280 // characters of one free text
+	panelSteps     = 5
+	panelRows      = 8
+	panelDepth     = 2
+	panelLabel     = 24 // of a name or a detail in a drawing
+	panelTitle     = 40
+	panelAnswers   = 3
+	panelQuestions = 5
+	panelMeasured  = 60 // of a text that relevio read elsewhere, which is cut and not refused
+	panelWide      = 64 // columns, in the chat
+)
+
+type panelItem struct {
+	State  string `json:"state"` // done, active, blocked, todo
+	Label  string `json:"label"`
+	Detail string `json:"detail"`
+	Depth  int    `json:"depth"`
+}
+
+type panelQuestion struct {
+	Text    string   `json:"text"`
+	Detail  string   `json:"detail"`
+	Answers []string `json:"answers"`
+}
+
+type panelBar struct {
+	Label string `json:"label"`
+	Value int    `json:"value"`
+	Max   int    `json:"max"`
+}
+
+// panelPiece is one thing to draw. Kind says which of the fields it has.
+type panelPiece struct {
+	Kind      string          `json:"kind"` // text, questions, path, tree, bars
+	Text      string          `json:"text,omitempty"`
+	Items     []panelItem     `json:"items,omitempty"`
+	More      string          `json:"more,omitempty"` // what was left out, in words
+	Questions []panelQuestion `json:"questions,omitempty"`
+	Bars      []panelBar      `json:"bars,omitempty"`
+	asked     int             // questions, with those left out
+}
+
+type panelSection struct {
+	Title  string       `json:"title"`
+	Pieces []panelPiece `json:"pieces"`
+}
+
+type panelView struct {
+	Title    string         `json:"title"`
+	Waiting  int            `json:"waiting"`
+	Sections []panelSection `json:"sections"`
+}
+
+type panel struct {
+	Views []panelView `json:"views"`
+	Age   string      `json:"age"`
+	More  string      `json:"seeMore"` // with %d
+	Less  string      `json:"seeLess"`
+}
+
+// panelDefault is the panel until the agent writes one.
+func panelDefault(in language) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s%s -->\n", languageMark, in)
+	for _, one := range [][2]string{{"Waiting for you", "waiting"}, {"Working", "working"}, {"Open work", "open"}, {"Finished since yesterday", "finished"}, {"Computer", "computer"}} {
+		fmt.Fprintf(&b, "\n## %s\n{{%s}}\n", in.say(one[0]), one[1])
+	}
+	return b.String()
+}
+
+func runPanel(out *bufio.Writer, args []string) error {
+	do := "show"
+	if len(args) > 0 {
+		do = args[0]
+	}
+	if len(args) > 1 || !slices.Contains([]string{"show", "--json", "guide", "set", "reset", "-h", "--help"}, do) {
+		return base.Failf("unknown argument: %s (usage: relevio-panel.sh [--json|guide|set|reset])", base.Printable(args[len(args)-1]))
+	}
+	if do == "-h" || do == "--help" {
+		return errHelp
+	}
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	file := filepath.Join(r.state, panelFile)
+	switch do {
+	case "set":
+		return r.setPanel(out, file, os.Stdin)
+	case "reset":
+		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return base.Failf("the panel could not be put back: %v", err)
+		}
+		out.WriteString("relevio-panel: it is relevio's own again.\n")
+		return nil
+	}
+	content, written, err := readPanel(file)
+	if err != nil {
+		return err
+	}
+	if do == "guide" {
+		out.WriteString(strings.ReplaceAll(text("panel-guide.txt"), "{scripts}", base.ScriptsDir()))
+		out.WriteString("\nTHE PANEL NOW\n" + base.Quoted(strings.TrimSpace(content)))
+		return nil
+	}
+	p, err := r.buildPanel(content, written)
+	if err != nil {
+		return err
+	}
+	if do == "--json" {
+		encoder := json.NewEncoder(out)
+		encoder.SetEscapeHTML(false)
+		return encoder.Encode(p)
+	}
+	out.WriteString(text("panel-show.txt"))
+	p.Views[0].draw(out)
+	fmt.Fprintf(out, " %s\n----------------------------------------------------------------------\n", p.Age)
+	return nil
+}
+
+// readPanel is what the agent wrote and when, or relevio's own panel.
+func readPanel(file string) (content string, written time.Time, err error) {
+	b, err := readRegular(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return panelDefault(computerLanguage()), time.Time{}, nil
+	}
+	if err != nil {
+		return "", written, base.Failf("the panel could not be read (%s): %v", base.Slash(file), err)
+	}
+	if info, err := os.Stat(file); err == nil {
+		written = info.ModTime()
+	}
+	return string(b), written, nil
+}
+
+func (r *repo) setPanel(out *bufio.Writer, file string, from io.Reader) error {
+	// Two sessions of a project share the panel: the one that leads writes it.
+	if s, err := r.readState(); err != nil {
+		return err
+	} else if s != nil && !s.leads(os.Getenv("CLAUDE_CODE_SESSION_ID")) {
+		for id := range openSessions(base.ConfigDir()) {
+			if s.leads(id) {
+				return base.Failf("the panel is written by the session in charge, which is open on this computer (%s). Tell it what you want in the panel.", base.Printable(s.now["In charge"]))
+			}
+		}
+	}
+	const most = 64 << 10
+	b, err := io.ReadAll(io.LimitReader(from, most+1))
+	if err != nil {
+		return base.Failf("the panel could not be read from the input: %v", err)
+	}
+	content := strings.ReplaceAll(string(b), "\r\n", "\n")
+	switch {
+	case strings.TrimSpace(content) == "":
+		return base.Failf("nothing came in: give the whole panel on the input, as relevio-panel.sh guide shows.")
+	case len(b) > most:
+		return base.Failf("the panel is too big.")
+	case !utf8.ValidString(content) || hasControl(strings.ReplaceAll(content, "\n", "")) || hides(content):
+		return base.Failf("the panel has characters that do not show. Write it as plain text.")
+	}
+	if _, _, wrong := parsePanel(content); len(wrong) > 0 {
+		return base.Failf("the panel was NOT changed. Correct this and give it whole again:\n  - %s", strings.Join(wrong, "\n  - "))
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return base.Failf("the panel could not be written: %v", err)
+	}
+	if err := base.ReplaceWith(file, 0o644, []byte(content)); err != nil {
+		return base.Failf("the panel could not be written: %v", err)
+	}
+	out.WriteString("relevio-panel: written. An open pane shows it in a few seconds.\n")
+	return nil
+}
+
+var (
+	panelBlock = regexp.MustCompile(`^\{\{([a-z]+)\}\}$`)
+	panelRow   = regexp.MustCompile(`^( *)- \[(.)\] (.+)$`)
+	panelRatio = regexp.MustCompile(`^- (.+) · ([0-9]{1,9})/([0-9]{1,9})$`)
+)
+
+// measured are the blocks relevio fills in.
+var measured = []string{"waiting", "working", "open", "finished", "computer"}
+
+// drawings are the blocks the agent gives the data of.
+var drawings = []string{"questions", "path", "tree", "bars"}
+
+// parsePanel reads the panel's file. A measured block comes out as a piece of kind
+// "{{name}}". wrong is all there is to correct, one line each.
+func parsePanel(content string) (in language, sections []panelSection, wrong []string) {
+	in = computerLanguage()
+	bad := func(line int, format string, a ...any) {
+		wrong = append(wrong, fmt.Sprintf("line %d: ", line+1)+fmt.Sprintf(format, a...))
+	}
+	var free []string
+	fence, fenceAt, drawn := "", 0, 0
+	var inside []string
+	add := func(line int, p panelPiece) {
+		if len(sections) == 0 {
+			bad(line, "text before the first section: a section begins with \"## Its title\"")
+			sections = append(sections, panelSection{})
+		}
+		last := &sections[len(sections)-1]
+		last.Pieces = append(last.Pieces, p)
+	}
+	flush := func(line int) {
+		joined := strings.TrimSpace(strings.Join(free, "\n"))
+		free = nil
+		if joined == "" {
+			return
+		}
+		if n := utf8.RuneCountInString(joined); n > panelText {
+			bad(line, "the text before this line has %d characters and the limit is %d: say it shorter, or in the chat", n, panelText)
+		}
+		add(line, panelPiece{Kind: "text", Text: joined})
+	}
+	lines := splitLines(content)
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case fence != "" && trimmed == "```":
+			p, problems := drawing(fence, inside)
+			for _, problem := range problems {
+				bad(fenceAt, "%s: %s", fence, problem)
+			}
+			if fence == "path" || fence == "tree" {
+				if drawn++; drawn > 1 {
+					bad(fenceAt, "%s: there is a path or a tree already, and one fits", fence)
+				}
+			}
+			add(fenceAt, p)
+			fence, inside = "", nil
+		case fence != "":
+			if trimmed != "" {
+				inside = append(inside, strings.TrimRight(line, " "))
+			}
+		case strings.HasPrefix(trimmed, "```"):
+			flush(i)
+			fence, fenceAt = strings.TrimSpace(strings.TrimPrefix(trimmed, "```")), i
+			if !slices.Contains(drawings, fence) {
+				bad(i, "%q is not a drawing. There are: %s", fence, strings.Join(drawings, ", "))
+				fence = "-"
+			}
+		case strings.HasPrefix(trimmed, languageMark):
+			value := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(trimmed, languageMark), "-->"))
+			if value != string(english) && value != string(spanish) {
+				bad(i, "the language is en or es: what relevio itself writes in the panel exists in those two")
+				continue
+			}
+			in = language(value)
+		case strings.HasPrefix(line, "## "):
+			flush(i)
+			title := strings.TrimSpace(line[3:])
+			tooLong(title, panelTitle, func(format string, a ...any) { bad(i, format, a...) })
+			sections = append(sections, panelSection{Title: title})
+		case strings.HasPrefix(line, "# "):
+			bad(i, "a title with one #: sections have two, and the other views are relevio's own")
+		case strings.HasPrefix(trimmed, "{{"):
+			flush(i)
+			m := panelBlock.FindStringSubmatch(trimmed)
+			if m == nil || !slices.Contains(measured, m[1]) {
+				bad(i, "%q is not something relevio measures. There are: {{%s}}", trimmed, strings.Join(measured, "}}, {{"))
+				continue
+			}
+			add(i, panelPiece{Kind: trimmed})
+		default:
+			free = append(free, line)
+		}
+	}
+	flush(len(lines))
+	if fence != "" {
+		bad(fenceAt, "a block that is never closed with ```")
+	}
+	if len(sections) == 0 {
+		bad(0, "it has no sections")
+	}
+	if len(sections) > panelSections {
+		bad(len(lines)-1, "it has %d sections and the limit is %d", len(sections), panelSections)
+	}
+	for _, s := range sections {
+		if len(s.Pieces) == 0 {
+			wrong = append(wrong, fmt.Sprintf("the section %q is empty", s.Title))
+		}
+	}
+	return in, sections, wrong
+}
+
+func tooLong(value string, most int, bad func(string, ...any)) {
+	if n := utf8.RuneCountInString(value); n > most {
+		bad("%q has %d characters and the limit is %d: shorten it", value, n, most)
+	}
+}
+
+// drawing reads the data of one block, and says what does not fit.
+func drawing(kind string, lines []string) (p panelPiece, wrong []string) {
+	p.Kind = kind
+	bad := func(format string, a ...any) { wrong = append(wrong, fmt.Sprintf(format, a...)) }
+	if len(lines) == 0 {
+		bad("it is empty")
+	}
+	switch kind {
+	case "questions":
+		for _, line := range lines {
+			parts := strings.Split(strings.TrimPrefix(strings.TrimSpace(line), "- "), " | ")
+			for i := range parts {
+				parts[i] = strings.TrimSpace(parts[i])
+			}
+			q := panelQuestion{Text: parts[0], Answers: parts[1:]}
+			tooLong(q.Text, panelText, bad)
+			if len(q.Answers) > panelAnswers {
+				bad("%q has %d answers and the limit is %d", q.Text, len(q.Answers), panelAnswers)
+			}
+			for _, answer := range q.Answers {
+				tooLong(answer, panelLabel, bad)
+			}
+			p.Questions = append(p.Questions, q)
+		}
+		p.asked = len(p.Questions)
+		if n := p.asked; n > panelQuestions {
+			bad("it has %d questions and the limit is %d", n, panelQuestions)
+		}
+	case "path", "tree":
+		states := map[string]string{"x": "done", ">": "active", "!": "blocked", " ": "todo"}
+		for i, line := range lines {
+			m := panelRow.FindStringSubmatch(line)
+			if m == nil || states[m[2]] == "" {
+				bad("%q is not a row. One is \"- [x] name · detail\", with x for done, > for going on, ! for blocked, or a space for not begun", strings.TrimSpace(line))
+				continue
+			}
+			label, detail, _ := strings.Cut(m[3], " · ")
+			row := panelItem{State: states[m[2]], Label: strings.TrimSpace(label), Detail: strings.TrimSpace(detail), Depth: len(m[1]) / 2}
+			tooLong(row.Label, panelLabel, bad)
+			tooLong(row.Detail, panelLabel, bad)
+			switch {
+			case kind == "path" && row.Depth > 0:
+				bad("%q is inside another step: that is a tree", row.Label)
+			case kind == "path" && row.Detail != "":
+				bad("%q has a detail, which a path does not show: that is a tree", row.Label)
+			case row.Depth >= panelDepth:
+				bad("%q is %d levels in and the limit is %d", row.Label, row.Depth+1, panelDepth)
+			case i == 0 && row.Depth > 0:
+				bad("the first row cannot be inside another")
+			}
+			p.Items = append(p.Items, row)
+		}
+		if n, most := len(p.Items), map[string]int{"path": panelSteps, "tree": panelRows}[kind]; n > most {
+			bad("it has %d rows and the limit is %d: join some, or leave out what is done", n, most)
+		}
+	case "bars":
+		for _, line := range lines {
+			m := panelRatio.FindStringSubmatch(strings.TrimSpace(line))
+			if m == nil {
+				bad("%q is not a bar. One is \"- tests · 640/944\"", strings.TrimSpace(line))
+				continue
+			}
+			tooLong(m[1], panelLabel, bad)
+			value, _ := strconv.Atoi(m[2])
+			most, _ := strconv.Atoi(m[3])
+			if most == 0 || value > most {
+				bad("%q goes from 0 to a total that is not 0", strings.TrimSpace(line))
+			}
+			p.Bars = append(p.Bars, panelBar{m[1], value, most})
+		}
+		if n := len(p.Bars); n > panelRows {
+			bad("it has %d bars and the limit is %d", n, panelRows)
+		}
+	}
+	return p, wrong
+}
+
+func (r *repo) buildPanel(content string, written time.Time) (*panel, error) {
+	in, sections, wrong := parsePanel(content)
+	if len(wrong) > 0 { // only when somebody wrote the file by hand
+		return nil, base.Failf("the panel's file has something to correct (relevio-panel.sh reset puts relevio's own back):\n  - %s", strings.Join(wrong, "\n  - "))
+	}
+	for s := range sections {
+		for i, p := range sections[s].Pieces {
+			name := panelBlock.FindStringSubmatch(p.Kind)
+			if name == nil {
+				continue
+			}
+			filled, err := r.fill(name[1], in)
+			if err != nil {
+				return nil, err
+			}
+			sections[s].Pieces[i] = filled
+		}
+	}
+	now := panelView{Title: in.say("Now"), Sections: sections}
+	asks := func(s panelSection) bool {
+		return slices.ContainsFunc(s.Pieces, func(p panelPiece) bool { return len(p.Questions) > 0 })
+	}
+	for _, s := range sections {
+		for _, p := range s.Pieces {
+			now.Waiting += p.asked
+		}
+	}
+	// What waits for the user goes first, wherever the file has it.
+	slices.SortStableFunc(now.Sections, func(a, b panelSection) int {
+		return map[bool]int{true: 0, false: 1}[asks(a)] - map[bool]int{true: 0, false: 1}[asks(b)]
+	})
+	have, err := r.whatIsOn(in)
+	if err != nil {
+		return nil, err
+	}
+	p := &panel{Views: []panelView{now, have, whatIsNew(in)}, Age: in.say("measured now"), More: in.say("See %d more"), Less: in.say("See less")}
+	if !written.IsZero() {
+		p.Age += " · " + in.say("notes from %s ago", in.age(time.Since(written)))
+		if time.Since(written) < time.Minute {
+			p.Age = in.say("measured now")
+		}
+	}
+	return p, nil
+}
+
+func (in language) age(d time.Duration) string {
+	switch {
+	case d < time.Hour:
+		return in.say("%d min", max(1, int(d.Minutes())))
+	case d < 2*day:
+		return in.say("%d h", int(d.Hours()))
+	}
+	return in.say("%d days", int(d/day))
+}
+
+// whatIsOn is the welcome's own look at the project, in pieces.
+func (r *repo) whatIsOn(in language) (panelView, error) {
+	facts, err := r.setup(in)
+	if err != nil {
+		return panelView{}, err
+	}
+	tree := panelPiece{Kind: "tree"}
+	for _, one := range facts.parts {
+		state := map[string]string{on: "done", wrong: "blocked"}[one.sign]
+		if state == "" {
+			state = "todo"
+		}
+		tree.Items = append(tree.Items, panelItem{State: state, Label: one.name, Detail: one.text})
+	}
+	view := panelView{Title: in.say("What is on")}
+	if len(facts.todo) > 0 {
+		view.Sections = append(view.Sections, panelSection{in.say("For you to do"), []panelPiece{{Kind: "text", Text: "- " + strings.Join(facts.todo, "\n- ")}}})
+	}
+	view.Sections = append(view.Sections, panelSection{in.say("In this project"), []panelPiece{tree}})
+	return view, nil
+}
+
+func whatIsNew(in language) panelView {
+	view := panelView{Title: in.say("What's new")}
+	for n, c := range welcome.Latest(in == spanish) {
+		if n == newsMax {
+			break
+		}
+		title := in.say("relevio %s", c.Version)
+		if last := len(view.Sections) - 1; last < 0 || view.Sections[last].Title != title {
+			view.Sections = append(view.Sections, panelSection{Title: title, Pieces: []panelPiece{{Kind: "text"}}})
+		}
+		text := &view.Sections[len(view.Sections)-1].Pieces[0].Text
+		*text = strings.TrimPrefix(*text+"\n- "+c.Text, "\n")
+	}
+	return view
+}
+
+// fill measures one block.
+func (r *repo) fill(name string, in language) (panelPiece, error) {
+	switch name {
+	case "waiting":
+		return r.asked(in)
+	case "working":
+		return r.working(in)
+	case "open":
+		return r.openRows(in)
+	case "finished":
+		return r.finished(in)
+	}
+	return r.computer(in), nil
+}
+
+func nothingIn(words string) panelPiece {
+	return panelPiece{Kind: "tree", Items: []panelItem{{State: "todo", Label: words}}}
+}
+
+// cut keeps a text that others wrote to one short line, with nothing hidden in it.
+func cut(s string, most int) string {
+	s = base.Printable(strings.Join(base.Words(strings.NewReplacer("`", "", "**", "").Replace(s)), " "))
+	if letters := []rune(s); len(letters) > most {
+		return strings.TrimSpace(string(letters[:most-1])) + "…"
+	}
+	return s
+}
+
+func (r *repo) asked(in language) (panelPiece, error) {
+	s, err := r.readState()
+	if err != nil {
+		return panelPiece{}, err
+	}
+	p := panelPiece{Kind: "questions"}
+	if s != nil {
+		for _, row := range s.rows[waiting] {
+			q := panelQuestion{Text: cut(row["ID"]+" "+row["Question"], panelText), Answers: []string{}}
+			// Its recommendation is a button when it is short enough to be an answer.
+			if advice := cut(row["Recommended"], panelText); !none(row["Recommended"]) {
+				if utf8.RuneCountInString(advice) <= panelLabel {
+					q.Answers = append(q.Answers, advice)
+				} else {
+					q.Detail = in.say("I recommend: %s", advice)
+				}
+			}
+			p.Questions = append(p.Questions, q)
+		}
+	}
+	if len(p.Questions) == 0 {
+		return nothingIn(in.say("nothing waits for you")), nil
+	}
+	p.asked = len(p.Questions)
+	if more := p.asked - panelQuestions; more > 0 {
+		p.Questions, p.More = p.Questions[:panelQuestions], in.say("%d more", more)
+	}
+	return p, nil
+}
+
+// working are the open sessions of this project, each with what it left running.
+func (r *repo) working(in language) (panelPiece, error) {
+	s, err := r.readState()
+	if err != nil {
+		return panelPiece{}, err
+	}
+	claude := base.ConfigDir()
+	files := transcripts(claude)
+	var ids []string
+	for id := range openSessions(claude) {
+		if !base.SessionID.MatchString(id) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(r.state, "sessions", id)); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	running := base.LaunchedBySessions()
+	p := panelPiece{Kind: "tree"}
+	for _, id := range ids {
+		row := panelItem{State: "active", Label: cut(titleOf(files[id]), panelMeasured)}
+		if row.Label == "" {
+			row.Label = in.say("session %s", id[:min(8, len(id))])
+		}
+		if s != nil && s.leads(id) {
+			row.Detail = in.say("in charge")
+		}
+		p.Items = append(p.Items, row)
+		for _, one := range running {
+			if one.Session == id {
+				p.Items = append(p.Items, panelItem{State: "active", Label: cut(strings.Join(one.Names, "/"), panelMeasured), Detail: in.age(one.Age), Depth: 1})
+			}
+		}
+	}
+	if len(p.Items) == 0 {
+		return nothingIn(in.say("no session is open")), nil
+	}
+	return p.shorten(in), nil
+}
+
+// titleOf looks at the end first: a long conversation has hundreds of megabytes, and
+// Claude Code writes its name again as it goes on.
+func titleOf(transcript string) string {
+	if transcript == "" {
+		return ""
+	}
+	if end, err := tailOf(transcript); err == nil {
+		if name := lastField(end, "customTitle"); name != "" {
+			return name
+		}
+	}
+	return nameOf(transcript)
+}
+
+func (p panelPiece) shorten(in language) panelPiece {
+	if more := len(p.Items) - panelRows; more > 0 {
+		p.Items, p.More = p.Items[:panelRows], in.say("%d more", more)
+	}
+	return p
+}
+
+// openRows is the open work: the state's rows where there is a state, else the
+// branches with work that is not on the main one.
+func (r *repo) openRows(in language) (panelPiece, error) {
+	p := panelPiece{Kind: "tree"}
+	s, err := r.readState()
+	if err != nil {
+		return p, err
+	}
+	if s != nil {
+		for _, row := range s.rows[openWork] {
+			p.Items = append(p.Items, panelItem{State: "todo", Label: cut(row["ID"]+" "+row["What"], panelMeasured)})
+		}
+	} else {
+		if err := r.known(); err != nil {
+			return p, err
+		}
+		if r.mainID == "" && !r.unborn {
+			return panelPiece{Kind: "tree", Items: []panelItem{{State: "blocked", Label: in.say("the main branch is not set. Say \"set the main branch\"")}}}, nil
+		}
+		names := r.branchNames()
+		if err := r.measure(names); err != nil {
+			return p, err
+		}
+		for _, name := range names {
+			if lane := r.lanes[name]; name != r.mainName && lane.state == open {
+				p.Items = append(p.Items, panelItem{State: "todo", Label: cut(name, panelMeasured), Detail: in.say("%d commit(s)", len(lane.unmerged))})
+			}
+		}
+	}
+	if len(p.Items) == 0 {
+		return nothingIn(in.say("nothing is open")), nil
+	}
+	return p.shorten(in), nil
+}
+
+// known reads the branches once in a run. A main branch that relevio cannot tell, as in
+// a project with no remote, leaves mainID empty: that is said in its card, and the rest
+// of the panel does not need it.
+func (r *repo) known() error {
+	if r.ids != nil {
+		return nil
+	}
+	if err := r.loadRefs(); err != nil {
+		return err
+	}
+	if err := r.resolveMain(""); err != nil {
+		r.main, r.mainID, r.mainName = "", "", ""
+	}
+	return nil
+}
+
+// finished are the commits of the last day, on this branch and on the main one.
+func (r *repo) finished(in language) (panelPiece, error) {
+	p := panelPiece{Kind: "tree"}
+	if err := r.known(); err != nil {
+		return p, err
+	}
+	var from []string
+	if head, err := base.Git(r.top, "rev-parse", "-q", "--verify", "HEAD"); err == nil && head != "" {
+		from = append(from, head)
+	}
+	if r.mainID != "" {
+		from = append(from, r.mainID)
+	}
+	if len(from) > 0 {
+		args := append([]string{"--no-merges", "--since=24 hours ago", "--format=%h %s"}, from...)
+		list, err := log(r.top, append(args, "--", ".", ":(exclude)"+folder)...)
+		if err != nil {
+			return p, base.Failf("git could not read the last commits: %v", err)
+		}
+		for _, line := range splitLines(list) {
+			if line == "" {
+				continue
+			}
+			id, subject, _ := strings.Cut(line, " ")
+			p.Items = append(p.Items, panelItem{State: "done", Label: cut(subject, panelMeasured), Detail: id})
+		}
+	}
+	if len(p.Items) == 0 {
+		return nothingIn(in.say("nothing yet")), nil
+	}
+	const most = 5
+	if more := len(p.Items) - most; more > 0 {
+		p.Items, p.More = p.Items[:most], in.say("%d more, done", more)
+	}
+	return p, nil
+}
+
+func (r *repo) computer(in language) panelPiece {
+	now := machine.Read(r.top)
+	p := panelPiece{Kind: "tree"}
+	add := func(name, value string, isBad bool) {
+		state := "done"
+		if isBad {
+			state = "blocked"
+		}
+		p.Items = append(p.Items, panelItem{State: state, Label: in.say(name), Detail: value})
+	}
+	switch {
+	case now.Battery >= 0 && now.Plugged == 1:
+		add("battery", in.say("%d%%, plugged in", now.Battery), false)
+	case now.Battery >= 0:
+		add("battery", in.say("%d%%, on battery", now.Battery), now.Battery <= machine.LowBattery)
+	}
+	if now.Celsius >= 0 {
+		add("processor", fmt.Sprintf("%d °C", now.Celsius), false) // it jumps in seconds: a high one alone says nothing
+	}
+	if now.MemFree >= 0 && now.MemTotal > 0 {
+		add("memory free", fmt.Sprintf("%s / %s GB", machine.GB(now.MemFree), machine.GB(now.MemTotal)), false)
+	}
+	if now.DiskFree >= 0 {
+		add("disk free", machine.GB(now.DiskFree)+" GB", now.DiskFree < machine.FullDisk)
+	}
+	if len(p.Items) == 0 {
+		return nothingIn(in.say("not readable on this system"))
+	}
+	return p
+}

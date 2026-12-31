@@ -1,0 +1,283 @@
+package handoff
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+func block(kind string, lines ...string) string {
+	return "## A\n```" + kind + "\n" + strings.Join(lines, "\n") + "\n```\n"
+}
+
+func repeated(n int, line string) []string {
+	var list []string
+	for i := range n {
+		list = append(list, strings.ReplaceAll(line, "#", strconv.Itoa(i)))
+	}
+	return list
+}
+
+// Each limit holds at its edge, and past it says what to shorten.
+func TestThePanelRefusesWhatDoesNotFit(t *testing.T) {
+	label := strings.Repeat("ñ", panelLabel)
+	for name, c := range map[string]struct{ content, want string }{
+		"a path at its limit":     {block("path", repeated(panelSteps, "- [ ] step #")...), ""},
+		"a path past it":          {block("path", repeated(panelSteps+1, "- [ ] step #")...), "6 rows and the limit is 5"},
+		"a tree at its limit":     {block("tree", repeated(panelRows, "- [>] row # · detail")...), ""},
+		"a tree past it":          {block("tree", repeated(panelRows+1, "- [>] row #")...), "9 rows and the limit is 8"},
+		"a tree two levels in":    {block("tree", "- [x] a", "  - [!] b"), ""},
+		"a tree three levels in":  {block("tree", "- [x] a", "  - [x] b", "    - [x] c"), "3 levels in"},
+		"a tree with no root":     {block("tree", "  - [x] b"), "first row cannot be inside"},
+		"a name at its limit":     {block("path", "- [x] "+label), ""},
+		"a name past it":          {block("path", "- [x] "+label+"ñ"), "25 characters and the limit is 24"},
+		"a detail in a path":      {block("path", "- [x] a · b"), "a path does not show"},
+		"an unknown sign":         {block("path", "- [?] a"), "is not a row"},
+		"a bar":                   {block("bars", "- tests · 1/2"), ""},
+		"a bar over its total":    {block("bars", "- tests · 3/2"), "a total that is not 0"},
+		"a bar with no total":     {block("bars", "- tests · 0/0"), "a total that is not 0"},
+		"four answers":            {block("questions", "- a? | 1 | 2 | 3 | 4"), "4 answers and the limit is 3"},
+		"six questions":           {block("questions", repeated(6, "- q #?")...), "6 questions and the limit is 5"},
+		"an unknown drawing":      {block("pie", "- a"), "There are: questions, path, tree, bars"},
+		"an empty drawing":        {block("path"), "it is empty"},
+		"two drawings":            {block("path", "- [x] a") + block("tree", "- [x] a"), "one fits"},
+		"a block never closed":    {"## A\n```path\n- [x] a\n", "never closed"},
+		"an unknown measure":      {"## A\n{{weather}}\n", "There are: {{waiting}}"},
+		"a text at its limit":     {"## A\n" + strings.Repeat("ñ", panelText) + "\n", ""},
+		"a text past it":          {"## A\n" + strings.Repeat("ñ", panelText+1) + "\n", "281 characters"},
+		"text before a section":   {"hello\n## A\nb\n", "before the first section"},
+		"a view of its own":       {"# Mine\n## A\nb\n", "one #"},
+		"an empty section":        {"## A\n## B\nb\n", `section "A" is empty`},
+		"nothing":                 {"", "no sections"},
+		"nine sections":           {strings.Repeat("## A\nb\n", 9), "9 sections"},
+		"a language it cannot do": {"<!-- language: fr -->\n## A\nb\n", "en or es"},
+	} {
+		_, _, list := parsePanel(c.content)
+		wrong := strings.Join(list, "\n")
+		if !strings.Contains(wrong, c.want) || c.want == "" && wrong != "" {
+			t.Errorf("%s: %q, want %q", name, wrong, c.want)
+		}
+	}
+	for _, in := range []language{english, spanish} {
+		if got, _, wrong := parsePanel(panelDefault(in)); len(wrong) > 0 || got != in {
+			t.Errorf("relevio's own panel in %s: %q, %q", in, got, wrong)
+		}
+	}
+}
+
+func TestThePanelSaysWhatIsMeasured(t *testing.T) {
+	dir := t.TempDir()
+	for name, value := range map[string]string{
+		"XDG_CACHE_HOME": filepath.Join(dir, "cache"), "RELEVIO_HOME": filepath.Join(dir, "archive"), "LC_ALL": "C",
+		"CLAUDE_CONFIG_DIR": filepath.Join(dir, "cfg"), "CLAUDE_CODE_SESSION_ID": "s-1", "GIT_CONFIG_GLOBAL": os.DevNull,
+		"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@b.c", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@b.c",
+	} {
+		t.Setenv(name, value)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	put := func(name, content string) {
+		t.Helper()
+		must(os.MkdirAll(filepath.Dir(name), 0o755))
+		must(os.WriteFile(name, []byte(content), 0o644))
+	}
+	project := filepath.Join(dir, "p")
+	git("init", "-qb", "main", project)
+	t.Chdir(project)
+	run := func(args ...string) (string, error) {
+		var b bytes.Buffer
+		out := bufio.NewWriter(&b)
+		err := runPanel(out, args)
+		out.Flush()
+		return b.String(), err
+	}
+	view := func() panelView {
+		t.Helper()
+		out, err := run("--json")
+		must(err)
+		var p panel
+		must(json.Unmarshal([]byte(out), &p))
+		if len(p.Views) != 3 {
+			t.Fatalf("%d views", len(p.Views))
+		}
+		return p.Views[0]
+	}
+	set := func(content string) error {
+		t.Helper()
+		r, err := openRepo()
+		must(err)
+		return r.setPanel(bufio.NewWriter(&bytes.Buffer{}), filepath.Join(r.state, panelFile), strings.NewReader(content))
+	}
+
+	// A project with nothing: no commits, no state.
+	empty, err := run()
+	must(err)
+	for _, want := range []string{"nothing waits for you", "no session is open", "nothing is open", "nothing yet"} {
+		if !strings.Contains(empty, want) {
+			t.Errorf("%q is not in:\n%s", want, empty)
+		}
+	}
+
+	put("a.txt", "a")
+	git("add", "-A")
+	git("commit", "-qm", "first")
+	if got := view().Sections[2].Pieces[0].Items[0]; got.State != "blocked" || !strings.Contains(got.Label, "main branch is not set") {
+		t.Errorf("no main branch: %+v", got)
+	}
+	git("config", "relevio.main", "main")
+	git("switch", "-qc", "side")
+	put("b.txt", "b")
+	git("add", "-A")
+	git("commit", "-qm", "more")
+	git("switch", "-q", "main")
+	if got := view().Sections[2].Pieces[0].Items; len(got) != 1 || got[0].Label != "side" || got[0].Detail != "1 commit(s)" {
+		t.Errorf("a branch that is not on main: %+v", got)
+	}
+
+	put(stateFile, stateOf(goodNow, "| R-1 | the work | me | - | c | - | - |\n",
+		"| R-2 | ¿Público? | Sí | - | - |\n| R-3 | How? | "+strings.Repeat("long ", 9)+" | - | - |\n"+strings.Repeat("| R-4 | More? | - | - | - |\n", 5), ""))
+	git("add", "-A")
+	git("commit", "-qm", "a commit with `ticks` and a bell \a")
+	put(".git/relevio/sessions/s-1", "")
+	now := view()
+	asked := now.Sections[0].Pieces[0]
+	if now.Waiting != 7 || len(asked.Questions) != panelQuestions || asked.More != "2 more" {
+		t.Errorf("7 questions: it says %d, shows %d and %q", now.Waiting, len(asked.Questions), asked.More)
+	}
+	if q := asked.Questions[0]; q.Text != "R-2 ¿Público?" || len(q.Answers) != 1 || q.Answers[0] != "Sí" {
+		t.Errorf("a question with a short advice: %+v", q)
+	}
+	if q := asked.Questions[1]; len(q.Answers) != 0 || !strings.HasPrefix(q.Detail, "I recommend: long") {
+		t.Errorf("a question with a long advice: %+v", q)
+	}
+	for i, want := range map[int]panelItem{1: {"active", "session s-1", "in charge", 0}, 2: {"todo", "R-1 the work", "", 0}} {
+		if got := now.Sections[i].Pieces[0].Items[0]; got != want {
+			t.Errorf("section %d: %+v, want %+v", i, got, want)
+		}
+	}
+	if got := now.Sections[3].Pieces[0].Items[0]; got.Label != "a commit with ticks and a bell ?" || got.State != "done" {
+		t.Errorf("finished: %+v", got)
+	}
+
+	// What the agent writes: what waits goes first, and a refused one changes nothing.
+	must(set("<!-- language: es -->\n## Uno\nhola\n## Dos\n{{waiting}}\n"))
+	if got := view(); got.Title != "Ahora" || got.Sections[0].Title != "Dos" || got.Sections[1].Pieces[0].Text != "hola" {
+		t.Errorf("the agent's panel: %+v", got)
+	}
+	for name, content := range map[string]string{"empty": " \n", "too long": "## A\n" + strings.Repeat("x", panelText+1), "hidden": "## A\na\u202eb\n", "huge": "## A\n" + strings.Repeat("x\n", 40<<10)} {
+		if err := set(content); err == nil {
+			t.Errorf("%s: it was taken", name)
+		}
+	}
+	if got := view(); got.Sections[0].Title != "Dos" {
+		t.Errorf("a refused panel changed it: %+v", got)
+	}
+	out, err := run("guide")
+	must(err)
+	if !strings.Contains(out, "| ## Uno") || strings.Contains(out, "{scripts}") {
+		t.Errorf("the guide: %s", out)
+	}
+
+	// Another session is in charge, and it is open.
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-2")
+	put(filepath.Join(dir, "cfg", "sessions", strconv.Itoa(os.Getpid())+".json"), `{"sessionId":"s-1"}`)
+	if err := set("## A\nb\n"); err == nil || !strings.Contains(err.Error(), "written by the session in charge") {
+		t.Errorf("another session writes it: %v", err)
+	}
+	must(os.Remove(filepath.Join(dir, "cfg", "sessions", strconv.Itoa(os.Getpid())+".json")))
+	must(set("## A\nb\n"))
+
+	if _, err := run("reset"); err != nil {
+		t.Error(err)
+	}
+	if got := view(); got.Title != "Now" || len(got.Sections) != 5 {
+		t.Errorf("after reset: %+v", got)
+	}
+	put(".git/relevio/"+panelFile, "## A\n{{nope}}\n") // by hand
+	if _, err := run(); err == nil || !strings.Contains(err.Error(), "relevio-panel.sh reset") {
+		t.Errorf("a file broken by hand: %v", err)
+	}
+}
+
+// A card in the chat is only a card if every line has the same width.
+func TestThePanelInTheChatIsStraight(t *testing.T) {
+	_, sections, wrong := parsePanel("## Título\n" + strings.Repeat("palabra ", 30) + "\n" + block("tree", "- [x] a · b", "  - [>] c", "  - [ ] d · e") + block("bars", "- t · 1/3") + "## P\n```questions\n- q? | Sí\n```\n")
+	if len(wrong) > 0 {
+		t.Fatal(wrong)
+	}
+	var b bytes.Buffer
+	out := bufio.NewWriter(&b)
+	panelView{Sections: sections}.draw(out)
+	out.Flush()
+	for line := range strings.Lines(b.String()) {
+		if n := utf8.RuneCountInString(strings.TrimSuffix(line, "\n")); n != panelWide {
+			t.Errorf("%d wide: %s", n, line)
+		}
+	}
+	for _, want := range []string{"├─ ● c", "└─ ○ d", "t ━━━━┄┄┄┄┄┄┄┄ 1/3", "[ Sí ]"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q is not in:\n%s", want, b.String())
+		}
+	}
+	long := panelPiece{Kind: "path", Items: []panelItem{{Label: strings.Repeat("a", 24)}, {Label: strings.Repeat("b", 24)}, {Label: strings.Repeat("c", 24)}}}
+	if got := long.lines(60); len(got) != 5 || got[1] != "│" {
+		t.Errorf("a path that does not fit across: %q", got)
+	}
+}
+
+// Every text the program says in the panel has its Spanish.
+func TestThePanelSpeaksSpanishWhole(t *testing.T) {
+	said := regexp.MustCompile(`(?:\bsay|\badd|s\.add\([a-z]+, )\(?("(?:[^"\\]|\\.)*")`)
+	seen := 0
+	for _, file := range []string{"panel.go", "welcome.go"} {
+		source, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range said.FindAllStringSubmatch(string(source), -1) {
+			english, err := strconv.Unquote(m[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen++
+			other, known := inSpanish[english]
+			if !known {
+				t.Errorf("no Spanish for %q", english)
+			}
+			if verbs := regexp.MustCompile(`%[ds%]`); strings.Join(verbs.FindAllString(english, -1), "") != strings.Join(verbs.FindAllString(other, -1), "") {
+				t.Errorf("%q and %q do not take the same values", english, other)
+			}
+		}
+	}
+	if seen < 40 {
+		t.Errorf("only %d texts were found: the test no longer reads them", seen)
+	}
+	if got := spanish.age(90 * time.Minute); got != "1 h" {
+		t.Error(got)
+	}
+	for value, want := range map[string]language{"es_AR.UTF-8": spanish, "en_US.UTF-8": english, "fr_FR": english} {
+		t.Setenv("LC_ALL", value)
+		if got := computerLanguage(); got != want {
+			t.Errorf("%s: %s", value, got)
+		}
+	}
+}

@@ -17,6 +17,15 @@ func TestEveryVersionHasItsNews(t *testing.T) {
 			t.Errorf("entry %d is out of order or empty: %+v", i, c)
 		}
 	}
+	other := changes(newsInSpanish)
+	if len(other) != len(list) {
+		t.Fatalf("news.es.md has %d entries and news.md %d", len(other), len(list))
+	}
+	for i, c := range other {
+		if c.Version != list[i].Version || c.Act != list[i].Act || c.Text == "" || c.Text == list[i].Text {
+			t.Errorf("entry %d of news.es.md is not the one of news.md: %+v", i, c)
+		}
+	}
 	for _, c := range list {
 		if c.Version == base.Version {
 			return

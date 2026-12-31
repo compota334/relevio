@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,12 @@ import (
 //go:embed news.md
 var news string
 
+// newsInSpanish has the same entries in the same order. The panel has no agent to
+// translate for it, as the welcome in the chat does.
+//
+//go:embed news.es.md
+var newsInSpanish string
+
 // Change is one line of the news.
 type Change struct {
 	Version string
@@ -25,7 +32,18 @@ type Change struct {
 }
 
 // News are the changes of every version, newest first, as news.md has them.
-func News() []Change {
+func News() []Change { return changes(news) }
+
+// Latest are the changes of the versions up to this one, newest first.
+func Latest(inSpanish bool) []Change {
+	from := news
+	if inSpanish {
+		from = newsInSpanish
+	}
+	return slices.DeleteFunc(changes(from), func(c Change) bool { return Older(base.Version, c.Version) })
+}
+
+func changes(news string) []Change {
 	var list []Change
 	of := ""
 	for line := range strings.Lines(strings.ReplaceAll(news, "\r\n", "\n")) {

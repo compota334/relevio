@@ -3,6 +3,8 @@ FOR YOU, not to show: what to do when they say one of those phrases, now or late
   asks for a key they type themselves, in their own terminal
 - "I'm leaving, go on alone": relevio-alone.sh on
 - "turn on the project state": relevio-state.sh init, and do what it says
+- "set the main branch": relevio-index.sh says what to run, and why
 - "write the handoff": relevio's handoff command
+- "show me the panel": relevio-panel.sh. To change what it shows: relevio-panel.sh guide
 - "how are we doing?": relevio-recap.sh. "Find the conversation about ...": relevio's revisit command
 - docs/handoff/INDEX.md: to go on publishing it, git config relevio.publishIndex true and run relevio-index.sh. To stop, git rm -f it

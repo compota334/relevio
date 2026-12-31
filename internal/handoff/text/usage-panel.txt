@@ -1,0 +1,10 @@
+relevio-panel.sh: what the project is doing, what waits for the user and what is on, measured each time.
+
+Usage: relevio-panel.sh [--json|guide|set|reset]
+  (nothing)  the panel as text, for the agent to show in the chat
+  --json     all its views, for the pane beside the chat
+  guide      how to write it, its limits, and how it is now
+  set        takes a whole new panel on the input. One that goes over a limit is refused, and nothing changes
+  reset      back to relevio's own panel
+
+It is kept in this clone, inside .git, and is never committed.

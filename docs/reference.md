@@ -161,6 +161,34 @@ The agent takes it from `relevio-welcome.sh`, which looks up what is on each tim
 was shown is written down in the clone, inside `.git`, and in relevio's cache folder on this
 computer. A session that works alone does not show it: it waits for you.
 
+### The panel
+
+Say "show me the panel" and the agent runs `relevio-panel.sh` and shows it in the chat:
+what waits for you, the open sessions, the open work, the commits of the last day and how
+the computer is. All of it is looked up at that moment.
+
+To have it beside the chat, install the pane, which is a plugin of its own and needs
+Claude Code 2.1.287 or later in the terminal:
+
+```
+/plugin marketplace add compota334/relevio
+/plugin install relevio-panel@relevio
+```
+
+Then type `/relevio-panel` in a new session. It has three views: now, what is on, and
+what's new. It looks again every 30 seconds and after the agent's tools, only once you
+opened it. A button writes its answer in your message box and does not send it. The pane
+is drawn at the side in Claude Code's full screen, and above your message elsewhere.
+
+The agent can change what the panel shows and in what order, and add a path, a tree, bars
+or a few words of its own. Ask it to. It places what relevio measures but cannot write it,
+and a drawing that is too big is refused with what to shorten. It is kept inside `.git`,
+in this clone, and never committed. In a project with a `docs/STATE.md`, while the session
+in charge is open, only that one writes it.
+
+What relevio itself writes in the panel exists in English and Spanish. The panel's first
+line says which, and until there is one it goes by the language of your system.
+
 ### When you leave it working alone
 
 Tell the agent that you are leaving and that it should go on. It runs

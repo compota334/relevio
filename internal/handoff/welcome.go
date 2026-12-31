@@ -37,7 +37,7 @@ func runWelcome(out *bufio.Writer, args []string) error {
 			return nil
 		}
 	}
-	facts, err := r.setup()
+	facts, err := r.setup(english)
 	if err != nil {
 		return err
 	}
@@ -107,11 +107,18 @@ const newsMax = 6
 
 // setup is what is on in this project, one line each, and what waits for the user.
 type setup struct {
+	in          language
 	lines, todo []string
+	parts       []setupPart
 	archive     string // the line of the encrypted copy, which is the one people ask about
 }
 
+// setupPart is one of those lines in pieces, for the panel.
+type setupPart struct{ sign, name, text string }
+
 func (s *setup) add(sign, name, text string) {
+	name = s.in.say(name)
+	s.parts = append(s.parts, setupPart{sign, name, text})
 	s.lines = append(s.lines, fmt.Sprintf("  %s %-16s %s", sign, name, text))
 }
 
@@ -122,52 +129,54 @@ func (s *setup) write(out *bufio.Writer) {
 	}
 }
 
-func (r *repo) setup() (*setup, error) {
-	const on, off, wrong = "✅", "○ ", "⚠️"
-	s := &setup{}
+const on, off, wrong = "✅", "○ ", "⚠️"
+
+func (r *repo) setup(in language) (*setup, error) {
+	s := &setup{in: in}
+	say := in.say
 	names, _, err := r.localHandoffs()
 	if err != nil {
 		return nil, err
 	}
 	switch n := len(names); n {
 	case 0:
-		s.add(on, "Handing over", "on. Before you close a session say \"write the handoff\"")
+		s.add(on, "Handing over", say("on. Before you close a session say \"write the handoff\""))
 	case 1:
-		s.add(on, "Handing over", "on, with 1 session kept")
+		s.add(on, "Handing over", say("on, with 1 session kept"))
 	default:
-		s.add(on, "Handing over", fmt.Sprintf("on, with %d sessions kept", n))
+		s.add(on, "Handing over", say("on, with %d sessions kept", n))
 	}
 	const name = "Encrypted copy"
 	switch a := archive.Know(); {
 	case a.Wrong != "":
 		s.add(wrong, name, a.Wrong)
-		s.todo = append(s.todo, "The encrypted copy of your conversations needs attention. Say \"look at the encrypted copy\"")
+		s.todo = append(s.todo, say("The encrypted copy of your conversations needs attention. Say \"look at the encrypted copy\""))
 	case a.On && a.Away:
-		s.add(on, name, fmt.Sprintf("on, %d Claude Code conversations, here and elsewhere. Nothing to do", a.Kept))
+		s.add(on, name, say("on, %d Claude Code conversations, here and elsewhere. Nothing to do", a.Kept))
 	case a.On:
-		s.add(on, name, fmt.Sprintf("on, %d Claude Code conversations, only on this computer. Say \"keep a copy elsewhere\"", a.Kept))
+		s.add(on, name, say("on, %d Claude Code conversations, only on this computer. Say \"keep a copy elsewhere\"", a.Kept))
 	case a.Off:
-		s.add(off, name, "turned off. Say \"turn the encrypted copy back on\"")
+		s.add(off, name, say("turned off. Say \"turn the encrypted copy back on\""))
 	default:
-		s.add(off, name, "off: nothing is encrypted yet. Say \"set up the encrypted copy\"")
+		s.add(off, name, say("off: nothing is encrypted yet. Say \"set up the encrypted copy\""))
 	}
 	s.archive = s.lines[len(s.lines)-1]
 	if r.isOn(alone.Setting) {
-		s.add(on, "Working alone", "on for every session of this project")
+		s.add(on, "Working alone", say("on for every session of this project"))
 	} else if os.Getenv("CLAUDE_CODE_SESSION_ID") != "" { // only Claude Code has the mode
-		s.add(off, "Working alone", "when you leave, say \"I'm leaving, go on alone\"")
+		s.add(off, "Working alone", say("when you leave, say \"I'm leaving, go on alone\""))
 	}
 	if state, err := r.readState(); err != nil {
-		s.add(wrong, "Project state", "could not be read")
+		s.add(wrong, "Project state", say("could not be read"))
 	} else if state != nil {
-		s.add(on, "Project state", "on, in "+stateFile)
+		s.add(on, "Project state", say("on, in %s", stateFile))
 	} else {
-		s.add(off, "Project state", "for a project with several agents. Say \"turn on the project state\"")
+		s.add(off, "Project state", say("for a project with several agents. Say \"turn on the project state\""))
 	}
 	// Measured, and not told by version: it only matters where it happens.
 	if info, err := os.Stat(r.file(publishedIndex)); err == nil && info.Mode().IsRegular() && !r.publishes() {
 		if _, err := base.Git(r.top, "ls-files", "--error-unmatch", publishedIndex); err == nil {
-			s.todo = append(s.todo, publishedIndex+" is in git and no longer updated. Do you want to go on publishing it, or remove it?")
+			s.todo = append(s.todo, say("%s is in git and no longer updated. Do you want to go on publishing it, or remove it?", publishedIndex))
 		}
 	}
 	return s, nil

@@ -15,7 +15,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: relevio <hook|open|index|trace|recap|areas|header|migrate|alone|state|welcome|archive|version> [arguments]")
+		fmt.Fprintln(os.Stderr, "usage: relevio <hook|open|index|trace|recap|areas|header|migrate|alone|state|welcome|panel|archive|version> [arguments]")
 		os.Exit(2)
 	}
 	name, args := os.Args[1], os.Args[2:]
