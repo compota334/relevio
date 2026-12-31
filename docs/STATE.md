@@ -14,10 +14,10 @@ Taken in: 64396f807f97e7f2b62bdc57ca3bf7334426c9a1, 2026-12-31_relevio-0330-list
 
 | ID | What | Owner | Branch | Next step | Due | Read |
 |---|---|---|---|---|---|---|
-| R-20 | README y sitio en ocho idiomas, y tres artículos sobre varios agentes | quien tenga el mando | languages | PR propio a main. NICO decide el merge | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
+| R-20 | README y sitio en ocho idiomas, y tres artículos sobre varios agentes | quien tenga el mando | languages | PR 39 abierto. NICO decide el merge | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-21 | Codex y ZCode: probarlos de verdad y achicar lo que falta ahí; un modo básico para cualquier agente con AGENTS.md | nadie | - | Codex primero. Diseño en el handoff | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-16 | Avisar antes de borrar algo que el proyecto usa, `relevio check` para el CI, e índice publicado en todo el equipo | nadie | - | Diseño en la sección 4 del blueprint | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
-| R-02 | Panel en el chat y al costado, con datos medidos | quien tenga el mando | panel | Hecho, revisado y subido. Traerle la 0.33.0. Falta que NICO lo pruebe. Iría en la 0.34.0 | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
+| R-02 | Panel en el chat y al costado, con datos medidos | quien tenga el mando | panel | Al día con la 0.33.0 y los idiomas. Falta que NICO lo pruebe y correr la batería completa. Iría en la 0.34.0 | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-03 | Sueño chico: rescatar pendientes, marcar contradicciones y podar, solo con handoffs nuevos | orquestador | - | Después de R-02 | - | - |
 | R-04 | Línea de la computadora en macOS y Windows | nadie | - | Ver qué se puede leer sin permisos de administrador | - | - |
 | R-05 | GIF nuevo del README: la bienvenida y el modo equipo | NICO | - | Abrir `claude` una vez en `tools/demo/shop-api`; después `tools/demo/make-gif.sh` | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
