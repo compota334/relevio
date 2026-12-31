@@ -482,6 +482,8 @@ type named struct{ name, blob string }
 
 const shortBlob = 12
 
+func newNamed(name, blob string) named { return named{name, blob[:min(shortBlob, len(blob))]} }
+
 func (n named) String() string {
 	if n.blob == "" {
 		return n.name
@@ -552,6 +554,9 @@ func (r *repo) notTaken(s *projectState, t taken) ([]place, error) {
 			}
 		}
 	}
+	if err := r.loadBlobs(found); err != nil {
+		return nil, err
+	}
 	var fresh []place
 	for _, p := range found {
 		content, err := r.read(p)
@@ -564,6 +569,15 @@ func (r *repo) notTaken(s *projectState, t taken) ([]place, error) {
 	}
 	slices.SortStableFunc(fresh, func(a, b place) int { return strings.Compare(a.path, b.path) })
 	return fresh, nil
+}
+
+// loadBlobs asks git for all of them at once.
+func (r *repo) loadBlobs(list []place) error {
+	var blobs []string
+	for _, p := range list {
+		blobs = append(blobs, p.blob)
+	}
+	return r.objects.load(blobs)
 }
 
 // ledBy says whether the header of a handoff names the session in charge. Hosts write
@@ -874,7 +888,7 @@ func (r *repo) takeIn(out *bufio.Writer, s *projectState, args []string) error {
 		}
 		t.names = slices.DeleteFunc(t.names, func(n named) bool { return n.name == names[0] })
 		for _, id := range copies {
-			t.names = append(t.names, named{names[0], id[:min(shortBlob, len(id))]})
+			t.names = append(t.names, newNamed(names[0], id))
 		}
 	}
 	left, err := r.notTaken(s, t)
@@ -901,8 +915,8 @@ func (r *repo) takeIn(out *bufio.Writer, s *projectState, args []string) error {
 }
 
 func (r *repo) hasCommit(id string) bool {
-	_, err := base.Git(r.top, "cat-file", "-e", id+"^{commit}")
-	return err == nil
+	found, err := r.objects.commit(id)
+	return err == nil && found != ""
 }
 
 // takeUpTo is the way out when the commit written down is gone from the history.
@@ -1064,7 +1078,7 @@ func (r *repo) initState(out *bufio.Writer) error {
 		}
 		for _, p := range names {
 			if name := strings.TrimPrefix(p.path, folder+"/"); accepted(name) {
-				t.names = append(t.names, named{name, p.blob[:min(shortBlob, len(p.blob))]})
+				t.names = append(t.names, newNamed(name, p.blob))
 			}
 		}
 	}
@@ -1181,11 +1195,14 @@ func (o *opening) whoLeads(s *projectState) error {
 // session is of a host that does not say which ones are open.
 func (o *opening) handedOff(s *projectState) (newest string, wentOn bool, err error) {
 	at, resume := "", ""
-	for _, commit := range []string{o.head, o.mainID} {
-		if commit == "" {
+	for n, commit := range []string{o.head, o.mainID} {
+		if commit == "" || n > 0 && commit == o.head {
 			continue
 		}
 		list, err := o.handoffsAt(commit)
+		if err == nil {
+			err = o.loadBlobs(list)
+		}
 		if err != nil {
 			return "", false, err
 		}
