@@ -144,10 +144,8 @@ func log(dir string, args ...string) (string, error) {
 	return strings.TrimRight(string(out), "\r\n"), err
 }
 
-// logOf is where the user's settings are put aside: whatever they set for merges, -m
-// means each parent on its own.
-//
-// It is log with raw output and a list of commits on its standard input.
+// logOf is log with raw output and a list of commits on its standard input. Whatever
+// the user set for merges, -m means each parent on its own.
 func logOf(dir string, commits []string, args ...string) ([]byte, error) {
 	var stdin []byte
 	if commits != nil {

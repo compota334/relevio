@@ -85,6 +85,9 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	if strings.Contains(news, "The update asks nothing of you") {
 		t.Error("it says there is something to do, and that there is not")
 	}
+	put(stateFile, stateOf(goodNow, "| R-1 | a cell short |\n", "", ""))
+	has(show(), "⚠️ Project state    docs/STATE.md has something to correct")
+	put(stateFile, stateOf(goodNow, "", "", ""))
 	git("config", "relevio.publishIndex", "true")
 	put(".git/relevio/welcomed", "0.25.0\n")
 	has(show("--due"), "The update asks nothing of you")

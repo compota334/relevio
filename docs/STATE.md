@@ -21,7 +21,6 @@ Taken in: d3b8d3692ae20510d4b6619a61065221020b928a, 2026-12-31_relevio-modo-agen
 | R-04 | Línea de la computadora en macOS y Windows | nadie | - | Ver qué se puede leer sin permisos de administrador | - | - |
 | R-05 | Regrabar el GIF del README | NICO | - | Abrir `claude` una vez en `tools/demo/shop-api`; después `tools/demo/make-gif.sh` | - | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
 | R-06 | Probar de verdad el trabajo solo: una noche, y un pase entre dos orquestadores | NICO | - | Usarlo en un proyecto y contar qué pasó | - | - |
-| R-10 | Rotar la clave de API de Twilio que quedó a la vista el 30 de diciembre | NICO | - | Cambiarla en la cuenta de Twilio | - | - |
 | R-11 | Cerrar la etapa 0: una sesión larga con subagentes de varios modelos que llegue al 80% | nadie | - | Esta llegó al 70% con porcentajes sin saltos, y subagentes de un solo modelo | - | - |
 
 ## Waiting for the user

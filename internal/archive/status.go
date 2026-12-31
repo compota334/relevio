@@ -79,6 +79,9 @@ func (a *archive) cmdStatus([]string) error {
 		} else {
 			bad("  last run: INTERRUPTED (started %s, process gone)", localTime(at))
 		}
+		if since, why := a.lastFailure(); since != "" {
+			bad("  the one before: FAILING since %s: %s", localTime(number(since)), safeMessage(why))
+		}
 	case "fail":
 		bad("  last run: FAILING since %s: %s", localTime(at), safeMessage(a.statusField("message")))
 	default:

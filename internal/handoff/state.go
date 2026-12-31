@@ -713,8 +713,8 @@ func (r *repo) lastOf(session string) (string, error) {
 	return written[last], nil
 }
 
-// lastWritten is which of some handoffs, by path, a commit's history changed last. The ones git
-// does not have yet, in a folder it names whole, go by their names.
+// lastWritten is which of some handoffs, by path, a commit's history changed last. The
+// ones git does not have yet, in a folder it names whole, go by their names.
 func (r *repo) lastWritten(commit string, paths map[string]string) (string, error) {
 	if commit != "" && len(paths) > 1 {
 		out, err := log(r.top, "--format=", "--name-only", commit, "--", ":(top,literal)"+folder)

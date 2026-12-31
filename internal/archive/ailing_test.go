@@ -31,6 +31,15 @@ func TestAFailureStandsUntilARunEndsWell(t *testing.T) {
 			t.Fatal(err)
 		}
 		ails(step.state, step.want)
+		// The notice sends to this screen for the details, so it has to have them.
+		var screen strings.Builder
+		b, err := newArchive(&screen, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ended := b.cmdStatus(nil); step.want != "" && (ended == nil || !strings.Contains(screen.String(), step.want)) {
+			t.Errorf("%s: the status screen does not say %q: %v\n%s", step.state, step.want, ended, screen.String())
+		}
 	}
 	m.write("home/config", "format=9\n")
 	ails("made by a newer relevio", "failing: ")
