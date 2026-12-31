@@ -236,24 +236,28 @@ func (a *archive) ailing() ailment {
 	if exists(a.keyFile("main.key")) {
 		return ailment{"ARCHIVE USES INSECURE TEST KEYS: its main key is stored unprotected" + tell, "its key is stored without protection"}
 	}
-	at := number(a.statusField("at"))
-	switch a.statusField("state") {
-	case "fail":
-		since, what := localTime(at), cut(safeMessage(a.statusField("message")), 150)
+	if err := a.checkFormat(); err != nil {
+		what := cut(safeMessage(err.Error()), 200)
+		return ailment{"ARCHIVE FAILING: " + what + tell, "failing: " + what}
+	}
+	if at, why := a.lastFailure(); at != "" {
+		since, what := localTime(number(at)), cut(safeMessage(why), 150)
 		return ailment{fmt.Sprintf("ARCHIVE FAILING since %s: %s. Tell the user in one line; the details are in: %s status", since, what, a.self),
 			"failing since " + since + ": " + what}
+	}
+	// The copy, only when the archive itself has nothing to say.
+	if a.copyIsSet() && a.stepField("remote", "state") == "fail" {
+		what := cut(safeMessage(a.stepField("remote", "message")), 150)
+		return ailment{"ARCHIVE COPY FAILING: " + what + ". Tell the user in one line; details: " + a.self + " remote status", "on here, but the copy elsewhere is failing: " + what}
+	}
+	switch a.statusField("state") {
 	case "running":
 		if !base.Alive(int(number(a.statusField("pid")))) {
-			return ailment{"ARCHIVE INTERRUPTED: the last archiving run stopped before finishing; the next one resumes it. Tell the user in one line only if they ask about the archive.",
-				"the last run stopped halfway; the next one goes on from there"}
+			// The next run goes on from there, so it asks nothing of the user.
+			return ailment{notice: "ARCHIVE INTERRUPTED: the last archiving run stopped before finishing; the next one resumes it. Tell the user in one line only if they ask about the archive."}
 		}
 	case "ok":
-		// The copy, only when the archive itself has nothing to say.
-		if a.stepField("remote", "state") == "fail" {
-			what := cut(safeMessage(a.stepField("remote", "message")), 150)
-			return ailment{"ARCHIVE COPY FAILING: " + what + ". Tell the user in one line; details: " + a.self + " remote status", "on here, but the copy elsewhere is failing: " + what}
-		}
-		if time.Since(time.Unix(at, 0)) > week {
+		if time.Since(time.Unix(number(a.statusField("at")), 0)) > week {
 			return ailment{"ARCHIVE STALE: no archiving run has succeeded in over a week. Tell the user in one line; the details are in: " + a.self + " status",
 				"nothing was kept in over a week"}
 		}

@@ -74,6 +74,7 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	put(stateFile, stateOf(goodNow, "", "", ""))
 	put(filepath.Join(dir, "archive", "keys", "recipients.txt"), "age1\n")
 	put(filepath.Join(dir, "archive", "index.tsv"), "not an index\n")
+	put(filepath.Join(dir, "archive", "config"), "format=1\nremote_kind=folder\n")
 	git("add", "-A")
 	git("config", "relevio.alone", "yes")
 	put(".git/relevio/welcomed", "0.25.0\n")
@@ -91,10 +92,9 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	// An archive that is failing is never shown as fine.
 	status := filepath.Join(dir, "archive", "status")
 	for _, c := range []struct{ run, remote, want string }{
-		{"fail", "", "failing since"}, {"ok", "fail", "the copy elsewhere is failing"}, {"ok", "ok", "here and elsewhere. Nothing to do"}, {"ok", "", "only on this computer"},
+		{"fail", "", "failing since"}, {"running", "fail", "the copy elsewhere is failing"}, {"ok", "fail", "the copy elsewhere is failing"}, {"ok", "ok", "here and elsewhere. Nothing to do"}, {"ok", "", "only on this computer"},
 	} {
-		put(filepath.Join(dir, "archive", "config"), "format=1\nremote_kind=folder\n")
-		put(status, "state "+c.run+"\nat "+strconv.FormatInt(time.Now().Unix(), 10)+"\nmessage disk full\n")
+		put(status, "state "+c.run+"\npid "+strconv.Itoa(os.Getpid())+"\nat "+strconv.FormatInt(time.Now().Unix(), 10)+"\nmessage disk full\n")
 		put(filepath.Join(dir, "archive", "remote.status"), "state "+c.remote+"\nmessage disk full\n")
 		put(".git/relevio/welcomed", "0.25.0\n")
 		news := show("--due")
