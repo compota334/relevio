@@ -12,9 +12,9 @@ English ones.
 Each translation (docs/i18n/, site/articles/<lang>/) begins with the
 fingerprint of the English text it was translated from. What it has to keep as
 it is: the code, the links, the images, and the number of headings, list items
-and table rows. In an article, a link to this site goes to the page in the same
-language, and what is inside a ```text block is translated, except its ##
-headings and its paths.
+and table rows. A link to this site goes to the page in the same language, and
+what is inside a ```text block is translated, except its ## headings, its paths
+and its commands.
 """
 import hashlib
 import os
@@ -78,14 +78,15 @@ def selector(lang):
         LANGS[one]["name"], posixpath.relpath(file_of("README", one), here or ".")) for one in LANGS)
 
 
-def block(code, article):
-    """What a translation keeps of a code block: all of it, except in an
-    article's ```text, where the words are for a person to paste."""
+def block(code):
+    """What a translation keeps of a code block: all of it, except in a
+    ```text, where the words are for a person to paste."""
     code = re.sub(r"(?m)^ +", "", code)
-    if not article or not code.startswith("```text\n"):
+    if not code.startswith("```text\n"):
         return code
-    # Sorted: another language may name the paths in another order.
-    return " ".join(["text with"] + re.findall(r"(?m)^## .*$", code) + sorted(re.findall(r"\b(?:docs|src)/[\w./-]*[\w/]", code, re.ASCII)))
+    # Sorted: another language may name the paths and the commands in another order.
+    return " ".join(["text with"] + re.findall(r"(?m)^## .*$", code) + sorted(
+        re.findall(r"\b(?:docs|src)/[\w./-]*[\w/]|\bclaude plugin [\w ]+ \w[\w@/]*", code, re.ASCII)))
 
 
 def shape(path, text):
@@ -93,14 +94,14 @@ def shape(path, text):
     article = path.startswith(ARTICLES)
     words, links = prose(text), []
     for url in re.findall(r"\]\(([^)\s]+)\)", words):
-        if article:
+        if url.startswith("http"):
             url = localized(url, "en")
-        elif not url.startswith("http"):
+        elif not article:
             url = posixpath.normpath(posixpath.join(posixpath.dirname(path), url.split("#")[0])) if url[0] != "#" else "#"
             url = re.sub(r"^%s/(README|faq)\.[\w-]+\.md$" % DIR, lambda m: DOCS[m.group(1)], url)
         links.append(url)
     return {
-        "code blocks": [block(c, article) for c in re.findall(BLOCK, text)],
+        "code blocks": [block(c) for c in re.findall(BLOCK, text)],
         "links": sorted(links),
         "headings": [len(h) for h in re.findall(r"(?m)^(#+) ", words)],
         "list items": len(re.findall(r"(?m)^(?:- |\d+\. )", words)),
@@ -129,9 +130,19 @@ def article_problems(slug, lang):
             bad.append("%s: %s must be %s" % (path, key, want))
         if key in WORDS and length_problem(key, ours[key].strip('"')):
             bad.append("%s: %s" % (path, length_problem(key, ours[key].strip('"'))))
-    for url in re.findall(r"\]\((%s[^)\s]*)\)" % re.escape(PAGE), prose(text)):
-        if page_language(url)[0] != lang:
-            bad.append("%s links to %s, which is in another language: it must be %s" % (path, url, localized(url, lang)))
+    return bad
+
+
+def link_problems(kind, lang):
+    """Links to this site go to the page in the same language, and a README calls each article by its title."""
+    path, text = file_of(kind, lang), prose(text_of(kind, lang))
+    bad = ["%s links to %s, which is in another language: it must be %s" % (path, url, localized(url, lang))
+           for url in re.findall(r"\]\((%s[^)\s]*)\)" % re.escape(PAGE), text) if page_language(url)[0] != lang]
+    for slug in slugs() if kind == "README" else []:
+        if exists(file_of(slug, lang)):
+            want = "[%s](%s)" % (front(text_of(slug, lang)).get("title", "").strip('"'), address(lang, "articles/%s/" % slug))
+            if want not in text:
+                bad.append("%s does not list %s" % (path, want))
     return bad
 
 
@@ -179,6 +190,7 @@ def problems(skip=()):
             for what in theirs:
                 if ours[what] != theirs[what]:
                     bad.append("%s does not have the same %s as %s: %s" % (path, what, source, difference(ours[what], theirs[what])))
+            bad += link_problems(kind, lang)
             if kind not in DOCS:
                 bad += article_problems(kind, lang)
         if exists(file_of("README", lang)) and text_of("README", lang).split("\n")[0] != "# relevio":

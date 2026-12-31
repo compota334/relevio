@@ -81,7 +81,7 @@ makes one). On Windows, [Git for Windows](https://git-scm.com/downloads/win). On
 
 **The easy way:** paste this to Claude Code, and it installs it for you:
 
-```
+```text
 Install the relevio plugin for me. Run: claude plugin marketplace add compota334/relevio
 Then run: claude plugin install relevio@relevio
 If this folder is not a git repository, explain what that is and offer to make it one.
