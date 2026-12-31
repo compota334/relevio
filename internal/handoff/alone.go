@@ -108,6 +108,10 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	if lines := runningLines(func(p base.Launched) bool { return p.Session == session }); len(lines) > 0 {
 		add("still running, with nobody to watch it: stop it, or name it in the handoff (%s)\n  %s", base.HandOver, strings.Join(lines, "\n  "))
 	}
+	const noHandoff = "no handoff committed on this branch names this session: write it, or go to the folder where you committed it"
+	if _, err := base.Git(top, "rev-parse", "-q", "--verify", "HEAD"); err != nil {
+		return noHandoff, nil // a repository with no commit yet
+	}
 	// By its Resume line: two branches can hold different handoffs under one name.
 	files, err := base.GitBytes(top, nil, "grep", "--no-color", "-G", "-l", "-z", "-e", "^Resume:.*"+session, "HEAD", "--", folder+"/")
 	if err != nil && base.ExitCode(err) != 1 { // 1 is "no match"
@@ -121,7 +125,7 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 		}
 	}
 	if len(args) == named {
-		return "no handoff committed on this branch names this session: write it, or go to the folder where you committed it", nil
+		return noHandoff, nil
 	}
 	last, err := base.Git(top, args...)
 	if err != nil || last == "" {
