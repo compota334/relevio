@@ -1445,6 +1445,7 @@ PY
   # the pages of the sitemap.
   missing="$(python3 -I - "$REPO" "$out/site" <<'PY'
 import json, os, re, sys
+from urllib.parse import urljoin
 repo, site = sys.argv[1], sys.argv[2]
 faq = open(os.path.join(repo, "docs/faq.md"), encoding="utf-8").read()
 qs = re.findall(r"^### (.*)$", faq, re.M)
@@ -1479,9 +1480,14 @@ PY
     "$(python3 -I "$REPO/site/translations.py" check 2>&1)" "ok"
   missing="$(python3 -I - "$REPO" "$out/site" <<'PY'
 import json, os, re, sys
+from urllib.parse import urljoin
 repo, site = sys.argv[1], sys.argv[2]
 langs = json.load(open(os.path.join(repo, "site/i18n.json"), encoding="utf-8"))
 bad = []
+host = "https://compota334.github.io/"
+base = host + "relevio/"
+# A list and not os.path.exists: macOS and Windows do not tell pt-BR from pt-br, and the site's server does.
+files = {os.path.relpath(os.path.join(d, f), site).replace(os.sep, "/") for d, _, fs in os.walk(site) for f in fs}
 for lang in langs:
     path = os.path.join(site, "" if lang == "en" else lang.lower(), "index.html")
     page = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
@@ -1489,8 +1495,14 @@ for lang in langs:
     if len(re.findall(r'<link rel="alternate" hreflang=', page)) != len(langs) + 1: bad.append("[alternates %s]" % lang)
     if len(re.findall(r'<a href="[^"]*" lang="', page)) != len(langs): bad.append("[selector %s]" % lang)
     if ' data-copied="%s" data-failed="%s">%s</button>' % tuple(langs[lang][k] for k in ("copied", "copy_failed", "copy")) not in page: bad.append("[copy button %s]" % lang)
-    for src in re.findall(r'(?:src|href)="((?:\.\./)?(?:demo\.mp4|site\.js|articles/[a-z0-9-]+/))"', page):
-        if not os.path.exists(os.path.join(os.path.dirname(path), src)): bad.append("[%s: %s]" % (lang, src))
+    here = base + ("" if lang == "en" else lang.lower() + "/")
+    if '<link rel="canonical" href="%s">' % here not in page: bad.append("[canonical %s]" % lang)
+    for src in re.findall(r'(?:src|href)="([^"#]+)', page):
+        url = urljoin(here, src)
+        if not url.startswith(host): continue
+        file = url[len(base):] if url.startswith(base) else "?"
+        if file == "" or file.endswith("/"): file += "index.html"
+        if file not in files: bad.append("[%s: %s]" % (lang, src))
 print(" ".join(bad) or "all")
 PY
 )"

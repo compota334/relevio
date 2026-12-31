@@ -73,7 +73,7 @@ If there is no note at the end, take the work as unfinished, and start from the 
 
 ## If you do this often
 
-[relevio](https://compota334.github.io/relevio/), a free Claude Code plugin that I build, has a mode for this. You say "I'm leaving, go on alone", and the agent is told to ask what it can foresee and to write down later questions for you. If a turn ends with nothing running that would wake the agent, and the session was not closed, relevio sends it back, once per turn. If it insists on stopping, it stops. relevio does not mark the session as ended until a handoff that names it is committed. The mode gives the agent no new permissions, cannot wake a computer that went to sleep, and works only on Claude Code.
+[relevio](https://compota334.github.io/relevio/), a free Claude Code plugin that I build, has a mode for this. You say "I'm leaving, go on alone", and the agent is told to ask what it can foresee and to write down later questions for you. If a turn ends with nothing running that would wake the agent, and the session was not closed, relevio sends it back, once per turn. If it insists on stopping, it stops. relevio does not mark the session as ended until a handoff that names it is committed. With the deny rule above, that handoff stays on your computer until you push it. The mode gives the agent no new permissions, cannot wake a computer that went to sleep, and works only on Claude Code.
 
 ```
 /plugin marketplace add compota334/relevio

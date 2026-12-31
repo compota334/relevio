@@ -89,4 +89,5 @@ for f in sorted(glob.glob(os.path.join(ROOT, "scripts", "*")) + glob.glob(os.pat
         if not check_target(os.path.join(ROOT, m.group(1)), m.group(2)):
             bad.append(os.path.relpath(f, ROOT) + ": " + m.group(0))
 
+sys.stdout.reconfigure(encoding="utf-8")  # Windows has its own, without every alphabet
 print("ok" if not bad else "broken: " + ", ".join(bad))

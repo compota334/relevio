@@ -3,8 +3,9 @@
 
   translations.py check          names each translation that is out of date or
                                  lost something (exit 1)
-  translations.py stamp <lang>   says that this language was brought up to date
-                                 with the English as it is now
+  translations.py stamp <lang> <README|faq>
+                                 says that this file was brought up to date with
+                                 the English as it is now
 
 Each file in docs/i18n/ begins with the fingerprint of the English text it was
 translated from. What a translation has to keep as it is: the code, the links,
@@ -105,21 +106,23 @@ def difference(ours, theirs):
     return "too many %s, missing %s" % (extra[:3], missing[:3]) if extra or missing else "%d and %d" % (len(ours), len(theirs))
 
 
-def stamp(lang):
+def stamp(lang, kind):
     if lang not in LANGS or lang == "en":
         sys.exit("translations.py: there is no translation to %r" % lang)
-    for kind, source in SOURCES.items():
-        text = text_of(kind, lang)
-        with open(os.path.join(ROOT, file_of(kind, lang)), "w", encoding="utf-8") as f:
-            f.write("<!-- Translated from %s %s. If they differ, the English one is right. -->\n%s" % (source, fingerprint(source), text))
+    if kind not in SOURCES:
+        sys.exit("translations.py: %r is not one of %s" % (kind, ", ".join(SOURCES)))
+    source, text = SOURCES[kind], text_of(kind, lang)
+    with open(os.path.join(ROOT, file_of(kind, lang)), "w", encoding="utf-8") as f:
+        f.write("<!-- Translated from %s %s. If they differ, the English one is right. -->\n%s" % (source, fingerprint(source), text))
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["check"]:
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows has its own, without these alphabets
         found = problems()
         print("\n".join(found) or "ok")
         sys.exit(1 if found else 0)
-    elif len(sys.argv) == 3 and sys.argv[1] == "stamp":
-        stamp(sys.argv[2])
+    elif len(sys.argv) == 4 and sys.argv[1] == "stamp":
+        stamp(sys.argv[2], sys.argv[3])
     else:
         sys.exit(__doc__)

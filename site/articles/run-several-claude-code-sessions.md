@@ -88,4 +88,4 @@ I built [relevio](https://compota334.github.io/relevio/), a free Claude Code plu
 /plugin install relevio@relevio
 ```
 
-Then open a new session and say "turn on team mode".
+Then open a new session and say "turn on team mode". If you already made the `docs/STATE.md` above, rename it first, for example to `docs/STATE-old.md`, and ask the agent to copy its rows into the new one: relevio does not touch a file that it did not write.
