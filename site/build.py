@@ -434,9 +434,6 @@ def home(lang, posts):
 
 
 def build(out, indexnow=None):
-    late = translations.problems()
-    if late:
-        fail("the translations are not up to date (site/translations.py check):\n  " + "\n  ".join(late))
     _, lead, commands, items = home("en", None)
     lines = document("README", "en")[1]
     posts = articles(commands)
@@ -450,6 +447,9 @@ def build(out, indexnow=None):
             fail("README.md ## Guides (line %d) does not list [%s](%s)" % (gstart, a["title"], a["canonical_url"]))
     for url in sorted(listed - have):
         fail("README.md ## Guides links to %s, which is not an article" % url)
+    late = translations.problems()
+    if late:
+        fail("the translations are not up to date (site/translations.py check):\n  " + "\n  ".join(late))
     if git("rev-parse", "--is-shallow-repository") == "true":
         fail("article dates need the full git history: check out with fetch-depth: 0")
     for a in posts:

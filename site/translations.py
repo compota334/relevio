@@ -57,7 +57,7 @@ def shape(path, text):
         "headings": [len(h) for h in re.findall(r"(?m)^(#+) ", prose)],
         "list items": len(re.findall(r"(?m)^(?:- |\d+\. )", prose)),
         "table rows": len(re.findall(r"(?m)^\|", prose)),
-        "`code`": sorted(set(re.findall(r"`[^`\n]+`", prose))),
+        "`code`": sorted({" ".join(c.split()) for c in re.findall(r"`[^`]+?`", prose)}),
     }
 
 

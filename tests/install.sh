@@ -1423,7 +1423,7 @@ PY
   check "site: every Quick start command and FAQ question is on the page" "${missing:-all}" "all"
   check "site: ships the demo video and the share image" \
     "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | grep -c .)" "2"
-  bad="$out/bad"; mkdir -p "$bad/.claude-plugin" "$bad/docs"; cp "$REPO/README.md" "$bad/README.md"
+  bad="$out/bad"; mkdir -p "$bad/.claude-plugin" "$bad/docs"; cp -r "$REPO/docs/i18n" "$bad/docs/"; cp "$REPO/README.md" "$bad/README.md"
   cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
   sed 's/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/docs/faq.md" > "$bad/docs/faq.md"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
@@ -1459,11 +1459,12 @@ locs = re.findall(r"<loc>([^<]+)</loc>", open(os.path.join(site, "sitemap.xml"))
 if r["urlList"] != locs: bad.append("[indexnow urls differ from sitemap]")
 if len(re.findall(r"<lastmod>\d{4}-\d{2}-\d{2}</lastmod>", open(os.path.join(site, "sitemap.xml")).read())) != len(locs):
     bad.append("[sitemap entry without lastmod]")
-for u in locs[1:]:
+posts = [u for u in locs if "/articles/" in u]
+for u in posts:
     html_ = open(os.path.join(site, u.split("/relevio/", 1)[1], "index.html"), encoding="utf-8").read()
     if not re.search(r'"datePublished": "\d{4}-\d{2}-\d{2}", "dateModified": "\d{4}-\d{2}-\d{2}"', html_):
         bad.append("[no dates in %s]" % u)
-    if len(re.findall(r'<li><a href="\.\./[a-z0-9-]+/">', html_)) != len(locs) - 2:
+    if len(re.findall(r'<li><a href="\.\./[a-z0-9-]+/">', html_)) != len(posts) - 1:
         bad.append("[related guides incomplete in %s]" % u)
 if not os.path.isfile(os.path.join(site, r["key"] + ".txt")): bad.append("[indexnow key file not published]")
 g = [f for f in os.listdir(site) if re.fullmatch(r"google[0-9a-f]+\.html", f)]
@@ -1473,7 +1474,34 @@ print(" ".join(bad) if qs and titles else "nothing to look for")
 PY
 )"
   check "site: llms.txt, llms-full.txt, IndexNow, Search Console file, dates and related guides cover every page" "${missing:-all}" "all"
+  # The translations: up to date, whole, and each with its page and its links to the others.
+  check "translations: they are up to date and keep the code, the links and the structure" \
+    "$(python3 -I "$REPO/site/translations.py" check 2>&1)" "ok"
+  missing="$(python3 -I - "$REPO" "$out/site" <<'PY'
+import json, os, re, sys
+repo, site = sys.argv[1], sys.argv[2]
+langs = json.load(open(os.path.join(repo, "site/i18n.json"), encoding="utf-8"))
+readme = open(os.path.join(repo, "README.md"), encoding="utf-8").read()
+bad = []
+for lang in langs:
+    path = os.path.join(site, "" if lang == "en" else lang.lower(), "index.html")
+    page = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+    if '<html lang="%s">' % lang not in page: bad.append("[no page %s]" % lang)
+    if len(re.findall(r'<link rel="alternate" hreflang=', page)) != len(langs) + 1: bad.append("[alternates %s]" % lang)
+    if len(re.findall(r'<a href="[^"]*" lang="', page)) != len(langs): bad.append("[selector %s]" % lang)
+    for src in re.findall(r'(?:src|href)="((?:\.\./)?(?:demo\.mp4|site\.js|articles/[a-z0-9-]+/))"', page):
+        if not os.path.exists(os.path.join(os.path.dirname(path), src)): bad.append("[%s: %s]" % (lang, src))
+    if lang != "en" and "docs/i18n/README.%s.md" % lang not in readme: bad.append("[README has no %s]" % lang)
+print(" ".join(bad) or "all")
+PY
+)"
+  check "site: every language has its page, its links to the others and working paths" "$missing" "all"
   cp "$REPO/docs/faq.md" "$bad/docs/faq.md"
+  echo "One more line." >> "$bad/README.md"
+  msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
+  check "site: a translation older than the English stops the build, naming the file" \
+    "$(printf '%s' "$msg" | grep -c 'docs/i18n/README.es.md is older than README.md')" "1"
+  cp "$REPO/README.md" "$bad/README.md"
   first="$(ls "$bad"/site/articles/*.md | head -1)"
   sedi 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
