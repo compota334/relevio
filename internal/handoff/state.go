@@ -56,10 +56,12 @@ var (
 	taskID   = regexp.MustCompile(`\b[A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+\b`)
 	tableBar = regexp.MustCompile(`^\|[-:| ]+\|$`)
 	// point is where an item of a list begins.
-	point = regexp.MustCompile(`^ {0,3}(?:[0-9]+[.)]|[-*+])[ \t]+`)
-	// nothing is an item that says there is none.
-	nothing   = regexp.MustCompile(`(?i)^(none|nothing|ningun[oa]?|nada)([^\pL]|$)`)
-	namedFile = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9._-]*[A-Za-z0-9]`)
+	point = regexp.MustCompile(`^( {0,3})(?:[0-9]+[.)]|[-*+])[ \t]+`)
+	// nothing is an item that says there is none: the word alone, or as a sentence.
+	// "Nothing was tested on Windows" is work.
+	nothing     = regexp.MustCompile(`(?i)^(none|nothing|ningun[oa]?|nada)[ \t]*(\.\s|\.?$)`)
+	hexadecimal = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+	namedFile   = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9._-]*[A-Za-z0-9]`)
 )
 
 // projectState is the file, read.
@@ -110,6 +112,8 @@ func parseState(content string) *projectState {
 		}
 		columns := stateColumns[section]
 		switch {
+		case section == "" && !header && !strings.HasPrefix(line, "# ") && !strings.HasPrefix(line, stateMark):
+			bad(i, "text before the first section: nobody checks it. It goes in a row, or in a handoff")
 		case section == "Now":
 			key, value, is := strings.Cut(line, ":")
 			if !is || !slices.Contains(nowFields, key) {
@@ -127,7 +131,7 @@ func parseState(content string) *projectState {
 			header = true
 			if got := cells(line); !slices.Equal(got, columns) {
 				bad(i, "the columns of %q have to be: %s", section, strings.Join(columns, ", "))
-				section = ""
+				section = "-" // its rows are not read
 			}
 		case tableBar.MatchString(line):
 		default:
@@ -200,8 +204,10 @@ func branchOf(row map[string]string) (name string, ok bool) {
 	if none(cell) {
 		return "", true
 	}
-	name = strings.TrimPrefix(strings.Trim(base.Words(cell)[0], "`*,"), "origin/")
-	return name, validBranch(name)
+	first := base.Words(cell)[0]
+	name = strings.TrimPrefix(strings.Trim(first, "`*,"), "origin/")
+	// Of two branches only one would be checked.
+	return name, validBranch(name) && !strings.HasSuffix(first, ",")
 }
 
 func (s *projectState) branches() []string {
@@ -218,6 +224,9 @@ func (s *projectState) branches() []string {
 type review struct {
 	wrong []string // old, repeated or malformed: to correct
 	notes []string // may be right as it is
+
+	mainLine map[string]bool // memo: the commits of the main branch's own line
+	mainTree string          // memo: its files
 }
 
 // The lines of a review reach the agent as relevio's own words, so nothing that somebody
@@ -235,12 +244,13 @@ func (r *repo) behind(s *projectState) (*review, error) {
 	if updated := s.now["Updated"]; updated != "" && !isDate(updated) {
 		v.add("Updated is not a date like %s", today)
 	}
-	newer, err := r.newerOnMain()
-	if err != nil {
+	switch other, err := r.againstMain(); {
+	case err != nil:
 		return nil, err
-	}
-	if newer {
+	case other == behindMain:
 		v.add("%s has a newer version of this file, so the one here is OLD: bring it here before you trust any of this", base.Safe(r.mainName))
+	case other == apart:
+		v.add("this file changed here and on %s too, so neither has everything: merge %[1]s into this branch, and leave in it what is true", base.Safe(r.mainName))
 	}
 
 	label := func(table string, n int, row map[string]string) string {
@@ -272,7 +282,7 @@ func (r *repo) behind(s *projectState) (*review, error) {
 		name := label(openWork, n, row)
 		branch, ok := branchOf(row)
 		if !ok {
-			v.add("%s: what is under Branch cannot be the name of a branch", name)
+			v.add("%s: what is under Branch is not the name of one branch", name)
 		} else if branch != "" && r.main != "" && branch != r.mainName {
 			if err := r.reviewBranch(v, name, branch); err != nil {
 				return nil, err
@@ -307,11 +317,17 @@ func (r *repo) reviewBranch(v *review, name, branch string) error {
 	case merged:
 		// A branch with nothing of its own yet sits on the main line itself; one that
 		// was merged hangs from it. A fast-forward looks like the first.
-		line, err := base.Git(r.top, "rev-list", "--first-parent", r.mainID)
-		if err != nil {
-			return base.Failf("git could not read the history of %s: %v", base.Safe(r.mainName), err)
+		if v.mainLine == nil {
+			line, err := base.Git(r.top, "rev-list", "--first-parent", r.mainID)
+			if err != nil {
+				return base.Failf("git could not read the history of %s: %v", base.Safe(r.mainName), err)
+			}
+			v.mainLine = map[string]bool{}
+			for _, id := range base.Words(line) {
+				v.mainLine[id] = true
+			}
 		}
-		if slices.Contains(base.Words(line), l.id) {
+		if v.mainLine[l.id] {
 			v.note("%s: %s has nothing that is not on %s: not started, or merged. Delete the row if it is done", name, base.Safe(branch), base.Safe(r.mainName))
 			return nil
 		}
@@ -320,8 +336,15 @@ func (r *repo) reviewBranch(v *review, name, branch string) error {
 		// round: would merging it change anything? Older git cannot say, and then the
 		// branch counts as open.
 		tree, err := base.Git(r.top, "merge-tree", "--write-tree", r.mainID, l.id)
-		now, err2 := base.Git(r.top, "rev-parse", r.mainID+"^{tree}")
-		if err != nil || err2 != nil || tree != now {
+		if err != nil {
+			return nil
+		}
+		if v.mainTree == "" {
+			if v.mainTree, err = base.Git(r.top, "rev-parse", r.mainID+"^{tree}"); err != nil {
+				return base.Failf("git could not read %s: %v", base.Safe(r.mainName), err)
+			}
+		}
+		if tree != v.mainTree {
 			return nil
 		}
 	}
@@ -365,50 +388,113 @@ func (r *repo) handoffExists(name string) (bool, error) {
 	return false, nil
 }
 
-// newerOnMain says whether the main branch changed the state after this branch last had
-// it: a branch cut earlier shows an old one, and looks as good as the true one.
-func (r *repo) newerOnMain() (bool, error) {
-	if r.mainID == "" {
-		return false, nil
-	}
+// How the state here stands against the main branch's.
+type standing int
+
+const (
+	current    standing = iota // the same, or main has one this branch already went past
+	behindMain                 // main went on, and this branch did not
+	apart                      // both did
+)
+
+// againstMain compares the committed state with the main branch's: a branch cut earlier
+// shows an old one, and looks as good as the true one. Contents are compared and not
+// commits, because a squash leaves main with a commit this branch does not have and a
+// state it had long ago.
+func (r *repo) againstMain() (standing, error) {
 	head, err := r.objects.commit("HEAD")
-	if err != nil || head == "" || head == r.mainID {
-		return false, err
-	}
-	later, err := log(r.top, "-1", "--format=%H", head+".."+r.mainID, "--", stateFile)
-	if err != nil {
-		return false, base.Failf("git could not compare %s with %s: %v", stateFile, base.Safe(r.mainName), err)
-	}
-	if later == "" {
-		return false, nil
+	if err != nil || head == "" || r.mainID == "" || head == r.mainID {
+		return current, err
 	}
 	here, err := r.objects.get(head + ":" + stateFile)
 	if err != nil {
-		return false, err
+		return current, err
 	}
 	there, err := r.objects.get(r.mainID + ":" + stateFile)
-	return there.id != "" && here.id != there.id, err
+	if err != nil || there.id == "" || here.id == "" || here.id == there.id {
+		return current, err
+	}
+	past, err := r.versions(head)
+	if err != nil || slices.Contains(past, there.id) {
+		return current, err
+	}
+	if past, err = r.versions(r.mainID); err != nil {
+		return current, err
+	}
+	if slices.Contains(past, here.id) {
+		return behindMain, nil
+	}
+	return apart, nil
+}
+
+// versions are the contents the state had in the history of a commit.
+func (r *repo) versions(commit string) ([]string, error) {
+	out, err := log(r.top, commit, "--full-history", "-m", "--no-renames", "--no-abbrev", "--format=", "--raw", "--", ":(top,literal)"+stateFile)
+	if err != nil {
+		return nil, base.Failf("git could not read the history of %s: %v", stateFile, err)
+	}
+	var ids []string
+	for line := range strings.Lines(out) {
+		if f := base.Words(line); len(f) > 3 {
+			ids = append(ids, f[3])
+		}
+	}
+	return ids, nil
 }
 
 // taken is what the state says it holds already: every handoff the main branch had at
-// one commit, and some by name.
+// one commit, and some by name, each with the content it had when it was read.
 type taken struct {
 	commit string
-	names  []string
+	names  []named
+}
+
+// named is a handoff and the start of the hash of its content, "" in a line written by
+// hand or before the hash was kept: then any content counts as read.
+type named struct{ name, blob string }
+
+const shortBlob = 12
+
+func (n named) String() string {
+	if n.blob == "" {
+		return n.name
+	}
+	return n.name + "@" + n.blob
+}
+
+func (n named) is(p place, id string) bool {
+	return n.name == strings.TrimPrefix(p.path, folder+"/") && strings.HasPrefix(id, n.blob)
 }
 
 func (s *projectState) taken() taken {
-	first, _, _ := strings.Cut(s.now[takenIn], ",")
-	t := taken{names: handoffNames(s.now[takenIn])}
-	if words := base.Words(first); len(words) > 0 && isHash(words[0]) {
-		t.commit = words[0]
+	var t taken
+	for n, part := range strings.Split(s.now[takenIn], ",") {
+		words := base.Words(part)
+		if len(words) == 0 {
+			continue
+		}
+		if n == 0 && isHash(words[0]) {
+			t.commit = words[0]
+			continue
+		}
+		name, blob, _ := strings.Cut(words[0], "@")
+		if !hexadecimal.MatchString(blob) {
+			blob = ""
+		}
+		for _, name := range handoffNames(name) {
+			t.names = append(t.names, named{name, blob})
+		}
 	}
 	return t
 }
 
+func (t taken) holds(p place) bool {
+	return slices.ContainsFunc(t.names, func(n named) bool { return n.is(p, p.blob) })
+}
+
 // notTaken lists the handoffs of this branch and of the main one that are not in the
 // state yet. The ones of the session in charge are its own: it writes both.
-func (r *repo) notTaken(s *projectState, t taken) ([]string, error) {
+func (r *repo) notTaken(s *projectState, t taken) ([]place, error) {
 	had := map[place]bool{}
 	if t.commit != "" {
 		list, err := r.handoffsAt(t.commit)
@@ -433,29 +519,33 @@ func (r *repo) notTaken(s *projectState, t taken) ([]string, error) {
 			return nil, err
 		}
 		for _, p := range list {
-			if !had[p] && !slices.Contains(t.names, strings.TrimPrefix(p.path, folder+"/")) {
+			if !had[p] && !t.holds(p) {
 				had[p] = true
 				found = append(found, p)
 			}
 		}
 	}
-	var names []string
+	var fresh []place
 	for _, p := range found {
 		content, err := r.read(p)
 		if err != nil {
 			return nil, err
 		}
-		own := slices.ContainsFunc(splitLines(content), func(line string) bool {
-			id, is := strings.CutPrefix(line, "Resume:")
-			words := base.Words(id)
-			return is && len(words) > 0 && s.leads(words[len(words)-1])
-		})
-		if name := strings.TrimPrefix(p.path, folder+"/"); !own && !slices.Contains(names, name) {
-			names = append(names, name)
+		if !slices.ContainsFunc(splitLines(content), s.ledBy) {
+			fresh = append(fresh, p)
 		}
 	}
-	slices.Sort(names)
-	return names, nil
+	slices.SortStableFunc(fresh, func(a, b place) int { return strings.Compare(a.path, b.path) })
+	return fresh, nil
+}
+
+// ledBy says whether the Resume line of a handoff names the session in charge. Hosts
+// write that line in different ways, but an id always has a digit, and "claude" does not.
+func (s *projectState) ledBy(line string) bool {
+	id, is := strings.CutPrefix(line, "Resume:")
+	return is && slices.ContainsFunc(base.Words(id), func(word string) bool {
+		return base.SessionID.MatchString(word) && strings.ContainsAny(word, "0123456789") && s.leads(word)
+	})
 }
 
 func (r *repo) reviewTaken(v *review, s *projectState) error {
@@ -464,25 +554,30 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 	}
 	t := s.taken()
 	if t.commit != "" {
-		if _, err := base.Git(r.top, "cat-file", "-e", t.commit+"^{commit}"); err != nil {
-			v.add("this clone does not have the commit under %q, so relevio cannot tell which handoffs are new. Fetch the whole history", takenIn)
+		if !r.hasCommit(t.commit) {
+			v.add("this clone does not have the commit under %q, so relevio cannot tell which handoffs are new. Fetch the whole history. If nobody has it any more, say up to where they were read: relevio-state.sh taken <a commit of %s>", takenIn, base.Safe(r.mainName))
 			return nil
 		}
 	}
-	names, err := r.notTaken(s, t)
+	fresh, err := r.notTaken(s, t)
 	if err != nil {
 		return err
 	}
 	strange := 0
-	for _, name := range names {
-		if namedFile.FindString(name) != name {
+	for n, p := range fresh {
+		name := strings.TrimPrefix(p.path, folder+"/")
+		switch {
+		case namedFile.FindString(name) != name:
 			strange++
-			continue
+		case n > 0 && fresh[n-1].path == p.path: // said with the one before
+		case n+1 < len(fresh) && fresh[n+1].path == p.path:
+			v.add("%s is not in the state yet, and it is not the same here and on %s: read both (git show %[2]s:%s), bring here what they left pending and what they decided, and then run relevio-state.sh taken %[1]s", name, base.Safe(r.mainName), base.Safe(p.path))
+		default:
+			v.add("%s is not in the state yet: read it, bring here what it left pending and what it decided, and then run relevio-state.sh taken %[1]s", name)
 		}
-		v.add("%s is not in the state yet: read it, bring here what it left pending and what it decided, and then run relevio-state.sh taken %[1]s", name)
 	}
 	if strange > 0 {
-		v.add("%d handoff(s) have a name relevio does not accept, so they are not named here. Tell the user, and do not open them", strange)
+		v.note("%d handoff(s) have a name relevio does not accept, so they are not named here. Tell the user, and do not open them", strange)
 	}
 	return nil
 }
@@ -531,9 +626,14 @@ func (r *repo) unlisted(v *review, s *projectState, session string) error {
 // below each. What comes before the first is an introduction, unless there is no list.
 func items(lines []string) []string {
 	var list []string
+	first := 0 // how far in the list begins: a point further in is a step of the one above
 	for _, line := range lines {
-		if mark := point.FindString(line); mark != "" {
-			list = append(list, strings.TrimSpace(line[len(mark):]))
+		mark := point.FindStringSubmatch(line)
+		if mark != nil && len(list) == 0 {
+			first = len(mark[1])
+		}
+		if mark != nil && len(mark[1]) < first+2 {
+			list = append(list, strings.TrimSpace(line[len(mark[0]):]))
 		} else if len(list) > 0 {
 			list[len(list)-1] += "\n" + line
 		}
@@ -596,6 +696,18 @@ func runState(out *bufio.Writer, args []string) error {
 		return err
 	}
 	if s == nil {
+		if r.resolveMain(mainArg) == nil {
+			if onMain, err := r.stateOnMain(); err != nil {
+				return err
+			} else if onMain != "" {
+				if closing != "" {
+					// The one in charge would have the file: this branch leads nothing.
+					fmt.Fprintf(out, "relevio-state: the state is on %s and not in this branch, so there is nothing to change here. What has to change in it goes in your handoff, under \"Pending, in order\".\n", base.Safe(r.mainName))
+					return nil
+				}
+				return base.Failf("the project's state is on %s, and this branch does not have it yet: merge %[1]s into this branch.", base.Safe(r.mainName))
+			}
+		}
 		return base.Failf("this project has no state of relevio's in %s. If it has to have one: relevio-state.sh init", stateFile)
 	}
 	if closing != "" && !s.leads(closing) {
@@ -635,18 +747,30 @@ func (r *repo) reviewAll(s *projectState, session string) (*review, error) {
 // branch is left out, one commit says it all, and the list of names stays short.
 func (r *repo) takeIn(out *bufio.Writer, s *projectState, args []string) error {
 	t := s.taken()
+	if t.commit != "" && !r.hasCommit(t.commit) {
+		t.commit = ""
+	}
 	for _, arg := range args {
+		if hexadecimal.MatchString(arg) {
+			if err := r.takeUpTo(&t, arg); err != nil {
+				return err
+			}
+			continue
+		}
 		names := handoffNames(arg)
 		if len(names) != 1 {
-			return base.Failf("%s is not the name of a handoff", base.Printable(arg))
+			return base.Failf("%s is neither the name of a handoff nor a commit", base.Printable(arg))
 		}
-		if there, err := r.handoffExists(names[0]); err != nil {
+		copies, err := r.copiesOf(names[0])
+		if err != nil {
 			return err
-		} else if !there {
-			return base.Failf("no branch has the handoff %s", names[0])
 		}
-		if !slices.Contains(t.names, names[0]) {
-			t.names = append(t.names, names[0])
+		if len(copies) == 0 {
+			return base.Failf("no branch has the handoff %s committed", names[0])
+		}
+		t.names = slices.DeleteFunc(t.names, func(n named) bool { return n.name == names[0] })
+		for _, id := range copies {
+			t.names = append(t.names, named{names[0], id[:min(shortBlob, len(id))]})
 		}
 	}
 	left, err := r.notTaken(s, t)
@@ -658,22 +782,81 @@ func (r *repo) takeIn(out *bufio.Writer, s *projectState, args []string) error {
 		if err != nil {
 			return err
 		}
-		onMain := map[string]bool{}
+		onMain := map[place]bool{}
 		for _, p := range list {
-			onMain[strings.TrimPrefix(p.path, folder+"/")] = true
+			onMain[p] = true
 		}
-		if !slices.ContainsFunc(left, func(name string) bool { return onMain[name] }) {
+		if !slices.ContainsFunc(left, func(p place) bool { return onMain[p] }) {
 			t.commit = r.mainID
-			t.names = slices.DeleteFunc(t.names, func(name string) bool { return onMain[name] })
+			t.names = slices.DeleteFunc(t.names, func(n named) bool {
+				return slices.ContainsFunc(list, func(p place) bool { return n.is(p, p.blob) })
+			})
 		}
 	}
 	return r.writeTaken(out, s.content, t, len(left))
 }
 
+func (r *repo) hasCommit(id string) bool {
+	_, err := base.Git(r.top, "cat-file", "-e", id+"^{commit}")
+	return err == nil
+}
+
+// takeUpTo is the way out when the commit written down is gone from the history.
+func (r *repo) takeUpTo(t *taken, commit string) error {
+	id, err := base.Git(r.top, "rev-parse", "-q", "--verify", commit+"^{commit}")
+	if err != nil {
+		return base.Failf("this clone has no commit %s", commit)
+	}
+	if r.mainID == "" {
+		return base.Failf("this project has no main branch yet, so there is no commit of it to name")
+	}
+	if _, err := base.Git(r.top, "merge-base", "--is-ancestor", id, r.mainID); err != nil {
+		return base.Failf("the commit %s is not on %s", commit, base.Safe(r.mainName))
+	}
+	t.commit = id
+	return nil
+}
+
+// copiesOf are the contents of a handoff here and on the main branch, or, when neither
+// has it, on the other branches.
+func (r *repo) copiesOf(name string) ([]string, error) {
+	head, err := r.objects.commit("HEAD")
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	look := func(commit string) error {
+		if commit == "" {
+			return nil
+		}
+		id, err := r.blobAt(commit, folder+"/"+name)
+		if id != "" && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+		return err
+	}
+	for _, commit := range []string{head, r.mainID} {
+		if err := look(commit); err != nil {
+			return nil, err
+		}
+	}
+	if len(ids) == 0 {
+		for _, one := range r.refs {
+			if err := look(one.id); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return ids, nil
+}
+
 func (t taken) String() string {
-	parts := t.names
+	var parts []string
 	if t.commit != "" {
-		parts = append([]string{t.commit}, parts...)
+		parts = append(parts, t.commit)
+	}
+	for _, n := range t.names {
+		parts = append(parts, n.String())
 	}
 	if len(parts) == 0 {
 		return "none"
@@ -682,6 +865,9 @@ func (t taken) String() string {
 }
 
 func (r *repo) writeTaken(out *bufio.Writer, content string, t taken, left int) error {
+	if err := r.ownDocs(); err != nil {
+		return err
+	}
 	lines := strings.SplitAfter(content, "\n")
 	for i, line := range lines {
 		if strings.HasPrefix(line, takenIn+":") {
@@ -696,7 +882,30 @@ func (r *repo) writeTaken(out *bufio.Writer, content string, t taken, left int) 
 	return base.Failf("%s has no %q line under Now", stateFile, takenIn+":")
 }
 
+// ownDocs: through a link, the state would be written outside the project.
+func (r *repo) ownDocs() error {
+	if info, err := os.Lstat(r.file("docs")); err == nil && !info.IsDir() {
+		return base.Failf("docs is not a folder of this project, so relevio does not write in it.")
+	}
+	return nil
+}
+
+// stateOnMain is the main branch's state, "" when it has none.
+func (r *repo) stateOnMain() (string, error) {
+	if r.mainID == "" {
+		return "", nil
+	}
+	got, err := r.objects.get(r.mainID + ":" + stateFile)
+	if err != nil || got.kind != "blob" || !isState(string(got.data)) {
+		return "", err
+	}
+	return string(got.data), nil
+}
+
 func (r *repo) initState(out *bufio.Writer) error {
+	if r.resolveMain("") != nil {
+		r.main, r.mainID, r.mainName = "", "", "" // a state can begin without one
+	}
 	content, there, err := r.stateContent()
 	switch {
 	case err != nil:
@@ -706,15 +915,18 @@ func (r *repo) initState(out *bufio.Writer) error {
 	case there:
 		return base.Failf("this project has a %s of its own, and relevio does not touch it. To use relevio's, the user has to decide first what happens with that one.", stateFile)
 	}
-	if info, err := os.Lstat(r.file("docs")); err == nil && !info.IsDir() {
-		return base.Failf("docs is not a folder of this project, so relevio does not write in it.")
+	if err := r.ownDocs(); err != nil {
+		return err
+	}
+	// A branch cut before the project had a state would begin a second one.
+	if onMain, err := r.stateOnMain(); err != nil {
+		return err
+	} else if onMain != "" {
+		return base.Failf("the project already has its state, on %s, and this branch does not have it yet: merge %[1]s into this branch.", base.Safe(r.mainName))
 	}
 	// Whoever fills it in starts from the handoffs there are: from here on, only the
 	// new ones are news.
-	t := taken{}
-	if r.resolveMain("") == nil {
-		t.commit = r.mainID
-	}
+	t := taken{commit: r.mainID}
 	head, err := r.objects.commit("HEAD")
 	if err != nil {
 		return err
@@ -724,7 +936,11 @@ func (r *repo) initState(out *bufio.Writer) error {
 		if err != nil {
 			return err
 		}
-		t.names = slices.DeleteFunc(names, func(name string) bool { return namedFile.FindString(name) != name })
+		for _, p := range names {
+			if name := strings.TrimPrefix(p.path, folder+"/"); namedFile.FindString(name) == name {
+				t.names = append(t.names, named{name, p.blob[:min(shortBlob, len(p.blob))]})
+			}
+		}
 	}
 	id := "<session-id>"
 	if mine := os.Getenv("CLAUDE_CODE_SESSION_ID"); base.SessionID.MatchString(mine) {
@@ -742,7 +958,7 @@ func (r *repo) initState(out *bufio.Writer) error {
 // behind.
 func (o *opening) showState(s *projectState) error {
 	if s == nil {
-		return nil
+		return o.showMainState()
 	}
 	v, err := o.behind(s)
 	if err != nil {
@@ -763,11 +979,10 @@ func (o *opening) showState(s *projectState) error {
 			o.line("  it has changes that nobody committed")
 		}
 	}
-	shown := strings.TrimSpace(s.content)
-	if len(shown) > stateMax {
-		shown = shown[:strings.LastIndexByte(shown[:stateMax], '\n')+1] + "[cut here: the state goes on in the file, read it whole]"
+	if err := o.whoLeads(s); err != nil {
+		return err
 	}
-	o.out.WriteString(base.Quoted(shown))
+	o.showContent(s.content)
 	if len(v.wrong) > 0 {
 		o.line("  BEHIND: old, repeated or malformed. The session in charge corrects this before anything else:")
 		for _, line := range v.wrong[:min(behindMax, len(v.wrong))] {
@@ -781,4 +996,82 @@ func (o *opening) showState(s *projectState) error {
 		o.line("  to look at: %s", line)
 	}
 	return nil
+}
+
+func (o *opening) showContent(content string) {
+	shown := strings.TrimSpace(content)
+	if len(shown) > stateMax {
+		shown = shown[:strings.LastIndexByte(shown[:stateMax], '\n')+1] + "[cut here: the state goes on in the file, read it whole]"
+	}
+	o.out.WriteString(base.Quoted(shown))
+}
+
+// showMainState is for a branch cut before the project had a state: without a word, its
+// session would work as if there were none.
+func (o *opening) showMainState() error {
+	if _, there, err := o.stateContent(); err != nil || there {
+		return nil // the project's own file, or one that a notice already names
+	}
+	content, err := o.stateOnMain()
+	if err != nil || content == "" {
+		return err
+	}
+	o.line("\nSTATE")
+	o.line("  file: %s, on %s. This branch does not have it yet: merge %[2]s here before you change it", stateFile, base.Safe(o.mainName))
+	o.showContent(content)
+	return nil
+}
+
+// whoLeads says whether somebody is in charge now. The file goes on naming the last
+// one after it closed, and the next session waited for somebody who was not there.
+func (o *opening) whoLeads(s *projectState) error {
+	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	if s.leads(me) {
+		o.line("  you are the session in charge")
+		return nil
+	}
+	for id := range openSessions(base.ConfigDir()) {
+		if s.leads(id) {
+			o.line("  the session in charge is open on this computer: it leads, and you do not")
+			return nil
+		}
+	}
+	closed, err := o.handedOff(s)
+	if err != nil {
+		return err
+	}
+	if closed != "" {
+		o.line("  the session in charge wrote its handoff (%s) and is not open on this computer: NOBODY LEADS NOW, unless it went on elsewhere", closed)
+	} else {
+		o.line("  the session in charge is not open on this computer, and it left no handoff: it may be on another one, or have stopped halfway")
+	}
+	return nil
+}
+
+// handedOff is the newest handoff of the session in charge, here or on the main branch.
+func (o *opening) handedOff(s *projectState) (string, error) {
+	newest := ""
+	for _, commit := range []string{o.head, o.mainID} {
+		if commit == "" {
+			continue
+		}
+		list, err := o.handoffsAt(commit)
+		if err != nil {
+			return "", err
+		}
+		for _, p := range list {
+			name := strings.TrimPrefix(p.path, folder+"/")
+			if name <= newest || namedFile.FindString(name) != name {
+				continue
+			}
+			content, err := o.read(p)
+			if err != nil {
+				return "", err
+			}
+			if slices.ContainsFunc(splitLines(content), s.ledBy) {
+				newest = name
+			}
+		}
+	}
+	return newest, nil
 }

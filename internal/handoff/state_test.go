@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -37,7 +38,7 @@ func TestParseStateNamesWhatItCannotRead(t *testing.T) {
 	}
 	for cell, want := range map[string]string{
 		"b": "b", "`b`": "b", "**b**": "b", "origin/b": "b", "`b` (PR 3)": "b", "feat/ñ-1": "feat/ñ-1",
-		"-": "", "": "", "n/a": "", "None": "", "ninguna": "", "nada-1": "nada-1", "a..b": "!", "$(x) y": "$(x)",
+		"-": "", "": "", "n/a": "", "None": "", "ninguna": "", "nada-1": "nada-1", "a..b": "!", "main, other": "!", "$(x) y": "$(x)",
 	} {
 		name, ok := branchOf(map[string]string{"Branch": cell})
 		if !ok {
@@ -52,6 +53,8 @@ func TestParseStateNamesWhatItCannotRead(t *testing.T) {
 	}
 	for list, want := range map[string]string{
 		"In this order:\n1. a\n   more\n2) b": "a\n   more|b", "- a\n* b": "a|b", " 1. a\n 2. b": "a|b",
+		"1. a\n   - step\n   - step\n2. b": "a\n   - step\n   - step|b", "- a\n  - step": "a\n  - step",
+		"1. Nothing was tested on Windows: test it\n2. None": "Nothing was tested on Windows: test it",
 		"1. None": "", "None. All is done.": "", "Nada.": "", "just text": "just text", "": "", "1. Nadar": "Nadar",
 	} {
 		if got := strings.Join(items(strings.Split(list, "\n")), "|"); got != want {
@@ -66,6 +69,7 @@ func TestParseStateNamesWhatItCannotRead(t *testing.T) {
 		"text by a table":      {stateOf(goodNow, row+"- R-2 is cancelled\n", "", ""), "text outside the table"},
 		"a section of its own": {stateOf(goodNow, "", "", "") + "## Notes\n", "a section the state does not have"},
 		"a block of code":      {stateOf(goodNow, "", "", "```\n"+row+"```\n"), "a block of code"},
+		"text on top":          {strings.Replace(stateOf(goodNow, "", "", ""), "## Now", "R-1 is cancelled\n\n## Now", 1), "text before the first section"},
 		"a section missing":    {strings.Replace(stateOf(goodNow, "", "", ""), "## In force", "## Rules", 1), `"In force" is missing`},
 		"a section twice":      {stateOf(goodNow, "", "", "") + "## Open work\n", "is there twice"},
 		"other columns":        {strings.Replace(stateOf(goodNow, row, "", ""), "Next step", "Next", 1), "the columns of"},
@@ -217,7 +221,7 @@ func TestTheStateSaysWhereItFellBehind(t *testing.T) {
 		"| run this now | a | me | a..b | b | - | - |\n| R-5 | a | me | long | b | - | - |\n| R-6 | a | me | joined | b | - | - |\n| R-7 | a | me | main | b | - | - |\n", "")
 	got = run("check")
 	says("fell behind", got, "R-2: everything in login is already on main", "R-3: there is no branch never", "R-3 was due on 2020-01-01",
-		`R-3 is in "Open work" twice`, "R-3: what is under Due is not a date", "row 5 of Open work: its ID is not one", "row 5 of Open work: what is under Branch cannot be",
+		`R-3 is in "Open work" twice`, "R-3: what is under Due is not a date", "row 5 of Open work: its ID is not one", "row 5 of Open work: what is under Branch is not the name of one branch",
 		"read 2026-01-09_none.md, and no branch has", "R-5: everything in long is already on main", "R-6: everything in joined is already on main")
 	never("fell behind", got, "R-1:", "R-1 was", "R-7", "2026-01-01_old.md", "run this now", "a..b", "soon")
 	write(strings.Replace(work, "pay", "fresh", 1), "| R-1 | the same task, asked | yes | - | 2026-01-01 |\n")
@@ -239,7 +243,7 @@ func TestTheStateSaysWhereItFellBehind(t *testing.T) {
 	commit("the state, for something else")
 	says("and committed", run("check"), news)
 	says("a name nobody has", run("taken", "2026-01-05_x.md"), "no branch has the handoff")
-	says("not a name", run("taken", "x"), "is not the name of a handoff")
+	says("not a name", run("taken", "x"), "is neither the name of a handoff nor a commit")
 	says("taken", run("taken", "docs/handoff/2026-01-02_worker.md"), "not in the state yet: 0")
 	says("taken", run("check"), upToDate)
 	never("one commit says it all", takes(), "2026-01-02_worker.md")
@@ -325,5 +329,183 @@ func TestTheStateSaysWhereItFellBehind(t *testing.T) {
 	commit("the handoff goes last")
 	if err := end(); err != nil {
 		t.Errorf("it did not end with everything right: %v", err)
+	}
+}
+
+// What the last review of the state found, each case as it was reproduced.
+func TestTheStateAcrossBranches(t *testing.T) {
+	const row = "| R-1 | a | me | - | b | - | - |\n"
+	const x = "2026-12-01_x.md"
+	handoff := func(resume, body string) string {
+		return "Session: s\nDate: 2026-12-01\nDev: T\nBranch: main\nCommits: none\nAreas: none\nResume: " + resume + "\nTopics: t\nSummary: s\n\n## Pending, in order\n\n" + body + "\n"
+	}
+	type project struct {
+		*testing.T
+		dir string
+	}
+	git := func(p project, args ...string) string {
+		p.Helper()
+		out, err := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput()
+		if err != nil {
+			p.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	put := func(p project, name, content string) {
+		p.Helper()
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			p.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(content), 0o644); err != nil {
+			p.Fatal(err)
+		}
+	}
+	commit := func(p project) { p.Helper(); git(p, "add", "-A"); git(p, "commit", "-qm", "x") }
+	state := func(p project, taken, rows string) {
+		p.Helper()
+		put(p, stateFile, stateOf(strings.Replace(goodNow, "Taken in: none", "Taken in: "+taken, 1), rows, "", ""))
+	}
+	run := func(what func(*bufio.Writer, []string) error, args ...string) string {
+		var b bytes.Buffer
+		out := bufio.NewWriter(&b)
+		err := what(out, args)
+		out.Flush()
+		if err != nil {
+			return b.String() + "REFUSED " + err.Error()
+		}
+		return b.String()
+	}
+	says := func(p project, got, want string) {
+		p.Helper()
+		if !strings.Contains(got, want) {
+			p.Errorf("got %q, want %q", got, want)
+		}
+	}
+	check := func() string { return run(runState, "check") }
+	const fine = "up to date.\n"
+
+	for name, do := range map[string]func(p project){
+		"one name with two contents can be taken, and once is enough": func(p project) {
+			git(p, "switch", "-qc", "lead")
+			put(p, "docs/handoff/"+x, handoff("w-1", "1. one"))
+			commit(p)
+			git(p, "switch", "-q", "main")
+			put(p, "docs/handoff/"+x, handoff("w-2", "1. two"))
+			commit(p)
+			git(p, "switch", "-q", "lead")
+			says(p, check(), "is not the same here and on main: read both (git show main:docs/handoff/"+x)
+			says(p, run(runState, "taken", x), "not in the state yet: 0")
+			says(p, check(), fine)
+		},
+		"one taken by name and changed later is news again": func(p project) {
+			git(p, "switch", "-qc", "lead")
+			put(p, "docs/handoff/"+x, handoff("w-1", "1. one"))
+			commit(p)
+			run(runState, "taken", x)
+			says(p, check(), fine)
+			put(p, "docs/handoff/"+x, handoff("w-1", "1. one\n2. two"))
+			commit(p)
+			says(p, check(), x+" is not in the state yet")
+		},
+		"one of a branch not merged can be taken": func(p project) {
+			git(p, "switch", "-qc", "w")
+			put(p, "docs/handoff/"+x, handoff("w-1", "1. one"))
+			commit(p)
+			git(p, "switch", "-q", "main")
+			says(p, run(runState, "taken", x), "not in the state yet: 0")
+			git(p, "merge", "-q", "w")
+			says(p, check(), fine)
+		},
+		"after a squash, the branch that goes on has the newer one": func(p project) {
+			git(p, "switch", "-qc", "lead")
+			state(p, "none", strings.Replace(row, "| a |", "| v2 |", 1))
+			commit(p)
+			git(p, "switch", "-q", "main")
+			git(p, "merge", "-q", "--squash", "lead")
+			git(p, "commit", "-qm", "squashed")
+			git(p, "switch", "-q", "lead")
+			state(p, "none", strings.Replace(row, "| a |", "| v3 |", 1))
+			commit(p)
+			says(p, check(), fine)
+			// And then main gets one of its own.
+			git(p, "switch", "-q", "main")
+			state(p, "none", strings.Replace(row, "| a |", "| other |", 1))
+			commit(p)
+			git(p, "switch", "-q", "lead")
+			says(p, check(), "this file changed here and on main too")
+		},
+		"a branch cut before there was a state": func(p project) {
+			git(p, "switch", "-qc", "early", "main~1")
+			says(p, run(runState, "init"), "already has its state, on main")
+			says(p, check(), "state is on main, and this branch does not have it yet")
+			says(p, run(runState, "check", "--closing", "s-9"), "goes in your handoff")
+			opened := run(runOpen, "--offline")
+			says(p, opened, "docs/STATE.md, on main. This branch does not have it yet")
+			says(p, opened, "| | R-1 |")
+		},
+		"who leads now": func(p project) {
+			p.Setenv("CLAUDE_CODE_SESSION_ID", "s-1")
+			says(p, run(runOpen, "--offline"), "you are the session in charge")
+			p.Setenv("CLAUDE_CODE_SESSION_ID", "s-2")
+			says(p, run(runOpen, "--offline"), "it left no handoff")
+			put(p, "docs/handoff/"+x, handoff("claude --resume s-1", "1. R-1: go on"))
+			commit(p)
+			says(p, run(runOpen, "--offline"), "wrote its handoff ("+x+") and is not open on this computer: NOBODY LEADS NOW")
+			put(p, filepath.Join(p.dir, "cfg", "sessions", strconv.Itoa(os.Getpid())+".json"), `{"sessionId":"s-1"}`)
+			says(p, run(runOpen, "--offline"), "is open on this computer: it leads")
+		},
+		"a ZCode session's own handoff is no news": func(p project) {
+			put(p, stateFile, strings.Replace(stateOf(goodNow, row, "", ""), "s-1", "sess_ab1", 1))
+			put(p, "docs/handoff/"+x, handoff("sess_ab1 (reopen it from ZCode's session list)", "1. R-1: go on"))
+			commit(p)
+			says(p, check(), fine)
+		},
+		"the commit written down is gone": func(p project) {
+			put(p, "docs/handoff/"+x, handoff("w-1", "1. one"))
+			state(p, strings.Repeat("1", 40), row)
+			commit(p)
+			says(p, check(), "relevio-state.sh taken <a commit of main>")
+			says(p, run(runState, "taken", "HEAD"), "neither the name of a handoff nor a commit")
+			says(p, run(runState, "taken", git(p, "rev-parse", "--short=10", "HEAD")), "not in the state yet: 0")
+			says(p, check(), fine)
+		},
+		"a name relevio does not accept does not block": func(p project) {
+			put(p, "docs/handoff/2026-12-01_sesión.md", handoff("w-1", "1. one"))
+			commit(p)
+			says(p, check(), "have a name relevio does not accept")
+			says(p, check(), fine)
+		},
+		"docs is a link to another place": func(p project) {
+			outside := filepath.Join(p.dir, "outside")
+			if err := os.Rename("docs", outside); err != nil {
+				p.Fatal(err)
+			}
+			if err := os.Symlink(outside, "docs"); err != nil {
+				p.Skip("no links here")
+			}
+			says(p, run(runState, "taken", git(p, "rev-parse", "HEAD")), "docs is not a folder of this project")
+		},
+		"a handoff to read that only another branch has": func(p project) {
+			git(p, "switch", "-qc", "w")
+			put(p, "docs/handoff/"+x, handoff("w-1", "1. one"))
+			commit(p)
+			git(p, "switch", "-q", "main")
+			state(p, "none", strings.Replace(row, "| - |\n", "| "+x+" |\n", 1))
+			says(p, check(), fine)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := project{t, t.TempDir()}
+			t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+			t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(p.dir, "cfg"))
+			t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+			git(p, "init", "-qb", "main", filepath.Join(p.dir, "project"))
+			t.Chdir(filepath.Join(p.dir, "project"))
+			git(p, "config", "relevio.main", "main")
+			git(p, "commit", "-q", "--allow-empty", "-m", "a")
+			state(p, "none", row)
+			commit(p)
+			do(p)
+		})
 	}
 }
