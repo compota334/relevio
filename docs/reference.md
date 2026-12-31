@@ -53,7 +53,7 @@ else (window table, bands, messages) is shared. On Claude Code, the reader
 uses the JSONL transcript the host emits per session: the model and the token
 usage come from the same record, the main agent's last answer, so a subagent
 running on another model never changes the session's window; on ZCode, it queries ZCode's local usage database
-(see [ZCode support](../README.md#zcode-zai-support) in the README); on a host it cannot read at all, it says so
+(see [ZCode support](install.md#zcode-zai-support)); on a host it cannot read at all, it says so
 loudly once instead of staying silent. On every tool call (PostToolUse,
 matcher `*`), the hook reads the most recent usage; what it does with it
 depends on whether it can size the window. For a model it recognizes it computes a percentage against that

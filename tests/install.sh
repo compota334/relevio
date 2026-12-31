@@ -605,11 +605,11 @@ rm -rf "$lnk"
 # at the very start of a session: the stretch where agents, holding no number
 # at all, started rationing their work for fear of the window.
 first="$(cw 30000 first0 claude-opus-5)"
-# The README's "What you will see" shows this first report: same words, any
+# docs/how-it-works.md, "What you will see", shows this first report: same words, any
 # numbers (it is wrapped across lines there), so it cannot drift from the hook.
 norm() { tr -s ' \n' ' ' | sed -E 's/[0-9]+/N/g; s/^ //; s/ $//'; }
-readme_report="$(awk '/^CONTEXT: /{f=1} f&&/^```/{exit} f' "$REPO/README.md" | norm)"
-check "README: its sample context report is the hook's real first report" \
+readme_report="$(awk '/^CONTEXT: /{f=1} f&&/^```/{exit} f' "$REPO/docs/how-it-works.md" | norm)"
+check "docs: the sample context report is the hook's real first report" \
   "$( [ -n "$readme_report" ] && [ "$readme_report" = "$(printf '%s' "$first" | norm)" ] && echo same)" "same"
 check "context-warn: the first tool call gets a report even below 10%" \
   "$(contains "$first" 'This is your first report')" "yes"
@@ -1344,7 +1344,7 @@ check "uninstall: docs/handoff kept" \
   "$(yesno "$([ -d "$d/docs/handoff" ]; echo $?)")" "yes"
 rm -rf "$d"
 
-# --- Case 11: the README documents what the agent receives ------------------
+# --- Case 11: the docs document what the agent receives ------------------
 # With relevio.md gone, the README section "What relevio says to the agent"
 # is the user-visible catalog of every injected message. If it disappears,
 # the messages become invisible to users without opening the scripts.
@@ -1380,10 +1380,10 @@ check "docs: the team guide documents the lane board and the trace" \
 # its end (the part that says what to do).
 check "archive: every literal failure reason fits the 150-character notice" \
   "$(grep -ho 'trouble("[^"]*")' "$REPO"/internal/archive/*.go | awk '{ l = length($0) - 11; if (l > 150) print l }' | head -1)" ""
-# The README's sample board uses the generator's own header row, so the
+# The sample board of docs/how-it-works.md uses the generator's own header row, so the
 # example cannot show columns the board does not have.
-check "README: its sample board has the generator's exact header" \
-  "$(grep -cxF "$(sed -n 's/.*WriteString("\(| Branch | Dev(s) |.*|\)\\n")$/\1/p' "$REPO/internal/handoff/index.go")" "$REPO/README.md")" "1"
+check "docs: the sample board has the generator's exact header" \
+  "$(grep -cxF "$(sed -n 's/.*WriteString("\(| Branch | Dev(s) |.*|\)\\n")$/\1/p' "$REPO/internal/handoff/index.go")" "$REPO/docs/how-it-works.md")" "1"
 # One pitch, written once: the README's opening paragraph is the source, and
 # the plugin listing copies it word for word. The GitHub repo description is
 # set from the same text and caps it at 350 characters.
@@ -1394,9 +1394,9 @@ check "README: ... and so is the marketplace listing's" \
   "$(jq -r '.plugins[0].description' "$REPO/.claude-plugin/marketplace.json")" "$lead"
 check "README: ... which fits GitHub's 350-character repo description" \
   "$([ "${#lead}" -le 350 ] && echo fits || echo "${#lead} chars")" "fits"
-# The website is built from the README (site/build.py), so its words cannot
+# The website is built from the README and docs/faq.md (site/build.py), so its words cannot
 # drift: the opening paragraph, every Quick start command and every FAQ
-# question must reach the page, read from the README here rather than typed
+# question must reach the page, read from them here rather than typed
 # into the test, and Markdown the builder does not understand must stop the
 # build instead of rendering wrong.
 if command -v python3 >/dev/null 2>&1; then
@@ -1408,13 +1408,13 @@ if command -v python3 >/dev/null 2>&1; then
     "$(grep -o '<p class="lead">.*</p>' "$page" | sed 's/<[^>]*>//g')" "$lead"
   # Each Quick start command line and each FAQ question, HTML-escaped as the
   # page writes it; prints the ones missing from the page.
-  missing="$(python3 -I - "$REPO/README.md" "$page" <<'PY'
+  missing="$(python3 -I - "$REPO/README.md" "$page" "$REPO/docs/faq.md" <<'PY'
 import html, re, sys
 readme = open(sys.argv[1], encoding="utf-8").read()
 page = open(sys.argv[2], encoding="utf-8").read()
 quick = readme.split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
 cmds = [c.strip() for block in re.findall(r"```\n(.*?)\n\s*```", quick, re.S) for c in block.split("\n")]
-faq = readme.split("\n## FAQ\n", 1)[1].split("\n## ", 1)[0]
+faq = open(sys.argv[3], encoding="utf-8").read()
 qs = re.findall(r"^### (.*)$", faq, re.M)
 want = [html.escape(c) for c in cmds] + [">" + html.escape(q) + "</a></h3>" for q in qs]
 print(" ".join("[%s]" % w for w in want if w not in page) if cmds and qs else "nothing to look for")
@@ -1423,12 +1423,12 @@ PY
   check "site: every Quick start command and FAQ question is on the page" "${missing:-all}" "all"
   check "site: ships the demo video and the share image" \
     "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | grep -c .)" "2"
-  bad="$out/bad"; mkdir -p "$bad/.claude-plugin"
+  bad="$out/bad"; mkdir -p "$bad/.claude-plugin" "$bad/docs"; cp "$REPO/README.md" "$bad/README.md"
   cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
-  sed '/^## FAQ$/,/^## /s/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/README.md" > "$bad/README.md"
+  sed 's/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/docs/faq.md" > "$bad/docs/faq.md"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: a quote block in the FAQ stops the build, naming the line" \
-    "$(printf '%s' "$msg" | grep -c 'README.md line [0-9]*: unsupported Markdown for the page')" "1"
+    "$(printf '%s' "$msg" | grep -c 'docs/faq.md line [0-9]*: unsupported Markdown for the page')" "1"
   # Articles: one page per site/articles/*.md, listed on the home page and in
   # the sitemap. Their front matter is dev.to's, so canonical_url must be the
   # page's own address or the dev.to copy would point elsewhere.
@@ -1446,8 +1446,7 @@ PY
   missing="$(python3 -I - "$REPO" "$out/site" <<'PY'
 import json, os, re, sys
 repo, site = sys.argv[1], sys.argv[2]
-readme = open(os.path.join(repo, "README.md"), encoding="utf-8").read()
-faq = readme.split("\n## FAQ\n", 1)[1].split("\n## ", 1)[0]
+faq = open(os.path.join(repo, "docs/faq.md"), encoding="utf-8").read()
 qs = re.findall(r"^### (.*)$", faq, re.M)
 titles = [re.search(r'^title: "?(.*?)"?$', open(os.path.join(repo, "site/articles", f), encoding="utf-8").read(), re.M).group(1)
           for f in sorted(os.listdir(os.path.join(repo, "site/articles"))) if f.endswith(".md")]
@@ -1474,7 +1473,7 @@ print(" ".join(bad) if qs and titles else "nothing to look for")
 PY
 )"
   check "site: llms.txt, llms-full.txt, IndexNow, Search Console file, dates and related guides cover every page" "${missing:-all}" "all"
-  cp "$REPO/README.md" "$bad/README.md"
+  cp "$REPO/docs/faq.md" "$bad/docs/faq.md"
   first="$(ls "$bad"/site/articles/*.md | head -1)"
   sedi 's|^canonical_url: .*|canonical_url: https://example.com/elsewhere/|' "$first"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
@@ -1509,10 +1508,10 @@ if command -v python3 >/dev/null 2>&1; then
 else
   echo "  SKIP  docs: links (no python3)"; SKIPS=$((SKIPS + 1))
 fi
-check "README: documents the one-time migration for older installs" \
-  "$(grep -c 'Upgrading from v0.21 or older' "$REPO/README.md")" "1"
-check "README: no longer lists relevio.md as an installed file" \
-  "$(grep -c '| \`relevio.md\`' "$REPO/README.md")" "0"
+check "docs: the install guide documents the one-time migration for older installs" \
+  "$(grep -c 'Upgrading from v0.21 or older' "$REPO/docs/install.md")" "1"
+check "docs: no longer lists relevio.md as an installed file" \
+  "$(grep -c '| \`relevio.md\`' "$REPO/docs/install.md")" "0"
 
 # --- Case 12: the lane board, the catalog and the surface trace -------------
 # relevio's original model was one timeline: "the latest handoff" was global.
@@ -3715,11 +3714,11 @@ check "install: ... while a methodology of its own still blocks" "$rc" "1"
 rm -rf "$d19"
 
 # --- Case 20: the archive is documented where people look -------------------
-rd="$(cat "$REPO/README.md")"
-check "README: it documents the encrypted archive" "$(contains "$rd" '## Archiving every conversation')" "yes"
-check "README: ... says plainly that losing both keys loses the archive" \
-  "$(contains "$rd" 'If you lose both the passphrase and the recovery key, the archive is')" "yes"
-check "README: ... and lists both new files" \
+rd="$(cat "$REPO/docs/install.md")"
+check "README: it leads to the encrypted archive" "$(contains "$(cat "$REPO/README.md")" '(docs/archive.md)')" "yes"
+check "docs/archive.md: it says plainly that losing both keys loses the archive" \
+  "$(contains "$(cat "$REPO/docs/archive.md")" 'If you lose both the passphrase and the recovery key, the archive is')" "yes"
+check "docs: the install guide lists both files of the archive" \
   "$(contains "$rd" '`.claude/hooks/session-end.sh`'):$(contains "$rd" '`.claude/scripts/relevio-archive.sh`')" "yes:yes"
 ad="$(cat "$REPO/docs/archive.md")"
 check "docs/archive.md: documents the copy off this machine, with Drive's least privilege" \
