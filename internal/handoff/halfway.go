@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/compota334/relevio/internal/base"
+	"github.com/compota334/relevio/internal/machine"
 )
 
 const (
@@ -26,6 +27,7 @@ const (
 type halfway struct {
 	id, transcript, folder, branch, end string
 	commits, files                      int
+	restarted                           bool // the computer, after it stopped
 }
 
 // stopped names the sessions a dropped connection or a closed laptop ended. Their
@@ -78,6 +80,9 @@ func (o *opening) stopped() ([]string, error) {
 			from = ", from " + base.Safe(h.folder)
 		}
 		add("    to go on where it stopped%s: claude --resume %s", from, h.id)
+		if h.restarted {
+			add("    the computer restarted after that: what it had running is gone")
+		}
 		add("    if the user does not want it back: bash \"%s/relevio-open.sh\" --dismiss %s", base.ScriptsDir(), h.id)
 	}
 	if more := len(found) - halfMax; more > 0 {
@@ -118,6 +123,7 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 		return nil, nil
 	}
 	until := ended.Unix()
+	h.restarted = ended.Before(machine.Started())
 	during := func(at int64) bool { return at >= start && at <= until }
 
 	me := o.config["user.email"]

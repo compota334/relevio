@@ -1289,6 +1289,16 @@ rm -f "$d/docs/handoff/2026-09-03_uncommitted.md"
 # No id at all: nothing proves the session closed, so it is not called closed.
 check "session-start: a resume with no session id is not called archived" \
   "$(contains "$(inject "$d" resume)" 'REOPENED conversation')" "no"
+# Nothing a session left running survives the computer: it is told, but only when
+# the restart came after its last message, and only where relevio can know (Linux).
+since_boot() {  # $1 = time of the last message
+  printf '{"type":"user","timestamp":"%s"}\n' "$1" > "$d/last.jsonl"
+  printf '{"source":"resume","session_id":"sess-live-2","transcript_path":"%s"}' "$d/last.jsonl" \
+    | env -u CLAUDE_PLUGIN_ROOT CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/session-start.sh" | jq -r '.hookSpecificOutput.additionalContext'
+}
+check "session-start: a resumed session is told that the computer restarted, only if it did" \
+  "$(contains "$(since_boot 2020-01-01T00:00:00.123Z)" 'THE COMPUTER RESTARTED'):$(contains "$(since_boot "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)")" 'THE COMPUTER RESTARTED')" \
+  "$([ "$(uname -s)" = Linux ] && echo yes || echo no):no"
 n=$(printf '%s' "$(resume_as sess-live-2)" | wc -c)
 check "session-start: the restarted core fits the injection budget ($n <= $INJECT_BUDGET)" \
   "$([ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"

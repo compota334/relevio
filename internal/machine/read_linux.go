@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -121,4 +122,18 @@ func (r *Reading) memory(file string) {
 			r.MemFree = n * 1024
 		}
 	}
+}
+
+// Started is when the computer started, or the zero time when that is not known.
+func Started() time.Time { return startedIn("/proc/stat") }
+
+func startedIn(file string) time.Time {
+	for line := range strings.Lines(text(file)) {
+		if f := base.Words(line); len(f) == 2 && f[0] == "btime" {
+			if at, err := strconv.ParseInt(f[1], 10, 64); err == nil && at > 0 {
+				return time.Unix(at, 0)
+			}
+		}
+	}
+	return time.Time{}
 }

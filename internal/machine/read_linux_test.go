@@ -56,3 +56,16 @@ func TestReadFromTheKernelsFiles(t *testing.T) {
 		t.Error("a charge that cannot be read was made up")
 	}
 }
+
+func TestStarted(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "stat")
+	if !startedIn(file).IsZero() {
+		t.Error("a start was made up")
+	}
+	if err := os.WriteFile(file, []byte("cpu  1 2 3\nbtime 1798664000\nprocesses 9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := startedIn(file).Unix(); got != 1798664000 {
+		t.Errorf("got %d", got)
+	}
+}

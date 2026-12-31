@@ -12,6 +12,7 @@ import (
 
 	"github.com/compota334/relevio/internal/archive"
 	"github.com/compota334/relevio/internal/base"
+	"github.com/compota334/relevio/internal/machine"
 )
 
 // The session start: it hands the agent relevio's working cycle. relevio never
@@ -57,9 +58,9 @@ func sessionStart(p payload, out io.Writer) error {
 
 	switch o.source {
 	case "resume":
-		closedBy := o.closedBy()
+		closedBy, restarted := o.closedBy(), o.restarted()
 		if closedBy == "" {
-			return o.core("RESUMED, NOT ARCHIVED: this conversation was resumed, but no handoff was ever written for it, so it is not a session from the archive: most likely the app or the computer restarted in the middle of the work. If it already holds earlier work, carry on where it stopped: being resumed is not, by itself, a reason to suggest a new session. Reports on the window arrive separately, and those reports, not this message, decide whether new work still fits. If it is empty, it is simply a new session: start with "+o.kickoff+".", where, subagent)
+			return o.core("RESUMED, NOT ARCHIVED: this conversation was resumed, but no handoff was ever written for it, so it is not a session from the archive: most likely the app or the computer restarted in the middle of the work. If it already holds earlier work, carry on where it stopped: being resumed is not, by itself, a reason to suggest a new session. Reports on the window arrive separately, and those reports, not this message, decide whether new work still fits. If it is empty, it is simply a new session: start with "+o.kickoff+"."+restarted, where, subagent)
 		}
 		o.archive(false)
 		id := ""
@@ -68,8 +69,7 @@ func sessionStart(p payload, out io.Writer) error {
 		}
 		return o.say("relevio: this conversation was resumed, and a handoff names its session id in its Resume field: docs/handoff/" + closedBy + `. That USUALLY means it was closed with that handoff and is now reopened from the archive, but check it against your own conversation before acting on it, because the same evidence appears in two situations where the session is still live.
 - If your conversation ENDS with writing that handoff and its close-out, this is a REOPENED conversation from the session archive. Its purpose is answering questions about what happened here, not doing new work: it sits near the top of its context window, and auto-compact would destroy the detail that makes it valuable. Keep answers brief, avoid reading files or starting tasks that consume significant context, and if the user wants new work done, suggest opening a fresh session with ` + o.kickoff + `.
-- If you KEPT WORKING after writing that handoff, or that handoff describes work this conversation never did (a session that recorded the wrong id), this is NOT the archive: the app or the computer restarted in the middle of the work. Say so to the user in one line and carry on where you stopped. Context reports arrive on your tool calls as usual, and they, not this message, say how much room is left.
-` + where + id + " " + subagent)
+- If you KEPT WORKING after writing that handoff, or that handoff describes work this conversation never did (a session that recorded the wrong id), this is NOT the archive: the app or the computer restarted in the middle of the work. Say so to the user in one line and carry on where you stopped. Context reports arrive on your tool calls as usual, and they, not this message, say how much room is left.` + restarted + "\n" + where + id + " " + subagent)
 	case "compact":
 		o.archive(false)
 		id := o.recordStart()
@@ -79,6 +79,16 @@ func sessionStart(p payload, out io.Writer) error {
 		return o.say("relevio: auto-compact just happened in this conversation: the fine-grained detail before this point has been summarized away. Tell the user. Then:\n1. " + closeAgents + "\n2. If no handoff has been written for this session yet, write one now (docs/handoff/YYYY-MM-DD_<short-title>.md, then run relevio-index.sh, which checks its header) with whatever detail remains.\n3. Recommend closing this session and opening a fresh one with " + o.kickoff + ".\n" + where + id + " " + subagent)
 	}
 	return o.core("OPEN: sessions start with "+o.kickoff+", which reads the latest handoff OF YOUR OWN BRANCH and says where the work stood. If the user goes straight to the work instead, do it yourself before the first edit: run relevio-open.sh (its folder is below), say in two lines which branch this is and where the work stood, and go on with what they asked. Ask about the branch only if it prints a FORK. A plain question needs none of this.", where, subagent)
+}
+
+// restarted tells a resumed conversation that the computer went off after its last
+// message. It cannot see that by itself, and waits for tasks that no longer exist.
+func (o *opening) restarted() string {
+	on, last := machine.Started(), transcriptEnd(o.transcript)
+	if on.IsZero() || last.IsZero() || !last.Before(on) {
+		return ""
+	}
+	return " THE COMPUTER RESTARTED after the last message of this conversation, so nothing it had running survived: background commands, agents, timers, local servers, and maybe the files in temporary folders. If there was unfinished work, do not wait for any of them: check what is really there (git, the files, the remote) before you go on, start again only what is still needed, and tell the user in one line what was lost."
 }
 
 func (o *opening) say(message string) error { return say(o.out, "SessionStart", message) }
@@ -307,4 +317,21 @@ func transcriptStart(transcript string) int64 {
 			return first
 		}
 	}
+}
+
+// transcriptEnd is the time of the last message, or the zero time.
+func transcriptEnd(transcript string) (last time.Time) {
+	_ = fromTheEnd(transcript, func(line []byte) bool {
+		var record map[string]json.RawMessage
+		if !bytes.Contains(line, []byte(`"timestamp"`)) || json.Unmarshal(line, &record) != nil {
+			return false
+		}
+		at, err := time.Parse("2006-01-02T15:04:05Z", rawText(record["timestamp"]))
+		if err != nil {
+			return false
+		}
+		last = at
+		return true
+	})
+	return last
 }
