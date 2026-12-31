@@ -140,7 +140,7 @@ every handoff on every branch:
 
 > **About `docs/handoff/` in this repository:** relevio is developed with
 > relevio. Those notes (in Spanish) are this project's own session history,
-> not something the installer ships.
+> not something the installer ships. The same goes for its [state](docs/STATE.md).
 
 ## What the methodology makes your agent do
 

@@ -211,7 +211,7 @@ func (r *repo) behind(s *projectState) ([]string, error) {
 		if b := branch(row); !none(b) && r.main != "" && b != r.mainName {
 			switch r.lanes[b].state {
 			case merged:
-				add("%s: everything in %s is already on %s. If it is done, delete the row", id, base.Safe(b), base.Safe(r.mainName))
+				add("%s: everything in %s is already on %s, or nothing was committed there yet. If it is done, delete the row", id, base.Safe(b), base.Safe(r.mainName))
 			case gone:
 				add("%s: there is no branch %s, here or on the remote. If it was merged and deleted, delete the row", id, base.Safe(b))
 			}
