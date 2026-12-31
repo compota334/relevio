@@ -28,6 +28,9 @@ type catalog struct {
 	// Copies left out because a newer one of the same handoff was read. Counted
 	// and shown: a skip nobody can see once hid 63 sessions.
 	superseded int
+	// Files left out because their session was read under another name: a rename
+	// that has not reached every branch.
+	renamed []string
 	// Malformed handoffs that exist only on other people's branches.
 	needsFix []string
 }
@@ -142,7 +145,9 @@ func (r *repo) uncommitted() ([]copied, error) {
 //
 // Copies are told apart by path and content, never by path alone: two people on
 // two branches often choose the same filename, and neither session may be lost.
-func (r *repo) scan() ([]copied, error) {
+//
+// It also returns the names each of those folders holds.
+func (r *repo) scan() ([]copied, []map[string]bool, error) {
 	var disk []copied
 	var tips map[string]tip
 	names := r.branchNames()
@@ -155,26 +160,32 @@ func (r *repo) scan() ([]copied, error) {
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var folders []string
 	for _, name := range names {
 		folders = append(folders, tips[name].id+":"+folder)
 	}
 	if err := r.objects.load(folders); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The disk first, so that identical content is read from there.
 	all, seen := disk, map[place]bool{}
+	onDisk := map[string]bool{}
 	for _, c := range disk {
 		seen[place{c.path, c.id}] = true
+		onDisk[c.path] = true
 	}
+	trees := []map[string]bool{onDisk}
 	for _, name := range names {
 		list, err := r.handoffsAt(tips[name].id)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		tree := map[string]bool{}
+		trees = append(trees, tree)
 		for _, p := range list {
+			tree[p.path] = true
 			if !seen[p] {
 				seen[p] = true
 				all = append(all, copied{p, p.blob, name})
@@ -182,7 +193,7 @@ func (r *repo) scan() ([]copied, error) {
 		}
 	}
 	slices.SortStableFunc(all, func(a, b copied) int { return strings.Compare(a.path, b.path) })
-	return all, nil
+	return all, trees, nil
 }
 
 // refused is a copy whose header could not be read.
@@ -197,7 +208,7 @@ func (r *repo) loadCatalog() (*catalog, error) {
 	// Up to v0.25 every parsed header was remembered in this file.
 	os.Remove(filepath.Join(r.state, "handoffs.cache"))
 
-	copies, err := r.scan()
+	copies, trees, err := r.scan()
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +222,15 @@ func (r *repo) loadCatalog() (*catalog, error) {
 		return nil, err
 	}
 	cat := &catalog{}
-	indexed, parsed := map[identity]bool{}, map[string]bool{}
+	// Of two names of one handoff, the one in this folder is the one to list.
+	away := func(c copied) int {
+		if trees[0][c.path] {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(copies, func(a, b copied) int { return away(a) - away(b) })
+	files, parsed := sessionFiles{trees, map[identity][]string{}}, map[string]bool{}
 	var bad []refused
 	for _, c := range copies {
 		content, err := r.read(c.place)
@@ -224,32 +243,63 @@ func (r *repo) loadCatalog() (*catalog, error) {
 			continue
 		}
 		parsed[c.path] = true
-		// The same session at five branch tips is one session.
-		if !indexed[rec.identity()] {
-			indexed[rec.identity()] = true
+		id := rec.identity()
+		switch name := filepath.Base(c.path); {
+		case slices.Contains(files.of[id], c.path):
+			// The same session at five branch tips is one session.
+		case files.another(id, c.path):
+			files.of[id] = append(files.of[id], c.path)
 			rec.copy = c.place
 			cat.records = append(cat.records, rec)
+		case !slices.Contains(cat.renamed, name):
+			cat.renamed = append(cat.renamed, name)
 		}
 	}
-	return cat, r.judge(cat, bad, indexed, parsed)
+	slices.SortStableFunc(cat.records, func(a, b record) int { return strings.Compare(a.path, b.path) })
+	return cat, r.judge(cat, bad, files, parsed)
+}
+
+// sessionFiles are the files read for each session. Usually one: but one session
+// may write two handoffs, and two sessions may have been given the same name.
+type sessionFiles struct {
+	trees []map[string]bool // the names in each folder scanned
+	of    map[identity][]string
+}
+
+// another says whether path is a handoff of its own, and not a file already read
+// under a name it had before or after. A file cannot sit beside itself: two names
+// in one folder are two handoffs, and two that never meet are one, renamed.
+func (s sessionFiles) another(id identity, path string) bool {
+	for _, known := range s.of[id] {
+		if known == path || !slices.ContainsFunc(s.trees, func(t map[string]bool) bool { return t[known] && t[path] }) {
+			return false
+		}
+	}
+	return true
 }
 
 // judge decides about the copies that failed, once every copy has been seen: the
 // same handoff sits at several branch tips, and a stale branch may still carry
 // an old copy of one that has since been migrated. A copy is excused when
-//   - it is a session already indexed, in an older format;
+//   - it is a handoff already indexed, in an older format;
 //   - it has no full identity and the same file was read from another branch. A
 //     handoff without those lines predates relevio's header, so it cannot be
 //     somebody's current session;
 //   - its content was once the integration branch's version of the file, since
 //     replaced there. Git answers that exactly, so nothing has to be guessed.
 //
-// Anything else is a malformed handoff. One with a full identity is never
+// One changed on disk and not committed is never an older copy: it is being written
+// now. Anything else is a malformed handoff too. One with a full identity is never
 // excused for its path alone: that would hide another person's session.
-func (r *repo) judge(cat *catalog, bad []refused, indexed map[identity]bool, parsed map[string]bool) error {
+func (r *repo) judge(cat *catalog, bad []refused, files sessionFiles, parsed map[string]bool) error {
 	var left []refused
 	for _, b := range bad {
-		if indexed[b.identity] || (!b.complete() && parsed[b.path]) {
+		writing, err := r.isBeingWritten(b.copied)
+		if err != nil {
+			return err
+		}
+		older := !files.another(b.identity, b.path) || (!b.complete() && parsed[b.path])
+		if older && !writing {
 			cat.superseded++
 		} else {
 			left = append(left, b)
@@ -311,6 +361,19 @@ func (r *repo) judge(cat *catalog, bad []refused, indexed map[identity]bool, par
 		return ours
 	}
 	return nil
+}
+
+// isBeingWritten says whether a copy is on disk with a content HEAD does not have.
+func (r *repo) isBeingWritten(c copied) (bool, error) {
+	if c.blob != "" {
+		return false, nil
+	}
+	head, err := r.objects.commit("HEAD")
+	if err != nil || head == "" { // no commits yet
+		return err == nil, err
+	}
+	committed, err := r.blobAt(head, c.path)
+	return committed != c.id, err
 }
 
 // wasOnMain: --raw lists ":oldmode newmode oldid newid status" for every change
