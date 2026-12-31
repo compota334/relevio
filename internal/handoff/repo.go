@@ -85,6 +85,8 @@ func openRepo() (*repo, error) {
 	return r, err
 }
 
+func (r *repo) close() { r.objects.close() }
+
 // parseConfig reads "key\nvalue\0" records. Git lists the widest scope first, so
 // the last value of a key is the one that holds. A key with no value is "true".
 func parseConfig(out string) map[string]string {

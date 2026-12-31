@@ -62,11 +62,38 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	t.Chdir(project)
 
 	first := show("--due")
-	has(first, "Your work goes from one session to the next", "✅ Handing over", "○  Encrypted copy   off: nothing is encrypted yet", "relevio-state.sh init", "○  Working alone", "○  Project state")
+	has(first, "Your work goes from one session to the next", "✅ Handing over", "○  Encrypted copy   off: nothing is encrypted yet", "relevio-state.sh init", "○  Working alone", "○  Team mode")
 	has(show("--due"), "Say nothing about it")
 	if again := show(); again != first {
 		t.Errorf("asked for, it is not the same: %s", again)
 	}
+
+	// Team mode is recommended where several work at once, and only there.
+	git("config", "relevio.main", "main")
+	git("config", "user.name", "t")
+	git("config", "user.email", "t@example.com")
+	git("commit", "-q", "--allow-empty", "-m", "a")
+	work := func(branch, date string) {
+		t.Helper()
+		git("switch", "-qc", branch, "main")
+		put(branch+".txt", "x\n")
+		git("add", branch+".txt")
+		if date != "" {
+			t.Setenv("GIT_COMMITTER_DATE", date)
+		}
+		git("commit", "-qm", branch)
+		os.Unsetenv("GIT_COMMITTER_DATE")
+		git("switch", "-q", "main")
+	}
+	work("one", "")
+	work("old", "2020-01-01T00:00:00Z")
+	has(show(), "○  Team mode        for several agents")
+	work("two", "")
+	has(show(), "👉 Team mode        RECOMMENDED here: 2 branches have open work from this week")
+	put(".git/relevio/sessions/s-1", "")
+	put(".git/relevio/sessions/s-2", "")
+	put(filepath.Join(dir, "cfg", "sessions", strconv.Itoa(os.Getpid())+".json"), `{"sessionId":"s-2"}`)
+	has(show(), "RECOMMENDED here: 2 sessions are open")
 
 	put("docs/handoff/2026-01-01_a.md", "x\n")
 	put("docs/handoff/2026-01-02_b.md", "x\n")
@@ -79,14 +106,14 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	git("config", "relevio.alone", "yes")
 	put(".git/relevio/welcomed", "0.25.0\n")
 	// Asking what relevio is does not use up the news of an update.
-	has(show(), "with 2 sessions kept", "✅ Working alone", "✅ Project state", "docs/handoff/INDEX.md is in git and no longer updated")
+	has(show(), "with 2 sessions kept", "✅ Working alone", "✅ Team mode", "docs/handoff/INDEX.md is in git and no longer updated")
 	news := show("--due")
 	has(news, "relevio went from 0.25.0 to "+base.Version, "FOR YOU TO DO", "INDEX.md is in git", "NEW", "more, of older versions")
 	if strings.Contains(news, "The update asks nothing of you") {
 		t.Error("it says there is something to do, and that there is not")
 	}
 	put(stateFile, stateOf(goodNow, "| R-1 | a cell short |\n", "", ""))
-	has(show(), "⚠️ Project state    docs/STATE.md has something to correct")
+	has(show(), "⚠️ Team mode        docs/STATE.md has something to correct")
 	put(stateFile, stateOf(goodNow, "", "", ""))
 	git("config", "relevio.publishIndex", "true")
 	put(".git/relevio/welcomed", "0.25.0\n")

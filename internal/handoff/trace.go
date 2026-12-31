@@ -38,6 +38,7 @@ func runTrace(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	if err := r.loadRefs(); err != nil {
 		return err
 	}

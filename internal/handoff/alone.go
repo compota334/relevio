@@ -170,6 +170,7 @@ func stateMissing(session string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer r.close()
 	s, err := r.readState()
 	if err != nil || s == nil || !s.leads(session) {
 		return nil, err

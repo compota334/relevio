@@ -49,6 +49,7 @@ func runHeader(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	resume, err := r.resumeLine(id, noID)
 	if err != nil {
 		return err

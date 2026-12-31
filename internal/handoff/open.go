@@ -73,6 +73,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer r.close()
 	if dismissed != "" {
 		return r.dismiss(out, dismissed)
 	}

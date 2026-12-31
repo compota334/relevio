@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/archive"
@@ -31,6 +33,7 @@ func runWelcome(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err // before all: with no repository nothing is due, and nothing was shown
 	}
+	defer r.close()
 	if due {
 		if kind, seen = welcome.Due(r.top); kind == welcome.Nothing {
 			out.WriteString("relevio-welcome: the user was already shown this version. Say nothing about it.\n")
@@ -123,7 +126,7 @@ func (s *setup) write(out *bufio.Writer) {
 }
 
 func (r *repo) setup() (*setup, error) {
-	const on, off, wrong = "✅", "○ ", "⚠️"
+	const on, off, wrong, advised = "✅", "○ ", "⚠️", "👉"
 	s := &setup{}
 	names, _, err := r.localHandoffs()
 	if err != nil {
@@ -157,18 +160,61 @@ func (r *repo) setup() (*setup, error) {
 	} else if os.Getenv("CLAUDE_CODE_SESSION_ID") != "" { // only Claude Code has the mode
 		s.add(off, "Working alone", "when you leave, say \"I'm leaving, go on alone\"")
 	}
+	const team = "Team mode"
 	if state, err := r.readState(); err != nil {
-		s.add(wrong, "Project state", "could not be read")
+		s.add(wrong, team, stateFile+" could not be read")
 	} else if state != nil && len(state.wrong) > 0 {
-		s.add(wrong, "Project state", stateFile+" has something to correct. Say \"look at the project state\"")
+		s.add(wrong, team, stateFile+" has something to correct. Say \"look at the team mode\"")
 	} else if state != nil {
-		s.add(on, "Project state", "on, in "+stateFile)
+		s.add(on, team, "on, in "+stateFile)
+	} else if why := r.manyAtWork(); why != "" {
+		s.add(advised, team, "RECOMMENDED here: "+why+". Say \"turn on team mode\"")
 	} else {
-		s.add(off, "Project state", "for a project with several agents. Say \"turn on the project state\"")
+		s.add(off, team, "for several agents in one project. Say \"turn on team mode\"")
 	}
 	// Measured, and not told by version: it only matters where it happens.
 	if _, inGit := r.oldIndex(); inGit {
 		s.todo = append(s.todo, publishedIndex+" is in git and no longer updated. Do you want to go on publishing it, or remove it?")
 	}
 	return s, nil
+}
+
+// manyAtWork says why a project would gain from team mode, or "" when one session at a
+// time works on it: there the last handoff is enough, and a file more is only work.
+func (r *repo) manyAtWork() string {
+	sessions := 0
+	for id := range openSessions(base.ConfigDir()) {
+		if !base.SessionID.MatchString(id) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(r.state, "sessions", id)); err == nil {
+			sessions++
+		}
+	}
+	if sessions > 1 {
+		return fmt.Sprintf("%d sessions are open", sessions)
+	}
+	// Without a main branch nothing says which work is still open.
+	if r.loadRefs() != nil || r.resolveMain("") != nil {
+		return ""
+	}
+	names := r.branchNames()
+	if r.measure(names) != nil {
+		return ""
+	}
+	recent := time.Now().AddDate(0, 0, -recapDays).Unix()
+	branches := 0
+	for _, name := range names {
+		l := r.lanes[name]
+		if name == r.mainName || l.state != open {
+			continue
+		}
+		if tip, err := r.objects.get(l.id); err == nil && tip.signed("committer").at > recent {
+			branches++
+		}
+	}
+	if branches > 1 {
+		return fmt.Sprintf("%d branches have open work from this week", branches)
+	}
+	return ""
 }
