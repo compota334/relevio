@@ -141,9 +141,9 @@ func (o *opening) core(first, where, subagent string) error {
 	id := o.recordStart()
 	leaving := ""
 	if isClaude(o.host) && o.scripts != "" {
-		leaving = "IF THE USER SAYS THEY ARE LEAVING and wants you to go on without them, run bash \"" + o.scripts + "/relevio-alone.sh\" on before anything else, and do what it prints."
+		leaving = "IF THE USER LEAVES and wants you to go on alone, first run relevio-alone.sh on (same folder)."
 		if s, err := alone.Of(o.project, o.session); err == nil && s.On {
-			leaving = strings.TrimSpace(alone.Text("on"))
+			leaving = "THE USER IS AWAY and left you working alone: first run relevio-alone.sh status (same folder), which says how."
 		}
 	}
 	prune(marksDir(), 2) // only read during their own session

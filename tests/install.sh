@@ -421,7 +421,7 @@ check "launcher: its version is the one everything else carries" \
 check "version: every file that carries it agrees" \
   "$({ jq -r .version "$REPO/.claude-plugin/plugin.json"; jq -r '.plugins[0].version' "$REPO/.claude-plugin/marketplace.json"
       sed -n 's/^# relevio v//p' "$REPO"/hooks/*.sh "$REPO"/templates/*.sh "$REPO/scripts/relevio.sh"; } | tr -d '\r' | sort | uniq -c | tr -s ' ')" \
-  " 9 $(tr -d '[:space:]' < "$REPO/VERSION")"
+  " 11 $(tr -d '[:space:]' < "$REPO/VERSION")"
 check "kickoff: tells the agent what to do when the folder is not a git repository" \
   "$(for c in commands templates; do grep -c 'git init` advice to the user and STOP' "$REPO/$c/kickoff.md"; done | sort -u)" "1"
 # A project folder that is not a git repository: the first command a new user
@@ -2120,7 +2120,7 @@ mv "$zc/scripts-gone" "$zc/scripts"
 # The plugin manifest must run the hooks through an interpreter, or ZCode's
 # stripped executable bit makes every hook fail with permission denied.
 check "plugin manifest: hooks are invoked through bash, not executed directly" \
-  "$(grep -c '"command": "bash ' "$REPO/hooks/hooks.json")" "3"
+  "$(grep -c '"command": "bash ' "$REPO/hooks/hooks.json")" "4"
 # The commands' fallback must not test for executability either.
 check "kickoff fallback: it tests readability, not the executable bit" \
   "$(grep -c '\[ -r "\$c/relevio-index.sh" \]' "$REPO/commands/kickoff.md")" "1"
@@ -3586,17 +3586,30 @@ quiet() { printf '{"session_id":"s-1","transcript_path":"/t/s-1.jsonl","stop_hoo
   | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/turn-end.sh"; }
 aln() { ( cd "$d" && CLAUDE_CODE_SESSION_ID=s-1 bash .claude/scripts/relevio-alone.sh "$@" 2>&1 ); }
 check "turn-end: with a user there it says nothing" "$(quiet)" ""
-check "alone: on says how to work until the user is back" "$(contains "$(aln on)" 'ON for this session'):$(contains "$(aln status)" ': on for')" "yes:yes"
+check "alone: on says how to work until the user is back" "$(contains "$(aln on)" 'ON for this session'):$(contains "$(aln status)" 'ON for this session')" "yes:yes"
 check "turn-end: a session that works alone is not left quiet" "$(quiet | jq -r .decision)" "block"
 hard_alone="$(printf '{"type":"assistant","message":{"model":"claude-opus-5","usage":{"input_tokens":810000}}}\n' > "$d/t.jsonl"
   printf '{"transcript_path":"%s","session_id":"s-1"}' "$d/t.jsonl" | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/context-warn.sh" | jq -r .hookSpecificOutput.additionalContext)"
 check "context-warn: working alone, the close passes the work on instead of giving commands to nobody" \
   "$(contains "$hard_alone" 'there must always be one in charge'):$(contains "$hard_alone" 'copy it in one click')" "yes:no"
+# The next one says it leads, so that the one that leaves knows when to stop. Here
+# the other session is this very shell, which is alive.
+acc="$(mktemp -d)"; mkdir -p "$acc/sessions"; host_pid=$$
+[ "$WINDOWS" != yes ] || host_pid="$(cat "/proc/$$/winpid")"
+printf '{"pid":%s,"sessionId":"s-2"}' "$host_pid" > "$acc/sessions/$host_pid.json"
+mkdir -p "$d/.git/relevio/sessions"; printf '%s x\n' "$(( $(date +%s) - 300 ))" > "$d/.git/relevio/sessions/s-2"
+alc() { CLAUDE_CONFIG_DIR="$acc" aln "$@"; }
+check "alone: status names no other session until one works alone too" "$(contains "$(alc status)" 'nobody else')" "yes"
+( cd "$d" && CLAUDE_CONFIG_DIR="$acc" CLAUDE_CODE_SESSION_ID=s-2 bash .claude/scripts/relevio-alone.sh on >/dev/null 2>&1 )
+check "alone: ... and then says who, and since when" "$(contains "$(alc status)" 's-2, open for 5 min')" "yes"
+check "alone: turning it on says that another one is already in charge" "$(contains "$(alc on)" 's-2, open for 5 min')" "yes"
+rm -rf "$acc"
+check "alone: ... and one that is no longer open does not count" "$(contains "$(aln status)" 's-2')" "no"
 check "alone: off brings back the questions" "$(contains "$(aln off)" 'every question you wrote down'):$(quiet)" "yes:"
 check "alone: with no session id it says what is missing" \
   "$( ( cd "$d" && env -u CLAUDE_CODE_SESSION_ID bash .claude/scripts/relevio-alone.sh on 2>&1 ) | grep -c 'SESSION ID')" "1"
 ( cd "$d" && bash "$REPO/uninstall.sh" >/dev/null 2>&1 )
-check "turn-end: ... and leaves nothing of it" "$(grep -c 'turn-end' "$d/.claude/settings.json" 2>/dev/null || true)$(ls "$d/.claude/hooks/turn-end.sh" 2>/dev/null)" ""
+check "turn-end: ... and leaves nothing of it" "$(grep 'turn-end' "$d/.claude/settings.json" 2>/dev/null)$(ls "$d/.claude/hooks/turn-end.sh" 2>/dev/null)" ""
 rm -rf "$d"
 if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1; then
   se="$(mktemp -d)"; seh="$se/home"; sec="$se/cc"; sid=19ab0000-0000-4000-8000-000000000019

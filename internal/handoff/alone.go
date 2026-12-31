@@ -2,7 +2,12 @@ package handoff
 
 import (
 	"bufio"
+	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
@@ -32,11 +37,12 @@ func runAlone(out *bufio.Writer, args []string) error {
 	}
 	switch do {
 	case "status":
-		word := "off"
-		if s.On {
-			word = "on"
+		if !s.On {
+			out.WriteString("relevio-alone: off for this session.\n")
+			return nil
 		}
-		out.WriteString("relevio-alone: " + word + " for this session.\n")
+		out.WriteString(alone.Text("on"))
+		inCharge(out, session)
 		return nil
 	case "on":
 		s.On, s.Seen = true, ""
@@ -49,5 +55,39 @@ func runAlone(out *bufio.Writer, args []string) error {
 		return base.Failf("the mode could not be written down: %v", err)
 	}
 	out.WriteString(alone.Text(do))
+	if s.On {
+		inCharge(out, session)
+	}
 	return nil
+}
+
+// inCharge names the other sessions of this project that are open and work alone.
+// Whoever hands over looks here to know that the next one has begun, and whoever
+// begins, that somebody else was already leading: there must be one, and only one.
+func inCharge(out *bufio.Writer, me string) {
+	state, err := base.StateDir(".")
+	if err != nil {
+		return
+	}
+	var lines []string
+	for id := range openSessions(base.ConfigDir()) {
+		if id == me {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(state, "sessions", id))
+		if err != nil {
+			continue // of another project
+		}
+		s, err := alone.Of(".", id)
+		start, _, _, ok := startRecord(string(content))
+		if err == nil && ok && s.On {
+			lines = append(lines, fmt.Sprintf("  %s, open for %s", id, age(time.Since(time.Unix(start, 0)))))
+		}
+	}
+	if len(lines) == 0 {
+		out.WriteString("\nIN CHARGE\n  nobody else: no other open session of this project works alone.\n")
+		return
+	}
+	slices.Sort(lines)
+	fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over to one of them, it has begun: stop your clocks and end. If you did not expect it, do not lead both: read its handoff and its branch, and ask it.\n", strings.Join(lines, "\n"))
 }

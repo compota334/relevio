@@ -162,7 +162,8 @@ wakes the agent again with nothing changed in the project is not.
 
 This is the one case in which the agent may close a session by itself: you allowed it by
 leaving. If work is left when it closes, it passes it to a new session and stops only when
-that one has taken over.
+that one has begun: `relevio-alone.sh status` names, under `IN CHARGE`, the other open
+sessions of the project that work alone.
 
 When you write again, the agent turns it off and shows you what it did and the questions
 together. For every session of a project to start this way:
