@@ -134,6 +134,7 @@ change.
 | 80% (hard, configurable) | The complete close-out checklist, first time it appears: close the agents still running (their work saved and checked, then stopped) and the session's timers and background tasks, or hand over the ones the user wants kept, bring the work to a coherent stopping point (nothing abandoned mid-change), write the handoff while the understanding is still loaded (structure included), run the project's checks, then commit everything and push, hand the user the close-out (on Claude Code two commands, `/rename` plus the kickoff; on ZCode the kickoff command plus a rename-from-the-UI request, since ZCode has no rename command). Explicitly: the free tokens are enough to do it well, no rushing. |
 | 85 / 90 / 95% | Escalating guards: at 85%, close any agent still running before anything else; short answers, no new work, remind the user the window is nearly full. |
 | 99% | Full STOP: do not answer the pending request; warn that one more exchange may fill the window (with compaction off the next message fails as too long; with it turned back on, the conversation is summarized) and wait for explicit confirmation. |
+| End of a turn, only when the session works alone | Nothing, if something of its own is running or its handoff is written and nothing is left. Otherwise it goes back once: go on with work that can go on, wait with something that will wake it, or put the session away. |
 | Unknown model | The raw token count on the first tool call and every 100k after, with the reasoning spelled out (relevio refuses to guess a window size). If the window is nearly full the agent tells the user, and the user decides. |
 | Foreign host, session start | Some Claude-compatible harnesses (e.g. Devin) load `.claude/` hooks but send no transcript path, so usage cannot be measured there. The startup core then does NOT promise the report cadence: it says no usage reports will arrive, silence tells you nothing, and never guess a figure. |
 | Foreign host, first tool call | One loud notice, once per session: usage reporting is OFF, no counts or warnings will come, the agent must use its own knowledge of its window to time the handoff and keep the user informed. Never silence: an agent waiting for reports that structurally cannot arrive is the exact failure relevio exists to prevent. |
@@ -144,6 +145,32 @@ The design rule behind the dosing: **an instruction travels inside the
 message that triggers it, never earlier**. The agent cannot anticipate a
 close-out it has never heard of, so it works at full speed until the moment
 the hook actually asks for something.
+
+### When you leave it working alone
+
+Tell the agent that you are leaving and that it should go on. It runs
+`relevio-alone.sh on`, which prints how to work until you are back: ask now what it can
+foresee, take the reversible way later, and write down every question for you with a
+recommendation. It gets no permission it did not have.
+
+From then on a turn has to end in one of two ways: **working**, with something of its
+own running that will wake it, or **put away**, with a handoff written and nothing left
+running. Claude Code tells relevio, at the end of each turn, which tasks and clocks the
+session has. When there is none and no handoff, relevio sends the agent back once, with
+what to do: go on with other work, or close. A clock is enough the first time; one that
+wakes the agent again with nothing changed in the project is not.
+
+This is the one case in which the agent may close a session by itself: you allowed it by
+leaving. If work is left when it closes, it passes it to a new session and stops only when
+that one has taken over.
+
+When you write again, the agent turns it off and shows you what it did and the questions
+together. For every session of a project to start this way:
+`git config relevio.alone true`.
+
+Limits: Claude Code only (2.1.316 and later were tried). relevio starts no session and
+watches none. It sends the agent back once per turn, so one that insists on stopping
+stops, and the next opening names what it left. Nothing runs between turns.
 
 ### How the computer is doing
 

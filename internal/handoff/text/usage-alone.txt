@@ -1,0 +1,9 @@
+relevio-alone.sh: work alone while the user is away.
+
+Usage: relevio-alone.sh on|off|status [session-id]
+  on      this session goes on by itself: a turn may not end with nothing of its own running and its work not handed off
+  off     the user is back
+  status  says which one it is
+
+The session id is the one of the session that asks, unless one is given. For every session of a project to start in this
+mode: git config relevio.alone true

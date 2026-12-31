@@ -35,6 +35,7 @@ func text(name string) string {
 var commands = map[string]func(out *bufio.Writer, args []string) error{
 	"open": runOpen, "index": runIndex, "trace": runTrace,
 	"areas": runAreas, "recap": runRecap, "header": runHeader, "migrate": runMigrate,
+	"alone": runAlone,
 }
 
 var (

@@ -14,14 +14,14 @@ set -euo pipefail
 
 VERSION="0.30.0"
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
-TEMPLATES=(context-warn.sh session-start.sh session-end.sh handoff.md kickoff.md revisit.md)
+TEMPLATES=(context-warn.sh session-start.sh session-end.sh turn-end.sh handoff.md kickoff.md revisit.md)
 # Since v0.22 the library index is generated rather than hand-edited, so the
 # commands need the generator next to them. These live in scripts/, not
 # templates/: both install channels ship the same copy.
-SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-archive.sh)
+SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-alone.sh relevio-archive.sh)
 # What earlier versions installed there and this one does not have.
 OLD_SCRIPTS=(relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
-STAMPED=(context-warn.sh session-start.sh session-end.sh)
+STAMPED=(context-warn.sh session-start.sh session-end.sh turn-end.sh)
 # Legacy markers: only ever used to REMOVE the pre-v0.18 block from CLAUDE.md.
 MARK_START="<!-- relevio:start -->"
 MARK_END="<!-- relevio:end -->"
@@ -210,6 +210,7 @@ mkdir -p .claude/hooks .claude/commands
 install_file "$TPL/context-warn.sh" .claude/hooks/context-warn.sh 755
 install_file "$TPL/session-start.sh" .claude/hooks/session-start.sh 755
 install_file "$TPL/session-end.sh" .claude/hooks/session-end.sh 755
+install_file "$TPL/turn-end.sh" .claude/hooks/turn-end.sh 755
 install_file "$TPL/handoff.md" .claude/commands/handoff.md 644
 install_file "$TPL/kickoff.md" .claude/commands/kickoff.md 644
 install_file "$TPL/revisit.md" .claude/commands/revisit.md 644
@@ -226,7 +227,7 @@ done
 # Git for Windows often rewrites line endings on checkout, and bash cannot run the
 # result: a teammate who cloned the project there would have relevio off in
 # silence. Lines are added, never replaced: the file may be the user's.
-for rule in "hooks/.gitattributes context-warn.sh session-start.sh session-end.sh" "scripts/.gitattributes relevio*"; do
+for rule in "hooks/.gitattributes context-warn.sh session-start.sh session-end.sh turn-end.sh" "scripts/.gitattributes relevio*"; do
   attributes=".claude/${rule%% *}"
   set -f; for f in ${rule#* }; do
     grep -qxF "$f text eol=lf" "$attributes" 2>/dev/null && continue
@@ -241,7 +242,8 @@ done
 # PostToolUse/context-warn.sh keeps the agent aware of its context window;
 # SessionStart/session-start.sh delivers the session cycle at session start
 # (without it the agent never learns the cycle exists); SessionEnd/
-# session-end.sh archives each session as it closes, once the archive is set up.
+# session-end.sh archives each session as it closes, once the archive is set up;
+# Stop/turn-end.sh keeps a session that works alone from going quiet.
 SETTINGS=".claude/settings.json"
 register_hook() {
   local event="$1" script="$2"
@@ -269,6 +271,7 @@ register_hook() {
 register_hook PostToolUse context-warn.sh
 register_hook SessionStart session-start.sh
 register_hook SessionEnd session-end.sh
+register_hook Stop turn-end.sh
 
 # Claude Code runs three compaction paths on its own, all on by default:
 # autoCompactEnabled (compact when the window fills), precomputeCompactionEnabled

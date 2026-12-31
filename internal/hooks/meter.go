@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
 	"github.com/compota334/relevio/internal/machine"
 )
@@ -34,6 +35,7 @@ type meter struct {
 	kickoff string
 	index   string // the command that rebuilds the index
 	header  string // the command that prints a handoff's header
+	alone   bool   // the user left it working by itself
 
 	used  int64
 	model string
@@ -64,6 +66,9 @@ func contextWarn(p payload, out io.Writer) error {
 	if dir := scriptsDir(); dir != "" {
 		m.index = `bash "` + dir + `/relevio-index.sh"`
 		m.header = `bash "` + dir + `/relevio-header.sh"`
+	}
+	if s, err := alone.Of(projectDir(p.text("cwd")), session); err == nil && isClaude(m.host) {
+		m.alone = s.On
 	}
 	var safe bool
 	if m.marks, safe = openMarks(session); !safe {
@@ -307,6 +312,9 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 // goodbye is the last step of the close-out. ZCode has no rename command, but
 // its database takes the new title (verified live, 2026-08-26).
 func (m *meter) goodbye() string {
+	if m.alone {
+		return "The user is away and left you working alone, so there is nobody to give commands to. If the plan is finished, or all that is left waits for the user, end here, with their questions under pending in the handoff. If there is work left, pass it on, unless the computer is running out of battery: start a new session whose first message is '" + m.kickoff + "' and that it takes over, working alone too (it runs relevio-alone.sh on). If the host refuses to start one now, leave it proposed for the user. When it has opened and says where the work stands, and not before, stop your own clocks: there must always be one in charge, and never two. State the branch you worked on and the handoff filename."
+	}
 	if m.host == zcode {
 		return "Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename."
 	}

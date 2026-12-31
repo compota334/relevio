@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/archive"
 	"github.com/compota334/relevio/internal/base"
 	"github.com/compota334/relevio/internal/machine"
@@ -138,12 +139,19 @@ func (o *opening) core(first, where, subagent string) error {
 	}
 	archive := o.archive(settings == "")
 	id := o.recordStart()
+	leaving := ""
+	if isClaude(o.host) && o.scripts != "" {
+		leaving = "IF THE USER SAYS THEY ARE LEAVING and wants you to go on without them, run bash \"" + o.scripts + "/relevio-alone.sh\" on before anything else, and do what it prints."
+		if s, err := alone.Of(o.project, o.session); err == nil && s.On {
+			leaving = strings.TrimSpace(alone.Text("on"))
+		}
+	}
 	prune(marksDir(), 2) // only read during their own session
 
 	var blocks []string
 	for _, block := range []string{
 		"relevio v" + base.Version + ": this project uses the relevio session cycle, a structured way to carry work and context from one coding session to the next.",
-		first, during, where, id, channel, settings, archive,
+		first, during, where, id, channel, settings, archive, leaving,
 		"WHEN THE SESSION ENDS IS NOT YOUR CALL: never write a handoff, and never suggest wrapping up, on your own initiative. Do it only when the user asks for it, or when a relevio message tells you to in those words. Finishing the task you were given is not a reason to end anything: the user decides what happens next, and a session normally has room for far more work than the one task that opened it. If you think the session should end, say why in one line and let the user answer.",
 		"IF THE USER ASKS FOR A HANDOFF in their own words instead of running the command, do not write one from memory: its format and steps live in relevio's handoff command. Invoke that command if your host lets you" + read + ". This applies when the user asked, never on your own initiative.",
 		"IF THE USER ASKS HOW THE PROJECT IS GOING (what is done, what is left, who is on what), do not answer from memory: run relevio-recap.sh and answer in the chat from what it prints.",

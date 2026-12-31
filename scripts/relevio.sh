@@ -67,7 +67,7 @@ case "${1:-} ${2:-}" in
   # meter gets here when relevio is updated under an open session, which was told
   # that silence means a low usage: it has to come back without anybody's help.
   "hook context-warn") download_later; fail "its program is not on this machine yet." ;;
-  "hook session-end") fail "its program is not on this machine yet." ;;
+  "hook session-end"|"hook turn-end") fail "its program is not on this machine yet." ;;
   "download ") download "" && rm -f "$mark"; exit 0 ;;
 esac
 download 50 || { download_later; fail "its program could not be downloaded from $url in time (no network, a slow one, or GitHub did not answer). It goes on trying in the background: a new session in a few minutes should find it."; }
