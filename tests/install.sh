@@ -1414,7 +1414,7 @@ import html, re, sys
 readme = open(sys.argv[1], encoding="utf-8").read()
 page = open(sys.argv[2], encoding="utf-8").read()
 quick = readme.split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
-cmds = [c.strip() for block in re.findall(r"```\n(.*?)\n\s*```", quick, re.S) for c in block.split("\n")]
+cmds = [c.strip() for block in re.findall(r"```(?:text)?\n(.*?)\n\s*```", quick, re.S) for c in block.split("\n")]
 faq = open(sys.argv[3], encoding="utf-8").read()
 qs = re.findall(r"^### (.*)$", faq, re.M)
 want = [html.escape(c) for c in cmds] + [">" + html.escape(q) + "</a></h3>" for q in qs]

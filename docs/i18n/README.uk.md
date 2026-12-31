@@ -1,4 +1,4 @@
-<!-- Translated from README.md cd73313b5f22. If they differ, the English one is right. -->
+<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
 # relevio
 
 **Спільна пам'ять для Claude Code.** Наприкінці кожної сесії агент записує у вашому репозиторії,
@@ -83,10 +83,10 @@ relevio не ділиться розмовами між людьми: колег
 
 **Простий спосіб:** вставте це в Claude Code, і він установить relevio за вас:
 
-```
-Install the relevio plugin for me. Run: claude plugin marketplace add compota334/relevio
-Then run: claude plugin install relevio@relevio
-If this folder is not a git repository, explain what that is and offer to make it one.
+```text
+Встанови мені плагін relevio. Виконай: claude plugin marketplace add compota334/relevio
+Потім виконай: claude plugin install relevio@relevio
+Якщо ця папка не є репозиторієм git, поясни, що це таке, і запропонуй зробити її репозиторієм.
 ```
 
 **Або крок за кроком:**
@@ -134,7 +134,7 @@ If this folder is not a git repository, explain what that is and offer to make i
 | **`claude --resume`** | Знову відкрити одну розмову на тому комп'ютері, де вона є | Нотатку, з якої може почати будь-яка сесія чи колега. А розмову все одно можна відновити |
 | **claude-mem та інші інструменти пам'яті** | Самі записують усе й шукають у цьому | Одну нотатку, яку написав той, хто виконував роботу, і яку ви можете перевірити. Пошуку по всьому він не має |
 
-[Порівняння восьми інструментів](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/) і коли обирати кожен із них.
+[Порівняння восьми інструментів](https://compota334.github.io/relevio/uk/articles/claude-code-session-memory-tools-compared/) і коли обирати кожен із них.
 
 ## Два способи працювати
 
@@ -182,19 +182,19 @@ relevio розробляють за допомогою relevio: його вла�
 
 ## Статті
 
-Докладні відповіді: спершу як виправити вручну, з посиланнями на джерела. Статті англійською:
+Докладні відповіді: спершу як виправити вручну, з посиланнями на джерела.
 
-- [How to back up every Claude Code conversation, encrypted](https://compota334.github.io/relevio/articles/back-up-claude-code-conversations/)
-- [How to run several Claude Code sessions on one project without losing track](https://compota334.github.io/relevio/articles/run-several-claude-code-sessions/)
-- [How to stop parallel AI agents from overwriting each other's work](https://compota334.github.io/relevio/articles/stop-parallel-ai-agents-overwriting-work/)
-- [How to leave Claude Code working on its own and find it done, not stuck](https://compota334.github.io/relevio/articles/leave-claude-code-working-alone/)
-- [Claude Code deletes conversations after 30 days: the one-line fix](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)
-- [How to recover deleted Claude Code conversations](https://compota334.github.io/relevio/articles/recover-deleted-claude-code-conversations/)
-- [How to disable auto-compact in Claude Code (all three settings)](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)
-- [Claude Code context limit reached (Prompt is too long): how to fix it](https://compota334.github.io/relevio/articles/claude-code-context-window-full/)
-- [How to continue yesterday's Claude Code session (and when you shouldn't)](https://compota334.github.io/relevio/articles/continue-claude-code-session-next-day/)
-- [Claude Code handoff template: what to write, with good and bad examples](https://compota334.github.io/relevio/articles/claude-code-handoff-template/)
-- [Claude Code memory between sessions: 8 tools compared](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/)
+- [Як зробити зашифровану резервну копію всіх розмов Claude Code](https://compota334.github.io/relevio/uk/articles/back-up-claude-code-conversations/)
+- [Кілька сесій Claude Code в одному проєкті: як не заплутатися](https://compota334.github.io/relevio/uk/articles/run-several-claude-code-sessions/)
+- [Як не дати паралельним ШІ-агентам перезаписувати роботу одне одного](https://compota334.github.io/relevio/uk/articles/stop-parallel-ai-agents-overwriting-work/)
+- [Як залишити Claude Code працювати самого й застати роботу зробленою](https://compota334.github.io/relevio/uk/articles/leave-claude-code-working-alone/)
+- [Claude Code видаляє розмови через 30 днів: виправлення в один рядок](https://compota334.github.io/relevio/uk/articles/claude-code-deletes-conversations/)
+- [Як відновити видалені розмови Claude Code](https://compota334.github.io/relevio/uk/articles/recover-deleted-claude-code-conversations/)
+- [Як вимкнути auto-compact у Claude Code (усі три налаштування)](https://compota334.github.io/relevio/uk/articles/claude-code-disable-auto-compact/)
+- [Context limit reached (Prompt is too long) у Claude Code: як виправити](https://compota334.github.io/relevio/uk/articles/claude-code-context-window-full/)
+- [Як продовжити вчорашню сесію Claude Code (і коли цього не варто)](https://compota334.github.io/relevio/uk/articles/continue-claude-code-session-next-day/)
+- [Шаблон handoff для Claude Code: що писати, з прикладами](https://compota334.github.io/relevio/uk/articles/claude-code-handoff-template/)
+- [Пам'ять Claude Code між сесіями: порівняння 8 інструментів](https://compota334.github.io/relevio/uk/articles/claude-code-session-memory-tools-compared/)
 
 ## Ліцензія
 

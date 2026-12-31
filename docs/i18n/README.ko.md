@@ -1,4 +1,4 @@
-<!-- Translated from README.md cd73313b5f22. If they differ, the English one is right. -->
+<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
 # relevio
 
 **Claude Code를 위한 공유 메모리.** 세션이 끝날 때마다 에이전트가 무엇을 끝냈고, 무엇이
@@ -84,10 +84,10 @@ relevio는 사람들 사이에 대화를 공유하지 않습니다. 팀원이 �
 
 **쉬운 방법:** 아래 내용을 Claude Code에 붙여 넣으면 대신 설치해 줍니다.
 
-```
-Install the relevio plugin for me. Run: claude plugin marketplace add compota334/relevio
-Then run: claude plugin install relevio@relevio
-If this folder is not a git repository, explain what that is and offer to make it one.
+```text
+relevio 플러그인을 설치해 줘. 먼저 이 명령을 실행해: claude plugin marketplace add compota334/relevio
+그다음 이 명령을 실행해: claude plugin install relevio@relevio
+이 폴더가 git 저장소가 아니면, 그게 무엇인지 설명하고 저장소로 만들지 물어봐.
 ```
 
 **또는 단계별로:**
@@ -135,7 +135,7 @@ ZCode, Codex에서 쓰려면 [docs/install.md](../install.md)를 보세요.
 | **`claude --resume`** | 대화가 있는 컴퓨터에서 대화 하나를 다시 열기 | 어떤 세션이든, 어떤 팀원이든 거기서부터 시작할 수 있는 기록. 대화도 그대로 남아 다시 열 수 있습니다 |
 | **claude-mem과 다른 메모리 도구** | 모든 것을 알아서 기록하고 검색하기 | 그 일을 한 당사자가 쓴, 내가 확인할 수 있는 기록 하나. 전체를 검색하는 기능은 없습니다 |
 
-[도구 8개 비교](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/), 각각을 언제 고르면 좋은지도 담았습니다.
+[도구 8개 비교](https://compota334.github.io/relevio/ko/articles/claude-code-session-memory-tools-compared/), 각각을 언제 고르면 좋은지도 담았습니다.
 
 ## 두 가지 작업 방식
 
@@ -182,19 +182,19 @@ relevio는 relevio로 개발합니다. 이 프로젝트의 [핸드오프](../han
 
 ## 가이드
 
-더 자세한 답변입니다. 직접 해결하는 방법을 먼저 소개하고, 출처를 링크했습니다. 글은 영어로 되어 있습니다.
+더 자세한 답변입니다. 직접 해결하는 방법을 먼저 소개하고, 출처를 링크했습니다.
 
-- [How to back up every Claude Code conversation, encrypted](https://compota334.github.io/relevio/articles/back-up-claude-code-conversations/)
-- [How to run several Claude Code sessions on one project without losing track](https://compota334.github.io/relevio/articles/run-several-claude-code-sessions/)
-- [How to stop parallel AI agents from overwriting each other's work](https://compota334.github.io/relevio/articles/stop-parallel-ai-agents-overwriting-work/)
-- [How to leave Claude Code working on its own and find it done, not stuck](https://compota334.github.io/relevio/articles/leave-claude-code-working-alone/)
-- [Claude Code deletes conversations after 30 days: the one-line fix](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)
-- [How to recover deleted Claude Code conversations](https://compota334.github.io/relevio/articles/recover-deleted-claude-code-conversations/)
-- [How to disable auto-compact in Claude Code (all three settings)](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)
-- [Claude Code context limit reached (Prompt is too long): how to fix it](https://compota334.github.io/relevio/articles/claude-code-context-window-full/)
-- [How to continue yesterday's Claude Code session (and when you shouldn't)](https://compota334.github.io/relevio/articles/continue-claude-code-session-next-day/)
-- [Claude Code handoff template: what to write, with good and bad examples](https://compota334.github.io/relevio/articles/claude-code-handoff-template/)
-- [Claude Code memory between sessions: 8 tools compared](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/)
+- [Claude Code 대화 백업 방법: 전부 암호화해서 보관하기](https://compota334.github.io/relevio/ko/articles/back-up-claude-code-conversations/)
+- [Claude Code 여러 세션 병렬 작업, 흐름을 놓치지 않는 법](https://compota334.github.io/relevio/ko/articles/run-several-claude-code-sessions/)
+- [병렬 AI 에이전트가 서로의 작업을 덮어쓰지 않게 하는 법](https://compota334.github.io/relevio/ko/articles/stop-parallel-ai-agents-overwriting-work/)
+- [Claude Code 혼자 작업 시키기: 멈추지 않고 끝내게 하는 법](https://compota334.github.io/relevio/ko/articles/leave-claude-code-working-alone/)
+- [Claude Code 대화 30일 후 자동 삭제: 한 줄로 막는 법](https://compota334.github.io/relevio/ko/articles/claude-code-deletes-conversations/)
+- [삭제된 Claude Code 대화 복구하는 방법](https://compota334.github.io/relevio/ko/articles/recover-deleted-claude-code-conversations/)
+- [Claude Code 자동 압축(auto-compact) 끄는 법: 설정 3개](https://compota334.github.io/relevio/ko/articles/claude-code-disable-auto-compact/)
+- [Claude Code Prompt is too long(컨텍스트 한도 초과) 해결법](https://compota334.github.io/relevio/ko/articles/claude-code-context-window-full/)
+- [어제의 Claude Code 세션 이어서 하기 (그러지 말아야 할 때)](https://compota334.github.io/relevio/ko/articles/continue-claude-code-session-next-day/)
+- [Claude Code 핸드오프 템플릿: 작성법과 좋은 예, 나쁜 예](https://compota334.github.io/relevio/ko/articles/claude-code-handoff-template/)
+- [Claude Code 세션 간 메모리 유지: 도구 8개 비교](https://compota334.github.io/relevio/ko/articles/claude-code-session-memory-tools-compared/)
 
 ## 라이선스
 

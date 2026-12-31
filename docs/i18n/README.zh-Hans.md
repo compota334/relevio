@@ -1,4 +1,4 @@
-<!-- Translated from README.md cd73313b5f22. If they differ, the English one is right. -->
+<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
 # relevio
 
 **Claude Code 的共享记忆**。每个会话结束时，智能体把做完了什么、还剩什么、为什么，写在你的仓库里。下一个会话从这里接着做：可以是你的会话、队友的会话，或另一个智能体的会话。当两个分支改动了同样的文件时，relevio 还会提醒你；它也会保存每一段对话，如果你愿意，还可以做加密备份。
@@ -55,10 +55,10 @@ relevio 不会在人与人之间共享对话：队友拿到的是交接文档，
 
 **最简单的办法：** 把下面这段话粘贴给 Claude Code，让它替你安装：
 
-```
-Install the relevio plugin for me. Run: claude plugin marketplace add compota334/relevio
-Then run: claude plugin install relevio@relevio
-If this folder is not a git repository, explain what that is and offer to make it one.
+```text
+替我安装 relevio 插件。运行：claude plugin marketplace add compota334/relevio
+然后运行：claude plugin install relevio@relevio
+如果当前文件夹不是 git 仓库，向我解释什么是 git 仓库，并提出帮我把它变成一个。
 ```
 
 **或者一步一步来：**
@@ -91,7 +91,7 @@ If this folder is not a git repository, explain what that is and offer to make i
 | **`claude --resume`** | 在保存着某段对话的那台电脑上重新打开它 | 一份任何会话或队友都能从它开始的记录。而且原对话仍在，可以继续 |
 | **claude-mem 和其他记忆工具** | 自动记录一切，并可以搜索 | 一份由实际干活者写下、你可以核对的记录。它不提供对所有内容的搜索 |
 
-[八款工具对比](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/)，以及各自适合什么时候用。
+[八款工具对比](https://compota334.github.io/relevio/zh-hans/articles/claude-code-session-memory-tools-compared/)，以及各自适合什么时候用。
 
 ## 两种工作方式
 
@@ -133,19 +133,19 @@ relevio 就是用 relevio 开发的：它自己的[交接文档](../handoff/)和
 
 ## 指南
 
-更详细的解答，先讲手动解决的办法，并附上来源链接（文章为英文）：
+更详细的解答，先讲手动解决的办法，并附上来源链接：
 
-- [How to back up every Claude Code conversation, encrypted](https://compota334.github.io/relevio/articles/back-up-claude-code-conversations/)
-- [How to run several Claude Code sessions on one project without losing track](https://compota334.github.io/relevio/articles/run-several-claude-code-sessions/)
-- [How to stop parallel AI agents from overwriting each other's work](https://compota334.github.io/relevio/articles/stop-parallel-ai-agents-overwriting-work/)
-- [How to leave Claude Code working on its own and find it done, not stuck](https://compota334.github.io/relevio/articles/leave-claude-code-working-alone/)
-- [Claude Code deletes conversations after 30 days: the one-line fix](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)
-- [How to recover deleted Claude Code conversations](https://compota334.github.io/relevio/articles/recover-deleted-claude-code-conversations/)
-- [How to disable auto-compact in Claude Code (all three settings)](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)
-- [Claude Code context limit reached (Prompt is too long): how to fix it](https://compota334.github.io/relevio/articles/claude-code-context-window-full/)
-- [How to continue yesterday's Claude Code session (and when you shouldn't)](https://compota334.github.io/relevio/articles/continue-claude-code-session-next-day/)
-- [Claude Code handoff template: what to write, with good and bad examples](https://compota334.github.io/relevio/articles/claude-code-handoff-template/)
-- [Claude Code memory between sessions: 8 tools compared](https://compota334.github.io/relevio/articles/claude-code-session-memory-tools-compared/)
+- [如何加密备份全部 Claude Code 对话记录（聊天记录备份与恢复）](https://compota334.github.io/relevio/zh-hans/articles/back-up-claude-code-conversations/)
+- [Claude Code 多开：一个项目同时跑多个会话而不乱套](https://compota334.github.io/relevio/zh-hans/articles/run-several-claude-code-sessions/)
+- [如何防止并行的多个 AI 编程智能体互相覆盖代码](https://compota334.github.io/relevio/zh-hans/articles/stop-parallel-ai-agents-overwriting-work/)
+- [让 Claude Code 无人值守自动干活，回来时已完成而不是卡住](https://compota334.github.io/relevio/zh-hans/articles/leave-claude-code-working-alone/)
+- [Claude Code 30 天后自动删除对话记录：改一行设置就能阻止](https://compota334.github.io/relevio/zh-hans/articles/claude-code-deletes-conversations/)
+- [如何恢复已删除的 Claude Code 对话记录（历史会话找回）](https://compota334.github.io/relevio/zh-hans/articles/recover-deleted-claude-code-conversations/)
+- [如何关闭 Claude Code 自动压缩 auto-compact（三项设置都要关）](https://compota334.github.io/relevio/zh-hans/articles/claude-code-disable-auto-compact/)
+- [Claude Code 上下文已满（Prompt is too long）怎么解决](https://compota334.github.io/relevio/zh-hans/articles/claude-code-context-window-full/)
+- [Claude Code 第二天怎么继续昨天的会话（以及何时不该继续）](https://compota334.github.io/relevio/zh-hans/articles/continue-claude-code-session-next-day/)
+- [Claude Code 交接文档（handoff）模板：该写什么，附正反示例](https://compota334.github.io/relevio/zh-hans/articles/claude-code-handoff-template/)
+- [Claude Code 跨会话记忆怎么办：8 款记忆与交接工具对比](https://compota334.github.io/relevio/zh-hans/articles/claude-code-session-memory-tools-compared/)
 
 ## 许可证
 

@@ -172,7 +172,7 @@
     "copy": "复制",
     "copied": "已复制",
     "copy_failed": "请选中后复制",
-    "more": "在一个仓库里与他人共用、ZCode 和 Codex：[完整安装指南](docs/install.md)。一个项目里有多个智能体：[团队模式](docs/i18n/README.zh-Hans.md#两种工作方式)。",
+    "more": "与他人共用同一仓库，以及 ZCode、Codex 的用法：[完整安装指南](docs/install.md)。一个项目里有多个智能体：[团队模式](docs/i18n/README.zh-Hans.md#两种工作方式)。",
     "foot": "relevio 免费且开源（MIT）。",
     "foot_link": "GitHub 上的源代码",
     "locale": "zh_CN",
