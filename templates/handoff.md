@@ -186,7 +186,8 @@ inexperienced user):
    worktree directory stays alive, pinned at this session's final commit, so
    this conversation remains revisitable. Tell the user you did it.
 3. The dated name says that a session is CLOSED, so it comes last: only when
-   nothing of this session is running and no question of it waits for an answer.
+   nothing of this session is running and no question of it waits for an answer
+   here (one written under pending in the handoff does not count).
    Until then it keeps the name it has. If it started other sessions that go on
    working, detach them first if your host has a tool for that: until then they
    keep waking this one, and archiving it can take them along. If there is no

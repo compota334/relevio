@@ -300,7 +300,7 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 
 // closedName goes before the rename: sessions were seen wearing the name of a closed
 // one while they still worked, and a closed one kept being woken by those it started.
-const closedName = "The dated name says this session is CLOSED, so it comes last: only with nothing of it running and no question of it waiting for an answer. If it started other sessions that go on, detach them first if your host has a tool for that: until then they keep waking this one, and archiving it can take them along."
+const closedName = "The dated name says this session is CLOSED, so it comes last: only with nothing of it running and no question of it waiting for an answer here (one written under pending in the handoff does not count). If it started other sessions that go on, detach them first if your host has a tool for that: until then they keep waking this one, and archiving it can take them along."
 
 // goodbye is the last step of the close-out. ZCode has no rename command, but
 // its database takes the new title (verified live, 2026-08-26).
@@ -314,7 +314,7 @@ func (m *meter) goodbye() string {
 	if m.host == codex {
 		return "Give the user the close-out: tell them to open a NEW Codex session and start it with " + m.kickoff + " (or simply by asking to go on from the last handoff). State the branch you worked on and the handoff filename."
 	}
-	return closedName + " Then give the user the close-out, two commands, EACH in its own fenced code block so they copy it in one click: '/rename DD-MM-YY <short-title>' to rename this session, and '" + m.kickoff + "' as the first message of a NEW session. State the branch you worked on and the handoff filename."
+	return closedName + " Then give the user the close-out, two commands, EACH in its own fenced code block so they copy it in one click: '/rename DD-MM-YY <short-title>' to rename this session (or rename it yourself, if your host gives you a tool for that), and '" + m.kickoff + "' as the first message of a NEW session. State the branch you worked on and the handoff filename."
 }
 
 // debug writes what was resolved, once per session, with RELEVIO_DEBUG set: a
