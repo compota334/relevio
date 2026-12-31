@@ -1,4 +1,4 @@
-<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
+<!-- Translated from README.md 448fab1967a9. If they differ, the English one is right. -->
 # relevio
 
 **Claude Codeの共有メモリ**。セッションが終わるたびに、エージェントが何をしたか、何が残っているか、それはなぜかを、あなたのリポジトリに書き残します。次のセッションはそこから始まります。開くのがあなたでも、チームの仲間でも、別のエージェントでも同じです。relevioは、2つのブランチが同じファイルを変更すると警告もします。そして、すべての会話を残します。希望すれば、暗号化したバックアップも作れます。
@@ -126,6 +126,7 @@ relevio プラグインをインストールしてください。次を実行し
 - [チーム：ブランチ、ボード、誰が何を変更したか](../teams.md)
 - [リファレンス：すべてのメッセージ、設定、制限](../reference.md)
 - [暗号化アーカイブ](../archive.md)
+- [プライバシー：読み取るもの、保存するもの、送信するもの](../privacy.md)
 - [よくある質問](faq.ja.md)
 - [ZCode移植版の動作をどう実測したか](../2026-08-26_zcode-investigation.md)
 

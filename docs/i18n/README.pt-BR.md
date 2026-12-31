@@ -1,4 +1,4 @@
-<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
+<!-- Translated from README.md 448fab1967a9. If they differ, the English one is right. -->
 # relevio
 
 **Memória compartilhada para o Claude Code.** No fim de cada sessão, o agente escreve o que foi
@@ -175,6 +175,7 @@ perca. [Mais sobre o modo equipe](../reference.md#team-mode-a-project-led-by-one
 - [Equipes: branches, quadro e quem mexeu em quê](../teams.md)
 - [Referência: cada mensagem, configuração e limite](../reference.md)
 - [O histórico criptografado](../archive.md)
+- [Privacidade: o que ele lê, guarda e envia](../privacy.md)
 - [Perguntas](faq.pt-BR.md)
 - [Como a adaptação para o ZCode foi medida](../2026-08-26_zcode-investigation.md)
 

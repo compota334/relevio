@@ -330,6 +330,12 @@ that does so tells you, so it is never a silent edit. In both channels:
 Uninstalling leaves the keys in place: they may be yours as much as relevio's,
 and removing them would quietly turn compaction back on.
 
+**To undo it**, uninstall relevio first, or its next session writes them again. Then delete
+`autoCompactEnabled`, `precomputeCompactionEnabled`, `idleCompaction` and `cleanupPeriodDays`
+from the settings file, or set `cleanupPeriodDays` to the number you had. Claude Code goes back
+to its defaults: it summarizes long conversations, and **it deletes the ones older than 30 days**,
+so make a copy first of any you want to keep.
+
 #### When something turns it back on
 
 A settings layer relevio does not write can still turn automatic compaction

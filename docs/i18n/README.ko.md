@@ -1,4 +1,4 @@
-<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
+<!-- Translated from README.md 448fab1967a9. If they differ, the English one is right. -->
 # relevio
 
 **Claude Code를 위한 공유 메모리.** 세션이 끝날 때마다 에이전트가 무엇을 끝냈고, 무엇이
@@ -174,6 +174,7 @@ relevio는 에이전트를 띄우거나 지시를 내리지 않습니다. 그 �
 - [팀: 브랜치, 보드, 누가 무엇을 건드렸는지](../teams.md)
 - [레퍼런스: 모든 메시지, 설정, 제한](../reference.md)
 - [암호화 아카이브](../archive.md)
+- [개인정보: 무엇을 읽고, 저장하고, 보내는가](../privacy.md)
 - [자주 묻는 질문](faq.ko.md)
 - [ZCode 이식 버전의 동작을 어떻게 실측했는지](../2026-08-26_zcode-investigation.md)
 

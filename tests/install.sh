@@ -1385,14 +1385,14 @@ check "archive: every literal failure reason fits the 150-character notice" \
 check "docs: the sample board has the generator's exact header" \
   "$(grep -cxF "$(sed -n 's/.*WriteString("\(| Branch | Dev(s) |.*|\)\\n")$/\1/p' "$REPO/internal/handoff/index.go")" "$REPO/docs/how-it-works.md")" "1"
 # One pitch, written once: the README's opening paragraph is the source, and
-# the plugin listing copies it word for word. The GitHub repo description is
-# set from the same text and caps it at 350 characters.
+# the plugin listing copies it word for word, in 350 characters at most. The
+# GitHub repo description says the same with the words people search for.
 lead="$(awk 'NR>2 && /^$/{exit} NR>2' "$REPO/README.md" | tr '\n' ' ' | sed 's/\*\*//g; s/ *$//')"
 check "README: the plugin.json description is the README's opening paragraph" \
   "$(jq -r .description "$REPO/.claude-plugin/plugin.json")" "$lead"
 check "README: ... and so is the marketplace listing's" \
   "$(jq -r '.plugins[0].description' "$REPO/.claude-plugin/marketplace.json")" "$lead"
-check "README: ... which fits GitHub's 350-character repo description" \
+check "README: ... which is short enough for a listing" \
   "$([ "${#lead}" -le 350 ] && echo fits || echo "${#lead} chars")" "fits"
 # The website is built from the README and docs/faq.md (site/build.py), so its words cannot
 # drift: the opening paragraph, every Quick start command and every FAQ

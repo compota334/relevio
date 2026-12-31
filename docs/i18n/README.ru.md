@@ -1,4 +1,4 @@
-<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
+<!-- Translated from README.md 448fab1967a9. If they differ, the English one is right. -->
 # relevio
 
 **Общая память для Claude Code.** В конце каждой сессии агент записывает прямо в вашем
@@ -179,6 +179,7 @@ relevio не передаёт разговоры между людьми: кол
 - [Работа в команде: ветки, доска и кто что менял](../teams.md)
 - [Справочник: все сообщения, настройки и ограничения](../reference.md)
 - [Зашифрованный архив](../archive.md)
+- [Конфиденциальность: что relevio читает, хранит и отправляет](../privacy.md)
 - [Вопросы](faq.ru.md)
 - [Как проверялась версия для ZCode](../2026-08-26_zcode-investigation.md)
 

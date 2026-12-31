@@ -170,6 +170,7 @@ Code or the tool you already use. relevio keeps what they know from getting lost
 - [Teams: branches, board and who touched what](docs/teams.md)
 - [Reference: every message, setting and limit](docs/reference.md)
 - [The encrypted archive](docs/archive.md)
+- [Privacy: what it reads, keeps and sends](docs/privacy.md)
 - [Questions](docs/faq.md)
 - [How the ZCode port was measured](docs/2026-08-26_zcode-investigation.md)
 

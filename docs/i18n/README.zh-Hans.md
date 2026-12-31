@@ -1,4 +1,4 @@
-<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
+<!-- Translated from README.md 448fab1967a9. If they differ, the English one is right. -->
 # relevio
 
 **Claude Code 的共享记忆**。每个会话结束时，智能体把做完了什么、还剩什么、为什么，写在你的仓库里。下一个会话从这里接着做：可以是你的会话、队友的会话，或另一个智能体的会话。当两个分支改动了同样的文件时，relevio 还会提醒你；它也会保存每一段对话，如果你愿意，还可以做加密备份。
@@ -126,6 +126,7 @@ relevio 不会在人与人之间共享对话：队友拿到的是交接文档，
 - [团队：分支、看板，以及谁改了什么](../teams.md)
 - [参考手册：每条消息、每项设置和每个限制](../reference.md)
 - [加密备份](../archive.md)
+- [隐私：它读取、保存和发送什么](../privacy.md)
 - [常见问题](faq.zh-Hans.md)
 - [ZCode 移植版是如何实测的](../2026-08-26_zcode-investigation.md)
 

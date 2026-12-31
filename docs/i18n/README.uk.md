@@ -1,4 +1,4 @@
-<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
+<!-- Translated from README.md 448fab1967a9. If they differ, the English one is right. -->
 # relevio
 
 **Спільна пам'ять для Claude Code.** Наприкінці кожної сесії агент записує у вашому репозиторії,
@@ -174,6 +174,7 @@ Claude Code або інструмент, яким ви вже користуєт
 - [Робота в команді: гілки, дошка і хто що змінював](../teams.md)
 - [Довідник: усі повідомлення, налаштування й обмеження](../reference.md)
 - [Зашифрований архів](../archive.md)
+- [Приватність: що relevio читає, зберігає і надсилає](../privacy.md)
 - [Запитання](faq.uk.md)
 - [Як перевіряли версію для ZCode](../2026-08-26_zcode-investigation.md)
 

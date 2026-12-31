@@ -1,4 +1,4 @@
-<!-- Translated from README.md 902251b508b2. If they differ, the English one is right. -->
+<!-- Translated from README.md 448fab1967a9. If they differ, the English one is right. -->
 # relevio
 
 **Memoria compartida para Claude Code.** Al final de cada sesión, el agente escribe en tu repo
@@ -172,6 +172,7 @@ en las de Claude Code o en las de la herramienta que ya uses. relevio evita que 
 - [Equipos: ramas, tablero y quién tocó qué](../teams.md)
 - [Referencia: cada mensaje, ajuste y límite](../reference.md)
 - [La copia cifrada](../archive.md)
+- [Privacidad: qué lee, qué guarda y qué envía](../privacy.md)
 - [Preguntas](faq.es.md)
 - [Cómo se midió la adaptación a ZCode](../2026-08-26_zcode-investigation.md)
 
