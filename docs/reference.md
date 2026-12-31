@@ -207,6 +207,9 @@ A file like this is only worth reading while it is true, so:
   newest handoff of that session left pending with no row here. A session that works alone cannot end before that
   is right.
 
+The state shown is the one of the branch you are on. One that is newer on a branch not
+merged yet is not mentioned from another.
+
 relevio finds what is old or repeated. A branch that was merged by a fast-forward looks the
 same as one not started, so it is only mentioned. And relevio cannot see that two decisions, in different
 words, say opposite things: that takes somebody who reads them.

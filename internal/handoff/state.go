@@ -2,7 +2,9 @@ package handoff
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
 	"slices"
@@ -53,15 +55,18 @@ const takenIn = "Taken in"
 var nowFields = []string{"Updated", "Project", "Goal", "In charge", "Read first", takenIn}
 
 var (
-	taskID   = regexp.MustCompile(`\b[A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+\b`)
+	// Short, and with a number at the end: an ID is repeated in relevio's own words,
+	// and a sentence joined with dashes must not pass for one.
+	taskID   = regexp.MustCompile(`\b[A-Z][A-Z0-9]{0,9}(?:-[A-Za-z0-9]{1,10})?-[0-9]{1,6}[a-z]?\b`)
 	tableBar = regexp.MustCompile(`^\|[-:| ]+\|$`)
 	// point is where an item of a list begins.
 	point = regexp.MustCompile(`^( {0,3})(?:[0-9]+[.)]|[-*+])[ \t]+`)
-	// nothing is an item that says there is none: the word alone, or as a sentence.
-	// "Nothing was tested on Windows" is work.
-	nothing     = regexp.MustCompile(`(?i)^(none|nothing|ningun[oa]?|nada)[ \t]*(\.\s|\.?$)`)
+	// nothing is an item that says there is none: the word alone. "Nothing was tested
+	// on Windows" is work, and so may be what follows "None.".
+	nothing     = regexp.MustCompile(`(?i)^(none|nothing|ningun[oa]?|nada)[ \t]*\.?$`)
 	hexadecimal = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
-	namedFile   = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9._-]*[A-Za-z0-9]`)
+	namedFile   = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}_[\pL\pM\pN._-]*[\pL\pM\pN]`)
+	checkbox    = regexp.MustCompile(`^\[[ xX]\][ \t]+`)
 )
 
 // projectState is the file, read.
@@ -180,14 +185,14 @@ func (r *repo) readState() (*projectState, error) {
 }
 
 func (r *repo) stateContent() (content string, there bool, err error) {
-	b, err := os.ReadFile(r.file(stateFile))
-	if os.IsNotExist(err) {
+	b, err := readRegular(r.file(stateFile))
+	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}
 	if err != nil {
 		return "", false, base.Failf("%s could not be read: %v", stateFile, err)
 	}
-	return string(b), true, nil
+	return strings.TrimPrefix(string(b), "\ufeff"), true, nil
 }
 
 // leads says whether the state names a session as the one in charge.
@@ -248,9 +253,9 @@ func (r *repo) behind(s *projectState) (*review, error) {
 	case err != nil:
 		return nil, err
 	case other == behindMain:
-		v.add("%s has a newer version of this file, so the one here is OLD: bring it here before you trust any of this", base.Safe(r.mainName))
+		v.add("%s has a newer version of this file, so the one here is OLD: merge it into this branch before you trust any of this", base.Safe(r.main))
 	case other == apart:
-		v.add("this file changed here and on %s too, so neither has everything: merge %[1]s into this branch, and leave in it what is true", base.Safe(r.mainName))
+		v.add("this file changed here and on %s too, so neither has everything: merge %[1]s into this branch, and leave in it what is true", base.Safe(r.main))
 	}
 
 	label := func(table string, n int, row map[string]string) string {
@@ -297,6 +302,10 @@ func (r *repo) behind(s *projectState) (*review, error) {
 		reads += " " + row["Read"]
 	}
 	for _, name := range handoffNames(reads) {
+		if !accepted(name) {
+			v.add("it says to read a handoff whose name relevio does not accept (only letters without accents, digits, '.', '_' and '-'): rename the file")
+			continue
+		}
 		there, err := r.handoffExists(name)
 		if err != nil {
 			return nil, err
@@ -350,6 +359,11 @@ func (r *repo) reviewBranch(v *review, name, branch string) error {
 	}
 	v.add("%s: everything in %s is already on %s. If it is done, delete the row", name, base.Safe(branch), base.Safe(r.mainName))
 	return nil
+}
+
+// accepted says whether a file name is one relevio repeats to an agent.
+func accepted(name string) bool {
+	return safeName.MatchString(name) && namedFile.FindString(name) == name
 }
 
 // handoffNames takes the handoffs out of whatever way a cell names them.
@@ -413,6 +427,19 @@ func (r *repo) againstMain() (standing, error) {
 	there, err := r.objects.get(r.mainID + ":" + stateFile)
 	if err != nil || there.id == "" || here.id == "" || here.id == there.id {
 		return current, err
+	}
+	// The plain cases first: only one of the two changed it since they parted.
+	if parted, err := base.Git(r.top, "merge-base", head, r.mainID); err == nil {
+		then, err := r.objects.get(parted + ":" + stateFile)
+		if err != nil {
+			return current, err
+		}
+		switch then.id {
+		case here.id:
+			return behindMain, nil
+		case there.id:
+			return current, nil
+		}
 	}
 	past, err := r.versions(head)
 	if err != nil || slices.Contains(past, there.id) {
@@ -531,7 +558,7 @@ func (r *repo) notTaken(s *projectState, t taken) ([]place, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !slices.ContainsFunc(splitLines(content), s.ledBy) {
+		if !s.ledBy(content) {
 			fresh = append(fresh, p)
 		}
 	}
@@ -539,13 +566,25 @@ func (r *repo) notTaken(s *projectState, t taken) ([]place, error) {
 	return fresh, nil
 }
 
-// ledBy says whether the Resume line of a handoff names the session in charge. Hosts
-// write that line in different ways, but an id always has a digit, and "claude" does not.
-func (s *projectState) ledBy(line string) bool {
-	id, is := strings.CutPrefix(line, "Resume:")
-	return is && slices.ContainsFunc(base.Words(id), func(word string) bool {
+// ledBy says whether the header of a handoff names the session in charge. Hosts write
+// the Resume line in different ways, but an id always has a digit, and "claude" does not.
+func (s *projectState) ledBy(content string) bool {
+	return slices.ContainsFunc(base.Words(resumeOf(content)), func(word string) bool {
 		return base.SessionID.MatchString(word) && strings.ContainsAny(word, "0123456789") && s.leads(word)
 	})
+}
+
+// resumeOf is the Resume line of a handoff's header. One further down is quoted from
+// somewhere else, and would pass the handoff off as another session's.
+func resumeOf(content string) string {
+	for _, line := range splitLines(content) {
+		if line = strings.TrimSpace(line); line == "" {
+			break
+		} else if strings.HasPrefix(line, "Resume:") {
+			return line
+		}
+	}
+	return ""
 }
 
 func (r *repo) reviewTaken(v *review, s *projectState) error {
@@ -555,7 +594,7 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 	t := s.taken()
 	if t.commit != "" {
 		if !r.hasCommit(t.commit) {
-			v.add("this clone does not have the commit under %q, so relevio cannot tell which handoffs are new. Fetch the whole history. If nobody has it any more, say up to where they were read: relevio-state.sh taken <a commit of %s>", takenIn, base.Safe(r.mainName))
+			v.add("this clone does not have the commit under %q, so relevio cannot tell which handoffs are new. Fetch the whole history. If nobody has it any more, say up to where they were read: relevio-state.sh taken <a commit of %s>", takenIn, base.Safe(r.main))
 			return nil
 		}
 	}
@@ -567,11 +606,11 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 	for n, p := range fresh {
 		name := strings.TrimPrefix(p.path, folder+"/")
 		switch {
-		case namedFile.FindString(name) != name:
+		case !accepted(name):
 			strange++
 		case n > 0 && fresh[n-1].path == p.path: // said with the one before
 		case n+1 < len(fresh) && fresh[n+1].path == p.path:
-			v.add("%s is not in the state yet, and it is not the same here and on %s: read both (git show %[2]s:%s), bring here what they left pending and what they decided, and then run relevio-state.sh taken %[1]s", name, base.Safe(r.mainName), base.Safe(p.path))
+			v.add("%s is not in the state yet, and it is not the same here and on %s: read both (git show %[2]s:%s), bring here what they left pending and what they decided, and then run relevio-state.sh taken %[1]s", name, base.Safe(r.main), base.Safe(p.path))
 		default:
 			v.add("%s is not in the state yet: read it, bring here what it left pending and what it decided, and then run relevio-state.sh taken %[1]s", name)
 		}
@@ -582,11 +621,15 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 	return nil
 }
 
-// unlisted are the items the newest handoff of a session left pending that have no row.
+// unlisted are the items the last handoff of a session left pending that have no row.
 func (r *repo) unlisted(v *review, s *projectState, session string) error {
-	names, _, err := r.localHandoffs()
+	content, err := r.lastOf(session)
 	if err != nil {
 		return err
+	}
+	if content == "" {
+		v.add("no handoff in this folder names this session: write it first, then check again")
+		return nil
 	}
 	known := map[string]bool{}
 	for _, table := range []string{openWork, waiting} {
@@ -594,32 +637,77 @@ func (r *repo) unlisted(v *review, s *projectState, session string) error {
 			known[strings.Trim(row["ID"], "`*")] = true
 		}
 	}
-	slices.Sort(names)
-	for _, name := range slices.Backward(names) {
-		content, err := r.read(place{path: folder + "/" + name})
-		if err != nil {
-			return err
-		}
-		if !slices.ContainsFunc(splitLines(content), func(line string) bool { return base.ResumesSession(line, session) }) {
-			continue
-		}
-		lines := pendingLines(content)
-		if lines == nil {
-			v.add("the handoff has no section \"Pending, in order\": write it, with \"None\" if there is nothing")
-			return nil
-		}
-		for n, item := range items(lines) {
-			id := taskID.FindString(item)
-			if id == "" || !strings.HasPrefix(strings.TrimLeft(item, "`*[ "), id) {
-				v.add("item %d of what the handoff left pending does not start with the ID of its row in the state", n+1)
-			} else if !known[id] {
-				v.add("item %d of what the handoff left pending is %s, and the state has no such row", n+1, id)
-			}
-		}
+	lines := pendingLines(content)
+	if lines == nil {
+		v.add("the handoff has no section \"Pending, in order\": write it, with \"None\" if there is nothing")
 		return nil
 	}
-	v.add("no handoff in this folder names this session: write it first, then check again")
+	for n, item := range items(lines) {
+		id := taskID.FindString(item)
+		if id == "" || !strings.HasPrefix(strings.TrimLeft(item, "`*[ "), id) {
+			v.add("item %d of what the handoff left pending does not start with the ID of its row in the state (if there is nothing pending, \"None\" goes alone)", n+1)
+		} else if !known[id] {
+			v.add("item %d of what the handoff left pending is %s, and the state has no such row", n+1, id)
+		}
+	}
 	return nil
+}
+
+// lastOf is the content of the last handoff a session wrote in this folder. A session
+// can write several on one day, and then their names do not say which came last.
+func (r *repo) lastOf(session string) (string, error) {
+	names, _, err := r.localHandoffs()
+	if err != nil {
+		return "", err
+	}
+	written := map[string]string{} // by path
+	for _, name := range names {
+		path := folder + "/" + name
+		content, err := r.read(place{path: path})
+		if err != nil {
+			return "", err
+		}
+		if base.ResumesSession(resumeOf(content), session) {
+			written[path] = content
+		}
+	}
+	if len(written) == 0 {
+		return "", nil
+	}
+	changed, err := changedIn(r.top)
+	if err != nil {
+		return "", err
+	}
+	last, when := "", time.Time{}
+	for _, c := range changed {
+		if written[c.path] == "" {
+			continue
+		}
+		if info, err := os.Stat(r.file(c.path)); err == nil && !info.ModTime().Before(when) {
+			last, when = c.path, info.ModTime()
+		}
+	}
+	if last != "" {
+		return written[last], nil
+	}
+	out, err := log(r.top, "--format=", "--name-only", "HEAD", "--", ":(top,literal)"+folder)
+	if err != nil {
+		return "", base.Failf("git could not say which handoff came last: %v", err)
+	}
+	newest := []string{}
+	for path := range strings.Lines(out) {
+		if path = strings.TrimSpace(path); written[path] != "" {
+			newest = append(newest, path)
+			break
+		}
+	}
+	if len(newest) == 0 { // a new folder, which git names whole
+		for path := range written {
+			newest = append(newest, path)
+		}
+		slices.Sort(newest)
+	}
+	return written[newest[len(newest)-1]], nil
 }
 
 // items are the points of a list, without their numbers and with the lines that go on
@@ -633,7 +721,7 @@ func items(lines []string) []string {
 			first = len(mark[1])
 		}
 		if mark != nil && len(mark[1]) < first+2 {
-			list = append(list, strings.TrimSpace(line[len(mark[0]):]))
+			list = append(list, strings.TrimSpace(checkbox.ReplaceAllString(line[len(mark[0]):], "")))
 		} else if len(list) > 0 {
 			list[len(list)-1] += "\n" + line
 		}
@@ -705,7 +793,7 @@ func runState(out *bufio.Writer, args []string) error {
 					fmt.Fprintf(out, "relevio-state: the state is on %s and not in this branch, so there is nothing to change here. What has to change in it goes in your handoff, under \"Pending, in order\".\n", base.Safe(r.mainName))
 					return nil
 				}
-				return base.Failf("the project's state is on %s, and this branch does not have it yet: merge %[1]s into this branch.", base.Safe(r.mainName))
+				return base.Failf("the project's state is on %s, and this branch does not have it yet: merge %[1]s into this branch.", base.Safe(r.main))
 			}
 		}
 		return base.Failf("this project has no state of relevio's in %s. If it has to have one: relevio-state.sh init", stateFile)
@@ -747,8 +835,9 @@ func (r *repo) reviewAll(s *projectState, session string) (*review, error) {
 // branch is left out, one commit says it all, and the list of names stays short.
 func (r *repo) takeIn(out *bufio.Writer, s *projectState, args []string) error {
 	t := s.taken()
-	if t.commit != "" && !r.hasCommit(t.commit) {
-		t.commit = ""
+	if t.commit != "" && !r.hasCommit(t.commit) && !slices.ContainsFunc(args, hexadecimal.MatchString) {
+		// Going on without it would make news again of everything that was read.
+		return base.Failf("this clone does not have the commit under %q. Fetch the whole history. If nobody has it any more, say up to where the handoffs were read: relevio-state.sh taken <a commit of %s>", takenIn, base.Safe(r.main))
 	}
 	for _, arg := range args {
 		if hexadecimal.MatchString(arg) {
@@ -758,7 +847,7 @@ func (r *repo) takeIn(out *bufio.Writer, s *projectState, args []string) error {
 			continue
 		}
 		names := handoffNames(arg)
-		if len(names) != 1 {
+		if len(names) != 1 || !accepted(names[0]) {
 			return base.Failf("%s is neither the name of a handoff nor a commit", base.Printable(arg))
 		}
 		copies, err := r.copiesOf(names[0])
@@ -840,12 +929,16 @@ func (r *repo) copiesOf(name string) ([]string, error) {
 			return nil, err
 		}
 	}
-	if len(ids) == 0 {
-		for _, one := range r.refs {
-			if err := look(one.id); err != nil {
-				return nil, err
-			}
+	if len(ids) > 0 {
+		return ids, nil
+	}
+	for _, one := range r.refs {
+		if err := look(one.id); err != nil {
+			return nil, err
 		}
+	}
+	if len(ids) > 1 {
+		return nil, base.Failf("%s is not the same on every branch that has it, so relevio cannot tell which one you read. Bring what each says to the state, and run this again when one of them is merged", name)
 	}
 	return ids, nil
 }
@@ -890,13 +983,21 @@ func (r *repo) ownDocs() error {
 	return nil
 }
 
-// stateOnMain is the main branch's state, "" when it has none.
+// stateOnMain is the main branch's state, for a branch that never had it, or "".
 func (r *repo) stateOnMain() (string, error) {
 	if r.mainID == "" {
 		return "", nil
 	}
 	got, err := r.objects.get(r.mainID + ":" + stateFile)
 	if err != nil || got.kind != "blob" || !isState(string(got.data)) {
+		return "", err
+	}
+	head, err := r.objects.commit("HEAD")
+	if err != nil || head == "" {
+		return string(got.data), err
+	}
+	// This branch had it, so it was deleted here: that is how the mode is ended.
+	if had, err := r.versions(head); err != nil || len(had) > 0 {
 		return "", err
 	}
 	return string(got.data), nil
@@ -922,7 +1023,7 @@ func (r *repo) initState(out *bufio.Writer) error {
 	if onMain, err := r.stateOnMain(); err != nil {
 		return err
 	} else if onMain != "" {
-		return base.Failf("the project already has its state, on %s, and this branch does not have it yet: merge %[1]s into this branch.", base.Safe(r.mainName))
+		return base.Failf("the project already has its state, on %s, and this branch does not have it yet: merge %[1]s into this branch.", base.Safe(r.main))
 	}
 	// Whoever fills it in starts from the handoffs there are: from here on, only the
 	// new ones are news.
@@ -937,7 +1038,7 @@ func (r *repo) initState(out *bufio.Writer) error {
 			return err
 		}
 		for _, p := range names {
-			if name := strings.TrimPrefix(p.path, folder+"/"); namedFile.FindString(name) == name {
+			if name := strings.TrimPrefix(p.path, folder+"/"); accepted(name) {
 				t.names = append(t.names, named{name, p.blob[:min(shortBlob, len(p.blob))]})
 			}
 		}
@@ -1017,7 +1118,7 @@ func (o *opening) showMainState() error {
 		return err
 	}
 	o.line("\nSTATE")
-	o.line("  file: %s, on %s. This branch does not have it yet: merge %[2]s here before you change it", stateFile, base.Safe(o.mainName))
+	o.line("  file: %s, on %s. This branch does not have it yet: merge %[2]s here before you change it", stateFile, base.Safe(o.main))
 	o.showContent(content)
 	return nil
 }
@@ -1036,42 +1137,57 @@ func (o *opening) whoLeads(s *projectState) error {
 			return nil
 		}
 	}
-	closed, err := o.handedOff(s)
-	if err != nil {
+	name, wentOn, err := o.handedOff(s)
+	switch {
+	case err != nil:
 		return err
-	}
-	if closed != "" {
-		o.line("  the session in charge wrote its handoff (%s) and is not open on this computer: NOBODY LEADS NOW, unless it went on elsewhere", closed)
-	} else {
-		o.line("  the session in charge is not open on this computer, and it left no handoff: it may be on another one, or have stopped halfway")
+	case name == "":
+		o.line("  the session in charge is not open on this computer, and it left no handoff: it may be on another one, or have stopped halfway. Ask the user before you take over")
+	case wentOn:
+		o.line("  the session in charge wrote a handoff (%s) and is not open on this computer, but it may have gone on: relevio cannot tell. Ask the user before you take over", name)
+	default:
+		o.line("  the session in charge wrote its handoff (%s) and is not open on this computer: NOBODY LEADS NOW", name)
 	}
 	return nil
 }
 
 // handedOff is the newest handoff of the session in charge, here or on the main branch.
-func (o *opening) handedOff(s *projectState) (string, error) {
-	newest := ""
+// wentOn is when that does not prove it closed: the state was changed after it, or the
+// session is of a host that does not say which ones are open.
+func (o *opening) handedOff(s *projectState) (newest string, wentOn bool, err error) {
+	at, resume := "", ""
 	for _, commit := range []string{o.head, o.mainID} {
 		if commit == "" {
 			continue
 		}
 		list, err := o.handoffsAt(commit)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		for _, p := range list {
 			name := strings.TrimPrefix(p.path, folder+"/")
-			if name <= newest || namedFile.FindString(name) != name {
+			if name <= newest || !accepted(name) {
 				continue
 			}
 			content, err := o.read(p)
 			if err != nil {
-				return "", err
+				return "", false, err
 			}
-			if slices.ContainsFunc(splitLines(content), s.ledBy) {
-				newest = name
+			if s.ledBy(content) {
+				newest, at, resume = name, commit, resumeOf(content)
 			}
 		}
 	}
-	return newest, nil
+	if newest == "" {
+		return "", false, nil
+	}
+	if !strings.HasPrefix(resume, "Resume: claude ") {
+		return newest, true, nil
+	}
+	wrote, err := log(o.top, "-1", "--format=%H", at, "--", ":(top,literal)"+folder+"/"+newest)
+	if err != nil || wrote == "" {
+		return newest, true, nil
+	}
+	later, err := log(o.top, "-1", "--format=%H", wrote+".."+at, "--", ":(top,literal)"+stateFile)
+	return newest, err != nil || later != "", nil
 }

@@ -75,9 +75,9 @@ func (r *repo) blobAt(commit, path string) (string, error) {
 
 func (r *repo) read(p place) (string, error) {
 	if p.blob == "" {
-		b, err := os.ReadFile(r.file(p.path))
+		b, err := readRegular(r.file(p.path))
 		if err != nil {
-			return "", base.Failf("%s could not be read: %v", base.Safe(p.path), errors.Unwrap(err))
+			return "", base.Failf("%s could not be read: %v", base.Safe(p.path), err)
 		}
 		return string(b), nil
 	}
@@ -86,6 +86,31 @@ func (r *repo) read(p place) (string, error) {
 		err = base.Failf("git has no content for %s (object %s).", base.Safe(p.path), p.blob)
 	}
 	return string(got.data), err
+}
+
+// readRegular reads a file somebody else may have written: a link to a device would
+// never end, and nothing relevio reads is this big.
+func readRegular(path string) ([]byte, error) {
+	const most = 8 << 20
+	info, err := os.Stat(path)
+	switch {
+	case err != nil:
+		return nil, reason(err)
+	case !info.Mode().IsRegular():
+		return nil, errors.New("it is not a file")
+	case info.Size() > most:
+		return nil, errors.New("it is too big")
+	}
+	b, err := os.ReadFile(path)
+	return b, reason(err)
+}
+
+// reason is an error of the file system without the path, which may not be printable.
+func reason(err error) error {
+	if inner := errors.Unwrap(err); inner != nil {
+		return inner
+	}
+	return err
 }
 
 // worktreeFiles are the names in docs/handoff on disk that pass keep.
