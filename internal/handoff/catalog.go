@@ -310,12 +310,13 @@ func (r *repo) pathsOnMain() (map[string]bool, error) {
 	return paths, err
 }
 
-// droppedFromMain are the handoffs the integration branch once deleted or renamed.
+// droppedFromMain are the handoffs the integration branch once deleted or renamed, in
+// a merge too.
 func (r *repo) droppedFromMain() (map[string]bool, error) {
 	if r.dropped != nil || r.mainID == "" {
 		return r.dropped, nil
 	}
-	out, err := log(r.top, r.mainID, "--no-renames", "--diff-filter=D", "--format=", "--name-only", "-z", "--", ":(top,literal)"+folder)
+	out, err := log(r.top, r.mainID, "--full-history", "-m", "--no-renames", "--diff-filter=D", "--format=", "--name-only", "-z", "--", ":(top,literal)"+folder)
 	if err != nil {
 		return nil, base.Failf("git could not read which handoffs %s dropped: %v", base.Safe(r.main), err)
 	}
@@ -344,12 +345,13 @@ func (r *repo) droppedFromMain() (map[string]bool, error) {
 func (r *repo) judge(cat *catalog, bad []refused, sessions map[identity][]listed, parsed map[string][]identity) error {
 	var left []refused
 	writing := map[string]bool{}
+	shallow, _ := base.Git(r.top, "rev-parse", "--is-shallow-repository")
 	for _, b := range bad {
-		now, err := r.isBeingWritten(b.copied)
+		id, now, err := r.asCommitted(b.copied)
 		if err != nil {
 			return err
 		}
-		if now {
+		if b.id = id; now {
 			writing[b.path] = true
 		}
 		here := parsed[b.path]
@@ -405,6 +407,10 @@ func (r *repo) judge(cat *catalog, bad []refused, sessions map[identity][]listed
 		if err != nil {
 			return err
 		}
+		if mine && shallow == "true" && !writing[b.path] && len(sessions[b.identity]) > 0 {
+			reason += " (its session is listed from another file, and this clone does not have the whole history, so relevio cannot tell whether this is an old copy: git fetch --unshallow)"
+			mine = false
+		}
 		if mine {
 			ours = append(ours, reason)
 		} else {
@@ -417,23 +423,36 @@ func (r *repo) judge(cat *catalog, bad []refused, sessions map[identity][]listed
 	return nil
 }
 
-// isBeingWritten says whether a copy is on disk with a content HEAD does not have.
-func (r *repo) isBeingWritten(c copied) (bool, error) {
+// asCommitted is the hash git has for a copy, and whether it is being written: on
+// disk, with changes that are not committed. Git is asked for those, because a file
+// committed with Windows line endings is clean and still has another hash on disk.
+func (r *repo) asCommitted(c copied) (id string, writing bool, err error) {
 	if c.blob != "" {
-		return false, nil
+		return c.id, false, nil
 	}
 	head, err := r.objects.commit("HEAD")
 	if err != nil || head == "" { // no commits yet
-		return err == nil, err
+		return c.id, err == nil, err
 	}
 	committed, err := r.blobAt(head, c.path)
-	return committed != c.id, err
+	if err != nil || committed == c.id {
+		return c.id, false, err
+	}
+	changed, err := base.Git(r.top, "status", "--porcelain", "--ignored", "--untracked-files=all", "--", ":(top,literal)"+c.path)
+	if err != nil {
+		return "", false, base.Failf("git could not say whether %s has changes: %v", base.Safe(c.path), err)
+	}
+	if committed == "" || changed != "" {
+		return c.id, true, nil
+	}
+	return committed, false, nil
 }
 
-// wasOnMain: --raw lists ":oldmode newmode oldid newid status" for every change
+// wasOnMain: --full-history, or git skips the side of a merge where the file came and
+// went. --raw lists ":oldmode newmode oldid newid status" for every change
 // to the path in the integration branch's history.
 func (r *repo) wasOnMain(p copied) (bool, error) {
-	out, err := log(r.top, r.mainID, "--no-abbrev", "--format=", "--raw", "--", ":(top,literal)"+p.path)
+	out, err := log(r.top, r.mainID, "--full-history", "--no-abbrev", "--format=", "--raw", "--", ":(top,literal)"+p.path)
 	if err != nil {
 		return false, base.Failf("git could not read the history of %s: %v", base.Safe(p.path), err)
 	}

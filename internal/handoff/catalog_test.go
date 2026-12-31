@@ -22,6 +22,8 @@ func TestNoHandoffIsHiddenInSilence(t *testing.T) {
 		remove func(name string)
 		git    func(args ...string)
 		commit func()
+		// shallow cuts the history off at every branch.
+		shallow func()
 	}
 	for _, c := range []struct {
 		name string
@@ -54,7 +56,7 @@ func TestNoHandoffIsHiddenInSilence(t *testing.T) {
 			p.remove(a)
 			p.put(b, good+"Edited.\n")
 			p.commit()
-		}, []string{b}, "another name of a handoff already listed (" + a + ")"},
+		}, []string{b}, "left out (" + a + ")"},
 		{"an old copy under an old name on another branch", func(p project) {
 			p.put(a, broken)
 			p.commit()
@@ -86,7 +88,7 @@ func TestNoHandoffIsHiddenInSilence(t *testing.T) {
 			p.git("switch", "-q", "main")
 			p.put(b, good)
 			p.commit()
-		}, []string{b}, "already listed (" + a + ")"},
+		}, []string{b}, "left out (" + a + ")"},
 		{"two handoffs that never share a folder", func(p project) {
 			p.put(z, good)
 			p.commit()
@@ -108,7 +110,7 @@ func TestNoHandoffIsHiddenInSilence(t *testing.T) {
 			p.remove(a)
 			p.put(z, good+"Edited.\n")
 			p.commit()
-		}, []string{b, z}, "already listed (" + a + ")"},
+		}, []string{b, z}, "left out (" + a + ")"},
 		{"a branch with the old copy checked out, and both names together on another", func(p project) {
 			p.put(a, broken)
 			p.commit()
@@ -132,6 +134,100 @@ func TestNoHandoffIsHiddenInSilence(t *testing.T) {
 			p.put(b, broken)
 			p.commit()
 		}, nil, b + ": "},
+		{"an old copy that main got and dropped on one side of a merge", func(p project) {
+			p.put("x.txt", "")
+			p.commit()
+			p.git("branch", "y")
+			p.put(a, broken)
+			p.commit()
+			p.git("branch", "stale")
+			p.remove(a)
+			p.put(b, good)
+			p.commit()
+			p.git("switch", "-q", "y")
+			p.git("commit", "-q", "--allow-empty", "-m", "y")
+			p.git("merge", "-q", "--no-edit", "main")
+			p.git("switch", "-q", "main")
+			p.git("merge", "-q", "--ff-only", "y")
+			p.git("switch", "-q", "stale")
+		}, []string{b}, "1 older copy superseded"},
+		{"an old name that a merge took out", func(p project) {
+			p.put(a, good)
+			p.commit()
+			p.git("branch", "stale")
+			p.git("switch", "-qc", "y")
+			p.git("commit", "-q", "--allow-empty", "-m", "y")
+			p.git("switch", "-q", "main")
+			p.git("merge", "-q", "--no-ff", "--no-commit", "y")
+			p.remove(a)
+			p.put(b, good+"Edited.\n")
+			p.commit()
+		}, []string{b}, "left out (" + a + ")"},
+		{"an old copy with Windows line endings", func(p project) {
+			p.put(a, strings.ReplaceAll(broken, "\n", "\r\n"))
+			p.commit()
+			p.git("branch", "stale")
+			p.remove(a)
+			p.put(b, good)
+			p.commit()
+			p.git("config", "core.autocrlf", "true")
+			p.git("switch", "-q", "stale")
+		}, []string{b}, "superseded by a newer version"},
+		{"an old copy in a clone without the history", func(p project) {
+			p.put(a, broken)
+			p.commit()
+			p.git("branch", "stale")
+			p.remove(a)
+			p.put(b, good)
+			p.commit()
+			p.git("switch", "-q", "stale")
+			p.shallow()
+		}, []string{b}, "1 malformed handoff(s)"},
+		{"a broken one of another session at the same path", func(p project) {
+			p.put(a, good)
+			p.commit()
+			p.git("switch", "-qc", "x")
+			p.put(a, strings.Replace(broken, "Dev: N", "Dev: OTHER", 1))
+			p.commit()
+			p.git("switch", "-q", "main")
+		}, []string{a}, "1 malformed handoff(s)"},
+		{"one with no header at all, read from the same path on main", func(p project) {
+			p.put("x.txt", "")
+			p.commit()
+			p.git("switch", "-qc", "x")
+			p.put(a, "# Handoff\n\nOld.\n")
+			p.commit()
+			p.git("switch", "-q", "main")
+			p.put(a, good)
+			p.commit()
+		}, []string{a}, "1 older copy superseded"},
+		{"a broken one main dropped, and its session is nowhere else", func(p project) {
+			p.put("x.txt", "")
+			p.put(a, broken)
+			p.commit()
+			p.git("branch", "x")
+			p.remove(a)
+			p.commit()
+		}, []string{}, "1 malformed handoff(s)"},
+		{"a file main dropped, with no other of its session on main", func(p project) {
+			p.put(a, good)
+			p.commit()
+			p.git("switch", "-qc", "x")
+			p.put(b, good+"Another.\n")
+			p.commit()
+			p.git("switch", "-q", "main")
+			p.remove(a)
+			p.commit()
+		}, []string{a, b}, "2 handoff(s)"},
+		{"a name main dropped and took back", func(p project) {
+			p.put(a, good)
+			p.put(b, good+"Another.\n")
+			p.commit()
+			p.remove(a)
+			p.commit()
+			p.put(a, good)
+			p.commit()
+		}, []string{a, b}, "2 handoff(s)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -162,6 +258,15 @@ func TestNoHandoffIsHiddenInSilence(t *testing.T) {
 				},
 				git:    git,
 				commit: func() { git("add", "-A"); git("commit", "-qm", "x") },
+				shallow: func() {
+					tips, err := exec.Command("git", "for-each-ref", "--format=%(objectname)").Output()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(dir, ".git", "shallow"), tips, 0o644); err != nil {
+						t.Fatal(err)
+					}
+				},
 			})
 			run := func(args ...string) (string, error) {
 				var buf bytes.Buffer

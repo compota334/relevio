@@ -80,7 +80,7 @@ func runIndex(out *bufio.Writer, args []string) error {
 		if n > len(shown) {
 			more = fmt.Sprintf(" and %d more", n-len(shown))
 		}
-		fmt.Fprintf(out, ", %d file(s) left out as another name of a handoff already listed (%s%s)", n, strings.Join(shown, ", "), more)
+		fmt.Fprintf(out, ", %d file(s) left out (%s%s): their session is listed from another file, and they have its content or %s removed them", n, strings.Join(shown, ", "), more, base.Safe(r.mainName))
 	}
 	if n := len(cat.needsFix); n > 0 {
 		fmt.Fprintf(out, ", %d malformed handoff(s) on other developers' branches left out and listed under Needs fixing", n)
