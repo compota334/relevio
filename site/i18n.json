@@ -1,0 +1,3 @@
+{
+  "en": {"name": "English", "title": "relevio: shared memory for Claude Code sessions and teams of agents", "why": "Why", "quick": "Quick start", "get": "What you get", "faq": "FAQ", "install": "Install", "articles": "Articles", "articles_note": "", "source": "View on GitHub", "copy": "Copy", "more": "Sharing it in one repo, ZCode and Codex: [full install guide](docs/install.md). Several agents in one project: [team mode](#two-ways-to-work).", "foot": "relevio is free and open source (MIT).", "foot_link": "Source on GitHub"}
+}

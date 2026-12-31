@@ -41,3 +41,11 @@ article .desc{color:var(--muted);font-size:19px;margin:0 0 8px}
 article .meta{color:var(--muted);font-size:14px;margin:0 0 28px}
 article h2{font-size:24px;margin:40px 0 10px}
 .related{margin-top:56px;border-top:1px solid var(--line)}
+.langs{position:relative}
+.langs summary{color:var(--muted);cursor:pointer;list-style:none}
+.langs summary::before{content:"\1F310\FE0E  "}
+.langs summary::-webkit-details-marker{display:none}
+.langs summary:hover,.langs summary:focus-visible{color:var(--text)}
+.langs div{position:absolute;right:0;z-index:1;margin-top:8px;padding:8px 0;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.langs div a{display:block;padding:6px 16px}
+.langs [aria-current]{color:var(--text);font-weight:600}
