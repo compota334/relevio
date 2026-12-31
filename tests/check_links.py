@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check relevio's documentation links. Usage: check_links.py <repo root>
 
-1. Every relative link in README.md and docs/*.md points at a file that
+1. Every relative link in README.md, docs/*.md, their translations in
+   docs/i18n/ and the words of site/i18n.json points at a file that
    exists and, with #anchor, at a heading that file has.
 2. Every docs/*.md is linked from README.md (a doc nobody links is lost).
 3. Every https://github.com/compota334/relevio/blob/main/<path>#anchor link
@@ -13,6 +14,7 @@ Prints "ok", or "broken: <one entry per problem>".
 """
 import functools
 import glob
+import json
 import os
 import re
 import sys
@@ -60,8 +62,12 @@ bad = []
 docs = sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "docs", "*.md")))
 readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
 
-for f in ["README.md"] + docs:
-    text = prose(open(os.path.join(ROOT, f), encoding="utf-8").read())
+translated = sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "docs", "i18n", "*.md")))
+texts = [(f, prose(open(os.path.join(ROOT, f), encoding="utf-8").read())) for f in ["README.md"] + docs + translated]
+# What the site says about each language, with links as the README has them.
+words = json.load(open(os.path.join(ROOT, "site", "i18n.json"), encoding="utf-8"))
+texts += [("README.md", words[lang]["more"]) for lang in words]
+for f, text in texts:
     for m in re.finditer(r"\]\(([^)\s]+)\)", text):
         target = m.group(1)
         if target.startswith(("http://", "https://", "mailto:")):
@@ -83,4 +89,5 @@ for f in sorted(glob.glob(os.path.join(ROOT, "scripts", "*")) + glob.glob(os.pat
         if not check_target(os.path.join(ROOT, m.group(1)), m.group(2)):
             bad.append(os.path.relpath(f, ROOT) + ": " + m.group(0))
 
+sys.stdout.reconfigure(encoding="utf-8")  # Windows has its own, without every alphabet
 print("ok" if not bad else "broken: " + ", ".join(bad))

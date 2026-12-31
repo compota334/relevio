@@ -5,6 +5,8 @@ to hand work over: what is done, what is pending, who is on what and what waits 
 Written in Markdown by the agent that did the work, inside your repo. For one session or
 for many. No second model, no database, no service left running.
 
+English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.pt-BR.md) · [简体中文](docs/i18n/README.zh-Hans.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Русский](docs/i18n/README.ru.md) · [Українська](docs/i18n/README.uk.md)
+
 ![A real Claude Code session opening with /kickoff: it reads the last handoff, checks the branch, the version and the archive, lists the pending work and asks where to continue](docs/assets/demo.gif)
 
 ## Why
@@ -122,6 +124,9 @@ are in this repository, in Spanish.
 
 Longer answers, with the manual fix first and the sources linked:
 
+- [How to run several Claude Code sessions on one project without losing track](https://compota334.github.io/relevio/articles/run-several-claude-code-sessions/)
+- [How to stop parallel AI agents from overwriting each other's work](https://compota334.github.io/relevio/articles/stop-parallel-ai-agents-overwriting-work/)
+- [How to leave Claude Code working on its own and find it done, not stuck](https://compota334.github.io/relevio/articles/leave-claude-code-working-alone/)
 - [Claude Code deletes conversations after 30 days: the one-line fix](https://compota334.github.io/relevio/articles/claude-code-deletes-conversations/)
 - [How to recover deleted Claude Code conversations](https://compota334.github.io/relevio/articles/recover-deleted-claude-code-conversations/)
 - [How to disable auto-compact in Claude Code (all three settings)](https://compota334.github.io/relevio/articles/claude-code-disable-auto-compact/)
