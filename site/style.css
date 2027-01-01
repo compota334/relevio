@@ -1,7 +1,7 @@
 /* relevio's colors: internal/handoff/panel.go has them, and tests/check_site.py compares. Dark for everybody, and light for
    who chose it with the button of the menu. */
-:root{color-scheme:dark;--bg:#15130F;--panel:#24211A;--line:#3B3527;--text:#F3EDE2;--muted:#A39C8C;--accent:#F59E0B;--on-accent:#2A1A00;--tag:#3B3527;--on-tag:#FCD98A;--link:var(--accent);--soft:color-mix(in srgb,var(--text) 86%,var(--bg));--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Helvetica,Arial,sans-serif}
-:root[data-theme=light]{color-scheme:light;--bg:#FAF7F2;--panel:#FFFFFF;--line:#E5DFD4;--text:#141414;--muted:#6B655B;--accent:#E8590C;--on-accent:#1F0D04;--tag:#FFE8D6;--on-tag:#7A2E05;--link:var(--on-tag)}
+:root{color-scheme:dark;--bg:#15130F;--panel:#24211A;--line:#3B3527;--text:#F3EDE2;--muted:#A39C8C;--accent:#F59E0B;--on-accent:#2A1A00;--link:var(--accent);--soft:color-mix(in srgb,var(--text) 86%,var(--bg));--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Helvetica,Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light;--bg:#FAF7F2;--panel:#FFFFFF;--line:#E5DFD4;--text:#141414;--muted:#6B655B;--accent:#E8590C;--on-accent:#1F0D04;--link:#7A2E05}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:16px}

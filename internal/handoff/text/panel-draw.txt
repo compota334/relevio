@@ -21,8 +21,9 @@ THE THEME, the same for every card, so that relevio looks like one thing
   - Write the color of every text and of every button in the style attribute of the element itself, and not in a class. A
     host gives buttons its own colors, and a button that takes them is text nobody can read on a dark ground.
   - The logo goes at the top left of a card that opens a subject, 26 pixels high, and the name is not written again beside
-    it. Paste it as it is, and never draw another. In the light theme change its two colors for the light text and accent:
-    {logo}
+    it. Paste it as it is, and never draw another:
+    dark   {darkLogo}
+    light  {lightLogo}
   - Two weights of letter, regular and medium, and no letter smaller than the captions of the chat around. Ids such as R-12
     and commits go in a fixed-width letter; names and titles do not.
 
@@ -33,7 +34,7 @@ THE CARDS. Pick the one that fits what is being said; one card for one subject
               line around. A "detail" is soft text under the question. The data has every question: show the first
               "shown" and draw the others folded, and "N more" opens them right there, in the card. It never
               sends the user to ask you for them. With two questions or more, a press only marks the answer, which can
-              be changed, and the one whose "writes" ends in a space opens a line to write in. One button at the foot of
+              be changed, and the one with "isOpen" opens a line to write in. One button at the foot of
               the section says how many are answered and puts them together in the message, a line each. A path is steps in a row, a list is rows with a sign, a free text is a line. A measure gets a
               bar only when it has a whole to be a part of (a percentage, 9 of 16): a temperature is a number alone. The
               age of the measure is a caption at the foot.

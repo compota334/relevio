@@ -211,10 +211,10 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 	if now.Waiting != 7 || len(asked.Questions) != 7 || asked.Shown != panelQuestions || asked.More != "2 more" {
 		t.Errorf("7 questions: it says %d, shows %d and %q", now.Waiting, len(asked.Questions), asked.More)
 	}
-	if q := asked.Questions[0]; q.Text != "R-2 ¿Público?" || !slices.Equal(q.Answers, []panelAnswer{{"Sí", "R-2: Sí", true}, {"No", "R-2: No", false}, {"In my own words", "R-2: ", false}}) {
+	if q := asked.Questions[0]; q.Text != "R-2 ¿Público?" || !slices.Equal(q.Answers, []panelAnswer{{"Sí", "R-2: Sí", true, false}, {"No", "R-2: No", false, false}, {"In my own words", "R-2: ", false, true}}) {
 		t.Errorf("a question with a short advice: %+v", q)
 	}
-	if q := asked.Questions[1]; !slices.Equal(q.Answers, []panelAnswer{{"What you recommend", "R-3: What you recommend", true}, {"In my own words", "R-3: ", false}}) || !strings.HasPrefix(q.Detail, "I recommend: long") {
+	if q := asked.Questions[1]; !slices.Equal(q.Answers, []panelAnswer{{"What you recommend", "R-3: What you recommend", true, false}, {"In my own words", "R-3: ", false, true}}) || !strings.HasPrefix(q.Detail, "I recommend: long") {
 		t.Errorf("a question with a long advice: %+v", q)
 	}
 	for i, want := range map[int]panelItem{1: {"active", "session s-1", "in charge", 0}, 2: {"todo", "R-1 the work", "", 0}} {
@@ -224,6 +224,12 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 	}
 	if got := now.Sections[3].Pieces[0].Items[0]; got.Label != "a commit with ticks and a bell ?" || got.State != "done" {
 		t.Errorf("finished: %+v", got)
+	}
+
+	// What the agent asks by itself has the same buttons.
+	if _, sections, _ := parsePanel("<!-- language: es -->\n## A\n```questions\n- Blue? | Dark\n- Name?\n```\n"); !slices.Equal(sections[0].Pieces[0].Questions[0].Answers,
+		[]panelAnswer{{"Dark", "Blue? Dark", true, false}, {"Con mis palabras", "Blue? ", false, true}}) || len(sections[0].Pieces[0].Questions[1].Answers) != 1 {
+		t.Errorf("the agent's own questions: %+v", sections[0].Pieces[0].Questions)
 	}
 
 	// A window left open after its session closed is not somebody working.

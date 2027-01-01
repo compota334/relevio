@@ -1,9 +1,9 @@
 // What relevio-panel.sh --json prints (internal/handoff/panel.go).
 export type State = 'done' | 'active' | 'blocked' | 'todo'
 export type Item = { state: State; label: string; detail: string; depth: number }
-// A button: what it says, and what it puts in the message box.
-export type Answer = { label: string; writes: string; isAdvice: boolean }
-export type Question = { text: string; detail: string; answers: Answer[] | null }
+// A button: what it says, and what it puts in the message box. An open one leaves the answer to the person.
+export type Answer = { label: string; writes: string; isAdvice: boolean; isOpen: boolean }
+export type Question = { text: string; detail: string; answers: Answer[] }
 export type Bar = { label: string; value: number; max: number }
 export type Piece = {
   kind: 'text' | 'questions' | 'path' | 'tree' | 'bars'

@@ -144,12 +144,12 @@ def dead_links(md):
 
 LOGO = re.search(r' d="[^"]+"', read(REPO, "docs", "assets", "logo-dark.svg")).group(0)
 # What the program draws with (panelTheme in panel.go, in its order) is what the site has.
-NAMES = ("bg", "panel", "line", "text", "muted", "accent", "on-accent", "tag", "on-tag")
+NAMES = ("bg", "panel", "line", "text", "muted", "accent", "on-accent")  # it has no tags
 style = read(REPO, "site", "style.css")
 for name, rule in (("dark", ":root{"), ("light", ":root[data-theme=light]{")):
     ours = re.findall(r"#[0-9A-F]{6}", re.search(name + r"Theme += panelTheme\{(.*)\}", read(REPO, "internal", "handoff", "panel.go")).group(1))
     css = dict(re.findall(r"--([\w-]+):(#\w+)", style.split(rule, 1)[1].split("}", 1)[0]))
-    if ours != [css.get(n) for n in NAMES]: bad["theme"].append("the %s colors are not the ones of panel.go" % name)
+    if ours[:len(NAMES)] != [css.get(n) for n in NAMES]: bad["theme"].append("the %s colors are not the ones of panel.go" % name)
 
 pages = {}
 for lang in LANGS:

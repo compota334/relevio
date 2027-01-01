@@ -60,11 +60,12 @@ type panelQuestion struct {
 }
 
 // panelAnswer is a button: what it says, and what it puts in the user's message box, which
-// stands alone there. One that only names the question leaves the answer to the user.
+// stands alone there. An open one only names the question, and leaves the answer to the user.
 type panelAnswer struct {
 	Label    string `json:"label"`
 	Writes   string `json:"writes"`
 	IsAdvice bool   `json:"isAdvice"`
+	IsOpen   bool   `json:"isOpen"`
 }
 
 type panelBar struct {
@@ -123,14 +124,15 @@ func (t panelTheme) line() string {
 
 // logo is the word as relevio writes it, drawn in the colors of the theme. The last letter takes the accent: where the
 // work arrives. text/logo.svg is the drawing, here and nowhere else; docs/assets has it filled, for the pages.
-func (t panelTheme) logo() string {
-	return strings.NewReplacer("{text}", t.Text, "{accent}", t.Accent).Replace(strings.TrimSpace(text("logo.svg")))
-}
+func (t panelTheme) logo() string { return t.drawn("4 6 282 68", "") }
 
 // badge is the logo over its own ground, for a surface whose color relevio does not know.
 func (t panelTheme) badge() string {
-	return strings.Replace(t.logo(), `viewBox="4 6 282 68" role="img" aria-label="relevio">`,
-		`viewBox="-14 -12 318 104" role="img" aria-label="relevio"><rect x="-14" y="-12" width="318" height="104" rx="20" fill="`+t.Ground+`"/>`, 1)
+	return t.drawn("-14 -12 318 104", `<rect x="-14" y="-12" width="318" height="104" rx="20" fill="`+t.Ground+`"/>`)
+}
+
+func (t panelTheme) drawn(box, ground string) string {
+	return strings.NewReplacer("{box}", box, "{ground}", ground, "{text}", t.Text, "{accent}", t.Accent).Replace(strings.TrimSpace(text("logo.svg")))
 }
 
 type panel struct {
@@ -164,7 +166,7 @@ func runPanel(out *bufio.Writer, args []string) error {
 		return errHelp
 	}
 	if do == "draw" {
-		out.WriteString(strings.NewReplacer("{dark}", darkTheme.line(), "{light}", lightTheme.line(), "{logo}", darkTheme.logo()).Replace(text("panel-draw.txt")))
+		out.WriteString(strings.NewReplacer("{dark}", darkTheme.line(), "{light}", lightTheme.line(), "{darkLogo}", darkTheme.logo(), "{lightLogo}", lightTheme.logo()).Replace(text("panel-draw.txt")))
 		return nil
 	}
 	r, err := openRepo()
@@ -318,7 +320,7 @@ func parsePanel(content string) (in language, sections []panelSection, wrong []s
 		trimmed := strings.TrimSpace(line)
 		switch {
 		case fence != "" && trimmed == "```":
-			p, problems := drawing(fence, inside)
+			p, problems := drawing(in, fence, inside)
 			for _, problem := range problems {
 				bad(fenceAt, "%s: %s", fence, problem)
 			}
@@ -395,7 +397,7 @@ func tooLong(value string, most int, bad func(string, ...any)) {
 }
 
 // drawing reads the data of one block, and says what does not fit.
-func drawing(kind string, lines []string) (p panelPiece, wrong []string) {
+func drawing(in language, kind string, lines []string) (p panelPiece, wrong []string) {
 	p.Kind = kind
 	bad := func(format string, a ...any) { wrong = append(wrong, fmt.Sprintf(format, a...)) }
 	if len(lines) == 0 {
@@ -408,8 +410,7 @@ func drawing(kind string, lines []string) (p panelPiece, wrong []string) {
 			for i := range parts {
 				parts[i] = strings.TrimSpace(parts[i])
 			}
-			q := panelQuestion{Text: parts[0]}
-			answers := parts[1:]
+			q, answers := panelQuestion{Text: parts[0]}, parts[1:]
 			if q.Text == "" || q.Text == "-" || slices.Contains(answers, "") {
 				bad("%q has an empty question or answer", strings.TrimSpace(line))
 			}
@@ -417,10 +418,10 @@ func drawing(kind string, lines []string) (p panelPiece, wrong []string) {
 			if len(answers) > panelAnswers {
 				bad("%q has %d answers and the limit is %d", q.Text, len(answers), panelAnswers)
 			}
-			for i, answer := range answers {
+			for _, answer := range answers {
 				tooLong(answer, panelLabel, bad)
-				q.answer(q.Text+" ", answer, i == 0)
 			}
+			q.offer(in, q.Text+" ", answers...)
 			p.Questions = append(p.Questions, q)
 		}
 		if n := len(p.Questions); n > panelQuestions {
@@ -619,17 +620,22 @@ func cut(s string, most int) string {
 // nothing goes there that is not an ID.
 func idOf(row map[string]string) string {
 	if id := row["ID"]; taskID.FindString(id) == id && id != "" {
-		return id + " "
+		return id
 	}
 	return ""
 }
 
-func (q *panelQuestion) answer(names, label string, isAdvice bool) {
-	q.Answers = append(q.Answers, panelAnswer{Label: label, Writes: names + label, IsAdvice: isAdvice})
+// offer gives a question its buttons, and always one for the user's own words: with only what the agent
+// thought of, the user would have to agree with it. names is the question as the message has it.
+func (q *panelQuestion) offer(in language, names string, answers ...string) {
+	for i, label := range answers {
+		q.Answers = append(q.Answers, panelAnswer{Label: label, Writes: names + label, IsAdvice: i == 0})
+	}
+	q.Answers = append(q.Answers, panelAnswer{Label: in.say("In my own words"), Writes: names, IsOpen: true})
 }
 
 // contrary is the other side of a recommendation that begins with yes or no, "" when it is
-// about something else: with the recommended answer alone, a button could only agree.
+// about something else.
 func (in language) contrary(advice string) string {
 	first, _, _ := strings.Cut(strings.ToLower(advice), " ")
 	switch strings.TrimRight(first, ",.:;") {
@@ -649,23 +655,25 @@ func (r *repo) asked(in language) (panelPiece, error) {
 	p := panelPiece{Kind: "questions"}
 	if s != nil {
 		for _, row := range s.rows[waiting] {
-			q := panelQuestion{Text: cut(idOf(row)+row["Question"], panelText)}
-			names := q.Text + " "
-			if id := idOf(row); id != "" {
-				names = strings.TrimSpace(id) + ": "
+			id := idOf(row)
+			q := panelQuestion{Text: cut(strings.TrimSpace(id+" "+row["Question"]), panelText)}
+			names := id + ": "
+			if id == "" {
+				names = q.Text + " "
 			}
+			var answers []string
 			if advice := cut(row["Recommended"], panelText); !none(row["Recommended"]) {
 				if utf8.RuneCountInString(advice) <= panelLabel {
-					q.answer(names, advice, true)
+					answers = append(answers, advice)
 				} else {
 					q.Detail = in.say("I recommend: %s", advice)
-					q.answer(names, in.say("What you recommend"), true)
+					answers = append(answers, in.say("What you recommend"))
 				}
 				if other := in.contrary(advice); other != "" {
-					q.answer(names, other, false)
+					answers = append(answers, other)
 				}
 			}
-			q.Answers = append(q.Answers, panelAnswer{Label: in.say("In my own words"), Writes: names})
+			q.offer(in, names, answers...)
 			p.Questions = append(p.Questions, q)
 		}
 	}
@@ -678,43 +686,52 @@ func (r *repo) asked(in language) (panelPiece, error) {
 	return p, nil
 }
 
-// working are the open sessions of this project, each with what it left running. One that
-// wrote its handoff is over, though its window is often left open: only the one that leads stays.
+// workers are the open sessions of this project that are not over. One that wrote its handoff is, though its
+// window is often left open, except the one that leads and one that left something running.
+func (r *repo) workers(s *projectState, running []base.Launched) (ids []string, err error) {
+	o := &opening{repo: r}
+	for id := range o.openNow() {
+		if !o.recorded(id) {
+			continue
+		}
+		isBusy := s != nil && s.leads(id) || slices.ContainsFunc(running, func(one base.Launched) bool { return one.Session == id })
+		if !isBusy {
+			if o.local == nil { // the first one that needs the handoffs, which are on every branch
+				if err := r.known(); err != nil {
+					return nil, err
+				}
+				if o.local, _, err = r.localHandoffs(); err != nil {
+					return nil, err
+				}
+			}
+			c, err := o.closing(id)
+			if err != nil {
+				return nil, err
+			}
+			if c.vouched != "" {
+				continue
+			}
+		}
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids, nil
+}
+
+// working are those sessions, each with what it left running.
 func (r *repo) working(in language) (panelPiece, error) {
 	s, err := r.readState()
 	if err != nil {
 		return panelPiece{}, err
 	}
-	claude := base.ConfigDir()
-	files := transcripts(claude)
-	var ids []string
-	for id := range openSessions(claude) {
-		if !base.SessionID.MatchString(id) {
-			continue
-		}
-		if _, err := os.Lstat(filepath.Join(r.state, "sessions", id)); err == nil {
-			ids = append(ids, id)
-		}
-	}
-	slices.Sort(ids)
 	running := base.LaunchedBySessions()
-	o := &opening{repo: r}
-	if len(ids) > 0 {
-		if o.local, _, err = r.localHandoffs(); err != nil {
-			return panelPiece{}, err
-		}
+	ids, err := r.workers(s, running)
+	if err != nil {
+		return panelPiece{}, err
 	}
+	files := transcripts(base.ConfigDir())
 	p := panelPiece{Kind: "tree"}
 	for _, id := range ids {
-		if s == nil || !s.leads(id) {
-			c, err := o.closing(id)
-			if err != nil {
-				return panelPiece{}, err
-			}
-			if c.vouched != "" && !slices.ContainsFunc(running, func(one base.Launched) bool { return one.Session == id }) {
-				continue
-			}
-		}
 		row := panelItem{State: "active", Label: cut(titleOf(files[id]), panelMeasured)}
 		if row.Label == "" {
 			row.Label = in.say("session %s", id[:min(8, len(id))])
@@ -769,7 +786,7 @@ func (r *repo) openRows(in language) (panelPiece, error) {
 	}
 	if s != nil {
 		for _, row := range s.rows[openWork] {
-			p.Items = append(p.Items, panelItem{State: "todo", Label: cut(idOf(row)+row["What"], panelMeasured)})
+			p.Items = append(p.Items, panelItem{State: "todo", Label: cut(strings.TrimSpace(idOf(row)+" "+row["What"]), panelMeasured)})
 		}
 	} else {
 		if err := r.known(); err != nil {

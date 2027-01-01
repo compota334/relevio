@@ -203,9 +203,9 @@ export const register: Register = on => {
                   <Text weight="semibold">{question.text}</Text>
                   {question.detail !== '' && <Text dimColor>{question.detail}</Text>}
                   <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-                    {(question.answers ?? []).map((one, i) => {
+                    {question.answers.map((one, i) => {
                       // No key for the one that leaves the answer to the person: closing the panel and writing is the same.
-                      const hotkey = one.writes.endsWith(' ') ? undefined : ANSWER_KEYS[used++]
+                      const hotkey = one.isOpen ? undefined : ANSWER_KEYS[used++]
                       return (
                         <Button
                           key={`${key}-${n}-${i}`}
@@ -296,7 +296,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        {!isTerminal && panel.logo && Svg && <Svg source={panel.logo} alt="relevio" height={40} />}
+        {Svg && panel.logo && <Svg source={panel.logo} alt="relevio" height={40} />}
         {isTerminal &&
           (isSmall ? [['relevi', 'o']] : LOGO).map(([most, last], n) => (
             <Box key={`logo-${n}`} flexDirection="row" columnGap={isSmall ? 0 : 1}>

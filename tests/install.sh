@@ -1757,6 +1757,7 @@ PY
   check "site: ships the demo video and the share image" \
     "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | grep -c .)" "2"
   bad="$out/bad"; mkdir -p "$bad/.claude-plugin" "$bad/docs"; cp -r "$REPO/docs/i18n" "$REPO/docs/assets" "$bad/docs/"; cp "$REPO/README.md" "$bad/README.md"
+  mkdir -p "$bad/internal/handoff/text"; cp "$REPO/internal/handoff/text/logo.svg" "$bad/internal/handoff/text/"
   cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
   sed 's/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/docs/faq.md" > "$bad/docs/faq.md"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"

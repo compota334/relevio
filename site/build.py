@@ -54,12 +54,9 @@ THEME = ("<script>try{if(localStorage.getItem('relevio-theme')==='light')documen
 
 def logo():
     """relevio's logo, inside the page: it takes the colors of the theme that the reader chose."""
-    with open(os.path.join(ROOT, "docs", "assets", "logo-dark.svg"), encoding="utf-8") as f:
-        text = f.read().strip()
-    for color, name in (("#F3EDE2", "--text"), ("#F59E0B", "--accent")):
-        if color not in text:
-            fail("docs/assets/logo-dark.svg has no %s" % color)
-        text = text.replace(color, "var(%s)" % name)
+    text = translations.read("internal/handoff/text/logo.svg").strip()
+    for name, value in (("box", "4 6 282 68"), ("ground", ""), ("text", "var(--text)"), ("accent", "var(--accent)")):
+        text = text.replace("{%s}" % name, value)
     return text
 
 

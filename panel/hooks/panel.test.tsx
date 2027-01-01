@@ -9,8 +9,8 @@ const some: Panel = {
       title: 'Now', waiting: 1,
       sections: [
         { title: 'Waiting', pieces: [{ kind: 'questions', more: '1 more', shown: 1, questions: [
-          { text: 'R-1 Publish?', detail: '', answers: [{ label: 'Yes', writes: 'R-1: Yes', isAdvice: true }, { label: 'No', writes: 'R-1: No', isAdvice: false }, { label: 'In my own words', writes: 'R-1: ', isAdvice: false }] },
-          { text: 'R-2 Later?', detail: '', answers: [{ label: 'In my own words', writes: 'R-2: ', isAdvice: false }] },
+          { text: 'R-1 Publish?', detail: '', answers: [{ label: 'Yes', writes: 'R-1: Yes', isAdvice: true, isOpen: false }, { label: 'No', writes: 'R-1: No', isAdvice: false, isOpen: false }, { label: 'In my own words', writes: 'R-1: ', isAdvice: false, isOpen: true }] },
+          { text: 'R-2 Later?', detail: '', answers: [{ label: 'In my own words', writes: 'R-2: ', isAdvice: false, isOpen: true }] },
         ] }] },
         { title: 'Doing', pieces: [{ kind: 'text', text: 'One' }] },
         { title: 'Path', pieces: [{ kind: 'path', items: [{ state: 'done', label: 'a', detail: '', depth: 0 }, { state: 'active', label: 'b', detail: '', depth: 0 }] }] },
