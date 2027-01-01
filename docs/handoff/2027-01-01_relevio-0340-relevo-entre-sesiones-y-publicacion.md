@@ -39,6 +39,7 @@ Todo de NICO, 1 de enero de 2027, en esta sesión.
 - **Preferir siempre la ausencia del mismo proyecto.** Le ganaba una jefa ya cerrada. El orden es: con tiempo, sin cerrar, mismo proyecto, más tiempo.
 - **Creerle a la batería si `go vet` falló antes en la misma línea.** El programa no se arma y se prueba el anterior. Pasó en esta sesión.
 - **Confiar en "no existe" en Windows.** Responde eso también cuando un archivo ocupa el lugar de la carpeta: relevio creía que nadie se había ido. Lo encontró el CI, y se arregló en `noMarks` (`internal/alone/away.go`).
+- **Pasarle a `jq` en Windows un texto con `/.claude/...`.** Git Bash lo toma por una ruta y le antepone `C:/Program Files/Git`. Así quedaban los cuatro hooks al instalar con `install.sh`, desde antes de la 0.34.0, y nunca corrían. Ahora va por `jq_text`, y un `--update` repara los rotos. `tests/install.sh` lo imita en Linux. El plugin no tenía este problema.
 - **Partir la batería por cualquier caso.** Cada bloque usa funciones del anterior: cortar en "10d" dio 17 fallas falsas.
 
 ## Not verified

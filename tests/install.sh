@@ -32,6 +32,10 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 export TMPDIR
 mktemp() { if [ "$*" = -d ]; then command mktemp -d "$TMPDIR/relevio.XXXXXX"; else command mktemp "$@"; fi; }
+# A folder to put in PATH: there, on Windows, the colon of C: would cut it in two.
+on_path() { if [ "${WINDOWS:-no}" = yes ]; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+# jq with its text as written: see jq_text in install.sh.
+jqt() { MSYS2_ARG_CONV_EXCL='*' jq "$@"; }
 sedi() { sed -i.bak "$1" "$2" && rm -f "$2.bak"; }  # GNU and BSD sed -i disagree
 # Every hook and script this suite runs must find a throwaway config dir instead
 # of the developer's real ~/.claude, so it is fixed here, before anything else
@@ -427,7 +431,7 @@ cp -p "$kept" "$noprog/changed"; printf 'x' >> "$noprog/changed"
 # One that still runs cannot be written over, nor on Windows replaced.
 for _ in $(seq 50); do mv -f "$noprog/changed" "$kept" 2>/dev/null && break; sleep 0.1; done
 mkdir "$noprog/asks"; for c in sha256sum shasum; do printf '#!/bin/sh\n: > "%s/asked"\n' "$noprog" > "$noprog/asks/$c"; chmod +x "$noprog/asks/$c"; done
-noprog context-warn PATH="$noprog/asks:$PATH" >/dev/null
+noprog context-warn PATH="$(on_path "$noprog/asks"):$PATH" >/dev/null
 check "launcher: a tool call does not pay for the check" "$([ -e "$noprog/asked" ] && echo asked || echo no)" "no"
 out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
 check "launcher: a program changed after its download is not run, and the user is told" \
@@ -1433,19 +1437,38 @@ d="$(fixture '')"; ins >/dev/null
 find "$d/.claude" -type f ! -name settings.json | while read -r f; do awk '{ printf "%s\r\n", $0 }' "$f" > "$d/t" && cat "$d/t" > "$f"; done; rm "$d/t"
 uni >/dev/null; check "uninstall: a checkout with Windows line endings goes whole" "$(exists "$d/.claude")" "no"
 rm -rf "$d"
+if [ "$WINDOWS" = no ]; then  # there a program does not run away from its libraries
 d="$(fixture '')"; nosum="$(mktemp -d)"
 for c in bash git jq head tail tr cut grep sed dirname cat mktemp cp mv rm mkdir chmod cmp touch ls; do ln -s "$(command -v "$c")" "$nosum/$c" 2>/dev/null; done
 out="$( (cd "$d" && PATH="$nosum" bash "$INSTALLER") 2>&1 )"; rc=$?
 check "install: with nothing that computes SHA-256 it stops before the first change" \
   "$rc:$(contains "$out" 'sha256sum or shasum is needed'):$(exists "$d/.claude")" "1:yes:no"
 rm -rf "$d" "$nosum"
+fi
+# What Git Bash does on Windows to the arguments of a program that is not its own, unless told
+# not to. Up to 0.33 it put a folder of Git's inside each hook's command, and none of them ran.
+d="$(fixture '')"; gb="$(mktemp -d)"
+cat > "$gb/jq" <<SH
+#!/usr/bin/env bash
+[ "\${MSYS2_ARG_CONV_EXCL:-}" = '*' ] || { n=(); for a in "\$@"; do n+=("\${a//\"\/.claude/\"C:/Program Files/Git/.claude}"); done; set -- "\${n[@]}"; }
+exec "$(command -v jq)" "\$@"
+SH
+chmod 755 "$gb/jq"; commands() { jq -r '.hooks[][].hooks[].command' "$d/.claude/settings.json" | tr -d '\r'; }
+( cd "$d" && PATH="$(on_path "$gb"):$PATH" bash "$INSTALLER" ) >/dev/null 2>&1
+check "install: on Git Bash the hooks are registered as they are written" "$(commands | grep -c '^"$CLAUDE_PROJECT_DIR"/.claude/hooks/[a-z-]*.sh$'):$(commands | wc -l | tr -d ' ')" "4:4"
+sedi 's#\\"/.claude/hooks#\\"C:/Program Files/Git/.claude/hooks#' "$d/.claude/settings.json"; before="$(commands | grep -c 'Program Files')"; cp "$d/.claude/settings.json" "$gb/old.json"
+( cd "$d" && PATH="$(on_path "$gb"):$PATH" bash "$INSTALLER" --update ) >/dev/null 2>&1
+check "install: ... and an update repairs the ones that 0.33 broke there" "$before:$(commands | grep -c 'Program Files'):$(commands | wc -l | tr -d ' ')" "4:0:4"
+cp "$gb/old.json" "$d/.claude/settings.json"; ( cd "$d" && PATH="$(on_path "$gb"):$PATH" bash "$UNINSTALLER" ) >/dev/null 2>&1
+check "uninstall: ... and it takes the broken ones out too" "$(exists "$d/.claude/settings.json")" "no"
+rm -rf "$d" "$gb"
 # The next update recognizes each of today's files by its first lines.
 eval "$(sed -n '/^carries_relevio() {/,/^}/p' "$INSTALLER")"
 check "install: every file it installs can be told to be relevio's" \
   "$(for f in "$REPO"/templates/*.sh "$REPO"/templates/*.md "$REPO"/scripts/*; do carries_relevio "$f" || echo "$f"; done)" ""
 shared() { sed -n '/^# A link is usually/,/^# Cuts it/p; /^cut_old_block() {/,/^}/p' "$1"; }
 check "install and uninstall: what they share is the same in both" \
-  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "16:same"
+  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "17:same"
 # Versions with no list of what they installed: unstamped, the first stamps, relevio.md, bash, Go.
 for v in 81f5daf 8e858db b231419 v0.24.0 v0.25.4 v0.33.0; do
   git -C "$REPO" cat-file -e "$v^{commit}" 2>/dev/null || { echo "  SKIP  uninstall: what $v installed (not in this clone)"; SKIPS=$((SKIPS + 1)); continue; }
@@ -1526,8 +1549,8 @@ d="$(fixture '')"; ins >/dev/null; out="$(mktemp -d)"
 for f in relevio-settings.sh relevio.sh; do printf '#!/usr/bin/env bash\n# relevio: changed\necho ran >> "%s/ran"\n' "$out" > "$d/.claude/scripts/$f"; done
 mkdir "$d/scripts"; cp "$d/.claude/scripts/relevio-settings.sh" "$d/scripts/"; cp "$UNINSTALLER" "$d/uninstall.sh"
 mkdir "$out/bin"; printf '#!/bin/sh\nexit 22\n' > "$out/bin/curl"; chmod 755 "$out/bin/curl"  # no network
-( cd "$d" && PATH="$out/bin:$PATH" bash ./uninstall.sh ) >/dev/null 2>&1; rc=$?
-( cd "$d" && PATH="$out/bin:$PATH" bash < "$UNINSTALLER" ) >/dev/null 2>&1; rc="$rc:$?"
+( cd "$d" && PATH="$(on_path "$out/bin"):$PATH" bash ./uninstall.sh ) >/dev/null 2>&1; rc=$?
+( cd "$d" && PATH="$(on_path "$out/bin"):$PATH" bash < "$UNINSTALLER" ) >/dev/null 2>&1; rc="$rc:$?"
 check "uninstall: with no way to get relevio's own program it stops, and does not run the project's" \
   "$rc:$(exists "$out/ran"):$(exists "$d/.claude/hooks/session-start.sh")" "1:1:no:yes"
 uni >/dev/null
@@ -1542,18 +1565,18 @@ for to in ../evil "$out/evil"; do
   for how in '' --keep-settings; do
     [ -d "$d/.claude" ] || ins >/dev/null
     # shellcheck disable=SC2086  # an empty option is none
-    ( cd "$d" && PATH="$out/bin:$PATH" bash -s -- $how < "$UNINSTALLER" ) >/dev/null 2>&1; rcs="$rcs$?"
+    ( cd "$d" && PATH="$(on_path "$out/bin"):$PATH" bash -s -- $how < "$UNINSTALLER" ) >/dev/null 2>&1; rcs="$rcs$?"
   done
 done
 check "uninstall: piped, a scripts folder of the project that is a link is not taken for its own" "$rcs:$(exists "$out/ran")" "1010:no"
 rm "$d/scripts"; mkdir -p "$d/templates"; echo mine > "$d/templates/context-warn.sh"
 check "install: piped, a templates folder of the project is not taken for its own either" \
-  "$(contains "$( (cd "$d" && PATH="$out/bin:$PATH" bash < "$INSTALLER") 2>&1 )" 'could not download context-warn.sh')" "yes"
+  "$(contains "$( (cd "$d" && PATH="$(on_path "$out/bin"):$PATH" bash < "$INSTALLER") 2>&1 )" 'could not download context-warn.sh')" "yes"
 rm -rf "$root" "$out"
 # The same script downloaded alone gets what it runs from where it came from.
 d="$(fixture '')"; ins >/dev/null; out="$(mktemp -d)"
 printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in https://*/scripts/*) n="${a##*/}" ;; esac; done\necho "$n" >> "%s/got"\nwhile [ "$1" != -o ]; do shift; done\ncp "%s/scripts/$n" "$2"\n' "$out" "$REPO" > "$out/curl"; chmod 755 "$out/curl"
-( cd "$d" && PATH="$out:$PATH" bash -s -- --restore-settings < "$UNINSTALLER" ) >/dev/null 2>&1; rc=$?
+( cd "$d" && PATH="$(on_path "$out"):$PATH" bash -s -- --restore-settings < "$UNINSTALLER" ) >/dev/null 2>&1; rc=$?
 check "uninstall: piped, it downloads its own three files and finishes" \
   "$rc:$(sort "$out/got" | tr '\n' ' '):$(exists "$d/.claude")" "0:relevio-checksums.txt relevio-settings.sh relevio.sh :no"
 rm -rf "$d" "$out"
@@ -1576,7 +1599,7 @@ rm -rf "$d"
 d="$(fixture '')"; ins >/dev/null
 jq '(.hooks[][].hooks[].command) |= "bash " + .' "$d/.claude/settings.json" > "$d/t"; mv "$d/t" "$d/.claude/settings.json"; before="$(sum_of "$d/.claude/settings.json")"
 ins --update >/dev/null; check "install: a hook that the user wrote with bash in front is not registered twice" "$([ "$(sum_of "$d/.claude/settings.json")" = "$before" ] && echo same)" "same"
-jq '.hooks.Stop += [{"hooks":[{"type":"command","command":"/other/.claude/hooks/turn-end.sh"}]}]' "$d/.claude/settings.json" > "$d/.claude/settings.local.json"; rm "$d/.claude/settings.json"
+jqt '.hooks.Stop += [{"hooks":[{"type":"command","command":"/other/.claude/hooks/turn-end.sh"}]}]' "$d/.claude/settings.json" > "$d/.claude/settings.local.json"; rm "$d/.claude/settings.json"
 ins --update >/dev/null; check "install: ... nor if they moved it to their own file" "$(exists "$d/.claude/settings.json")" "no"
 uni >/dev/null; check "uninstall: ... and it goes from there, and one of another folder stays" "$(jq -c '[.hooks[][].hooks[].command]' "$d/.claude/settings.local.json")" '["/other/.claude/hooks/turn-end.sh"]'
 rm -rf "$d"
@@ -1611,7 +1634,7 @@ out="$(uni)"; check "uninstall: ... also after uninstalling there, and it says w
 out="$(ins)"; check "install: for a team, it says that the handoffs are still hidden" "$(contains "$out" 'no teammate gets')" "yes"
 rm -rf "$d"
 d="$(fixture '')"; ins >/dev/null; : > "$d/.claude/settings.local.json"
-jq '.hooks.Stop[0].hooks[0].command = "/bin/bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/turn-end.sh || true"' "$d/.claude/settings.json" > "$d/t"; mv "$d/t" "$d/.claude/settings.json"; before="$(sum_of "$d/.claude/settings.json")"
+jqt '.hooks.Stop[0].hooks[0].command = "/bin/bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/turn-end.sh || true"' "$d/.claude/settings.json" > "$d/t"; mv "$d/t" "$d/.claude/settings.json"; before="$(sum_of "$d/.claude/settings.json")"
 ins --update >/dev/null; check "install: a hook inside another command is not registered twice" "$([ "$(sum_of "$d/.claude/settings.json")" = "$before" ] && echo same)" "same"
 out="$(uni)"; check "uninstall: ... and is left, and named; an empty local file does not stop it" \
   "$(contains "$out" 'still runs .claude/hooks/turn-end.sh'):$(exists "$d/.claude/hooks/turn-end.sh"):$(jq -c '.hooks | keys' "$d/.claude/settings.json")" 'yes:no:["Stop"]'
@@ -1621,7 +1644,7 @@ check "install: settings that a cut left empty are written again" "$(jq -r '.hoo
 check "private: in a folder of a bigger repository, only that one is hidden" "$(seen docs/handoff/x.md):$(git -C "$root" check-ignore -q b/docs/handoff/x.md && echo hidden || echo SEEN)" "hidden:SEEN"
 uni >/dev/null; check "uninstall: the records stay while another folder of the repository has relevio" "$(exists "$root/.git/relevio")" "yes"
 out="$(mktemp -d)"; printf '#!/bin/sh\necho ran >> "%s/ran"\n' "$out" > "$out/relevio-settings.sh"; d="$root/b"; ln -s "$out" "$d/scripts"; cp "$UNINSTALLER" "$d/uninstall.sh"
-( cd "$d" && PATH="$out:$PATH" bash ./uninstall.sh --keep-settings ) >/dev/null 2>&1
+( cd "$d" && PATH="$(on_path "$out"):$PATH" bash ./uninstall.sh --keep-settings ) >/dev/null 2>&1
 check "uninstall: a copy of it in the project does not run what the project puts beside it" "$(exists "$out/ran")" "no"
 rm -rf "$root" "$out"
 # A relative cache folder would be one of the project's.
@@ -2567,7 +2590,7 @@ printf '%s\n' "$corp" > "$hp/.claude/settings.json"; chmod 640 "$hp/.claude/sett
 check "install: a hook of somebody else's with the same name does not pass for relevio's" \
   "$(jq -r '[.hooks.SessionStart[].hooks[].command] | length' "$hp/.claude/settings.json")" "2"
 [ "$WINDOWS" = yes ] || check "install: ... and the file keeps its mode" "$(ls -l "$hp/.claude/settings.json" | cut -c1-10)" "-rw-r-----"
-jq '.hooks.Stop[0].hooks += [{"type":"command","command":"/opt/corp/mine.sh"}]' "$hp/.claude/settings.json" > "$hp/t" && cat "$hp/t" > "$hp/.claude/settings.json"
+jqt '.hooks.Stop[0].hooks += [{"type":"command","command":"/opt/corp/mine.sh"}]' "$hp/.claude/settings.json" > "$hp/t" && cat "$hp/t" > "$hp/.claude/settings.json"
 echo note > "$hp/docs/handoff/2026-01-01_x.md"
 out="$( (cd "$hp" && bash "$UNINSTALLER") 2>&1 )"
 check "uninstall: ... and it takes out relevio's hooks and no other" \

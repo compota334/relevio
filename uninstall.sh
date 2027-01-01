@@ -77,6 +77,10 @@ must_write() {
   [ -z "$why" ] || BLOCKED="$BLOCKED
          $1 ($why)"
 }
+# jq with its text as it is written. Git Bash on Windows takes what looks like a path in an
+# argument, as the /.claude/hooks/ of a hook's command, for one of its own, and puts
+# "C:/Program Files/Git" before it. The file comes by the input: its name is not translated then.
+jq_text() { MSYS2_ARG_CONV_EXCL='*' jq "$@"; }
 # One JSON object and nothing else: with a comment in it, jq cannot read the file.
 json_object() { [ -f "$1" ] && jq -es 'length == 1 and (.[0] | type == "object")' "$1" >/dev/null 2>&1; }
 # Puts the content of $2 in $1, whole or not at all. A file that was there keeps its mode.
@@ -106,11 +110,12 @@ save_copy() {
   info "saved: $copy ($1 as it was, in case you had written something in it)"
 }
 # ours: a command that is only a hook of relevio, in the ways that people write it. names:
-# one that runs it in any other way, which only its author can take apart. One of somebody
+# one that runs it in any other way (up to 0.33, on Windows, a folder of Git's went in the
+# middle, and the hook never ran: that one is relevio's too), which only its author can take apart. One of somebody
 # else's can have the same file name in another folder.
 HOOK_JQ='def file($script): "\\.claude/hooks/" + ($script | gsub("\\."; "\\."));
   def text: .command // "" | tostring;
-  def ours($script): text | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?" + file($script) + "\"?$");
+  def ours($script): text | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?([A-Za-z]:/[^\"]*)?/|\\./)?" + file($script) + "\"?$");
   def names($script): text | test("CLAUDE_PROJECT_DIR[^/]*/" + file($script) + "($|[^A-Za-z0-9._-])")
     or contains($ENV.PWD + "/.claude/hooks/" + $script) or test("(^|[ \"\u0027])(\\./)?" + file($script) + "($|[^A-Za-z0-9._-])");'
 # A settings file with nothing in it is what Claude Code takes for no settings.
@@ -293,7 +298,7 @@ trap 'rm -f "$CLEAN"; [ -z "$OWN_TMP" ] || rm -rf "$OWN_TMP"' EXIT
 # Drop relevio's hooks and only them: an entry can hold others. Then prune what that left
 # empty, and nothing that was empty already.
 without_hooks() {
-  json_object "$1" && jq --arg own "$OWN_HOOKS" "$HOOK_JQ"'
+  json_object "$1" && jq_text --arg own "$OWN_HOOKS" "$HOOK_JQ"'
     def drop($ev; $script):
       if ($own | contains(" " + $script + " ")) then .
       elif (.hooks[$ev] | type) == "array" and any(.hooks[$ev][].hooks[]?; ours($script)) then
@@ -305,7 +310,7 @@ without_hooks() {
     | drop("SessionEnd"; "session-end.sh")
     | drop("Stop"; "turn-end.sh")
     | if .hooks == {} then del(.hooks) else . end
-  ' "$1" > "$CLEAN" 2>/dev/null
+  ' < "$1" > "$CLEAN" 2>/dev/null
 }
 names_hooks() { ! cmp -s <(jq -S . "$1") <(jq -S . "$CLEAN"); }
 CLEAN="$(mktemp)" REGISTERED=""
@@ -422,7 +427,7 @@ still_named() {
     [ -f "$f" ] && ! blank "$f" || continue
     for d in ${DELETE[@]+"${DELETE[@]}"}; do
       case "$d" in .claude/hooks/*) script="${d##*/}" ;; *) continue ;; esac
-      if jq -e --arg script "$script" "$HOOK_JQ"' any(.hooks[]?[]?.hooks[]?; names($script))' "$f" >/dev/null 2>&1; then
+      if jq_text -e --arg script "$script" "$HOOK_JQ"' any(.hooks[]?[]?.hooks[]?; names($script))' < "$f" >/dev/null 2>&1; then
         info "NOTE: $f still runs .claude/hooks/$script, in a command that is not written as relevio
         does, so it was left. That file is gone: take the command out, or Claude Code shows an error"
       fi

@@ -132,6 +132,10 @@ must_write() {
   [ -z "$why" ] || BLOCKED="$BLOCKED
          $1 ($why)"
 }
+# jq with its text as it is written. Git Bash on Windows takes what looks like a path in an
+# argument, as the /.claude/hooks/ of a hook's command, for one of its own, and puts
+# "C:/Program Files/Git" before it. The file comes by the input: its name is not translated then.
+jq_text() { MSYS2_ARG_CONV_EXCL='*' jq "$@"; }
 # One JSON object and nothing else: with a comment in it, jq cannot read the file.
 json_object() { [ -f "$1" ] && jq -es 'length == 1 and (.[0] | type == "object")' "$1" >/dev/null 2>&1; }
 # Puts the content of $2 in $1, whole or not at all. A file that was there keeps its mode.
@@ -161,11 +165,12 @@ save_copy() {
   info "saved: $copy ($1 as it was, in case you had written something in it)"
 }
 # ours: a command that is only a hook of relevio, in the ways that people write it. names:
-# one that runs it in any other way, which only its author can take apart. One of somebody
+# one that runs it in any other way (up to 0.33, on Windows, a folder of Git's went in the
+# middle, and the hook never ran: that one is relevio's too), which only its author can take apart. One of somebody
 # else's can have the same file name in another folder.
 HOOK_JQ='def file($script): "\\.claude/hooks/" + ($script | gsub("\\."; "\\."));
   def text: .command // "" | tostring;
-  def ours($script): text | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?" + file($script) + "\"?$");
+  def ours($script): text | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?([A-Za-z]:/[^\"]*)?/|\\./)?" + file($script) + "\"?$");
   def names($script): text | test("CLAUDE_PROJECT_DIR[^/]*/" + file($script) + "($|[^A-Za-z0-9._-])")
     or contains($ENV.PWD + "/.claude/hooks/" + $script) or test("(^|[ \"\u0027])(\\./)?" + file($script) + "($|[^A-Za-z0-9._-])");'
 # A settings file with nothing in it is what Claude Code takes for no settings.
@@ -365,7 +370,7 @@ SETTINGS=".claude/settings.json"
 registered() { # also in the file that is only this person's
   local f
   for f in "$SETTINGS" .claude/settings.local.json; do
-    if [ -f "$f" ] && jq -e --arg ev "$1" --arg script "$2" "$HOOK_JQ"' any(.hooks[$ev][]?.hooks[]?; names($script))' "$f" >/dev/null 2>&1; then return 0; fi
+    if [ -f "$f" ] && jq_text -e --arg ev "$1" --arg script "$2" "$HOOK_JQ"' any(.hooks[$ev][]?.hooks[]?; names($script))' < "$f" >/dev/null 2>&1; then return 0; fi
   done
   return 1
 }
@@ -436,17 +441,18 @@ register_hook() {
     info "unchanged: $SETTINGS ($event already registered)"
     return 0
   fi
-  entry=$(jq -nc --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$script" \
+  entry=$(jq_text -nc --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$script" \
     '{"matcher":"*","hooks":[{"type":"command","command":$cmd}]}')
   local tmp; tmp="$(mktemp)"
   if [ ! -f "$SETTINGS" ] || blank "$SETTINGS"; then
-    jq -n --arg ev "$event" --argjson e "$entry" '{"hooks":{($ev):[$e]}}' > "$tmp"
+    jq_text -n --arg ev "$event" --argjson e "$entry" '{"hooks":{($ev):[$e]}}' > "$tmp"
     replace_file "$SETTINGS" "$tmp"
     info "installed: $SETTINGS ($event registered)"
     return 0
   fi
-  jq --arg ev "$event" --argjson e "$entry" \
-     '.hooks[$ev] = ((.hooks[$ev] // []) + [$e])' "$SETTINGS" > "$tmp"
+  # Nothing that runs is registered, so what is ours here is the one that never ran.
+  jq_text --arg ev "$event" --arg script "$script" --argjson e "$entry" "$HOOK_JQ"'
+     .hooks[$ev] = ([(.hooks[$ev] // [])[] | if any(.hooks[]?; ours($script)) then .hooks |= map(select(ours($script) | not)) | select(.hooks != []) else . end] + [$e])' < "$SETTINGS" > "$tmp"
   replace_file "$SETTINGS" "$tmp"
   info "updated: $SETTINGS ($event registered, existing settings preserved)"
 }
