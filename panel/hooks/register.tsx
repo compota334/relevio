@@ -13,6 +13,8 @@ const BAR = 12 // cells of a progress bar
 // The person reads the panel, decides and closes it: it asks for all the room, and the surface gives what it can
 // spare (up to 45% of the columns beside the chat; above the prompt, what the layout leaves).
 const ROOM = 1000
+const VIEW_KEYS = 'abcdefgh' // one letter for each view
+const MORE_KEY = 'm'
 const nothing: Shown = { panel: null, problem: '' }
 const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-1' })
 const view = atom({ plugin: 'relevio-panel', key: 'view' } as const, 0, { shape: 'view-1' })
@@ -101,7 +103,7 @@ export const register: Register = on => {
   on('command.run', { command: PANE }, async $ => {
     await update($, isWanted, () => true)
     await measure($)
-    const opened = await $.ui.open({ id: PANE, title: 'relevio', rows: ROOM, columns: ROOM })
+    const opened = await $.ui.open({ id: PANE, title: 'relevio', rows: ROOM, columns: ROOM, focus: true, closeOnEscape: true })
     if (opened.isPlaced) return { text: 'relevio ✓' }
     await update($, isWanted, () => false)
     // Where no pane can be drawn, the same content goes in the chat.
@@ -144,9 +146,11 @@ export const register: Register = on => {
     const isTerminal = e.surface === 'terminal'
     // A filled chip on the terminal; elsewhere the surface's own button.
     const look = (isMain: boolean) => (isTerminal ? { plain: true as const } : { variant: isMain ? ('primary' as const) : ('secondary' as const) })
-    const chip = (label: string, isMain: boolean) =>
+    // Where the layout takes no clicks, a key presses the button: it is written before the label, on the terminal.
+    let digit = 0
+    const chip = (label: string, isMain: boolean, key = '') =>
       isTerminal ? (
-        <Text backgroundColor={isMain ? ACCENT : TAG} color={isMain ? ON_ACCENT : ON_TAG} weight="semibold">{` ${label} `}</Text>
+        <Text backgroundColor={isMain ? ACCENT : TAG} color={isMain ? ON_ACCENT : ON_TAG} weight="semibold">{key === '' ? ` ${label} ` : ` ${key} ${label} `}</Text>
       ) : (
         label
       )
@@ -170,15 +174,20 @@ export const register: Register = on => {
                   <Text weight="semibold">{question.text}</Text>
                   {question.detail !== '' && <Text dimColor>{question.detail}</Text>}
                   <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-                    {question.answers.map((one, i) => (
-                      <Button
-                        key={`${key}-${n}-${i}`}
-                        {...look(i === 0)}
-                        onPress={() => answer($, `${question.text} ${one}`)}
-                      >
-                        {chip(one, i === 0)}
-                      </Button>
-                    ))}
+                    {question.answers.map((one, i) => {
+                      // The nine digits go to the first nine answers of the view.
+                      const hotkey = ++digit <= 9 ? String(digit) : undefined
+                      return (
+                        <Button
+                          key={`${key}-${n}-${i}`}
+                          {...look(i === 0)}
+                          {...(hotkey ? { hotkey } : {})}
+                          onPress={() => answer($, `${question.text} ${one}`)}
+                        >
+                          {chip(one, i === 0, hotkey)}
+                        </Button>
+                      )
+                    })}
                   </Box>
                 </Box>
               ))}
@@ -263,9 +272,10 @@ export const register: Register = on => {
         <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
           {panel.views.map((one, n) => {
             const label = one.waiting > 0 ? `${one.title} ${one.waiting}` : one.title
+            const hotkey = VIEW_KEYS[n]
             return (
-              <Button key={`view-${n}`} {...look(n === at)} onPress={() => update($, view, () => n)}>
-                {n === at ? chip(label, true) : isTerminal ? <Text dimColor>{` ${label} `}</Text> : label}
+              <Button key={`view-${n}`} {...look(n === at)} {...(hotkey ? { hotkey } : {})} onPress={() => update($, view, () => n)}>
+                {n === at ? chip(label, true, hotkey) : isTerminal ? <Text dimColor>{hotkey ? ` ${hotkey} ${label} ` : ` ${label} `}</Text> : label}
               </Button>
             )
           })}
@@ -296,8 +306,8 @@ export const register: Register = on => {
         <Box flexDirection="row" columnGap={1}>
           <Text dimColor>{` ${panel.age}`}</Text>
           {(hidden > 0 || (isSmall && at === 0 && !isShort)) && (
-            <Button key="full" {...look(false)} onPress={() => update($, full, was => !was)}>
-              {chip(isShort ? panel.seeMore.replace('%d', String(hidden)) : panel.seeLess, false)}
+            <Button key="full" {...look(false)} hotkey={MORE_KEY} onPress={() => update($, full, was => !was)}>
+              {chip(isShort ? panel.seeMore.replace('%d', String(hidden)) : panel.seeLess, false, MORE_KEY)}
             </Button>
           )}
         </Box>
