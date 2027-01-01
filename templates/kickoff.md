@@ -64,7 +64,8 @@ what git already knows.
      line each. Find out what each one is (the handoff should say; `ps` shows it,
      but never repeat its arguments, which can hold a password). Leave it running
      and follow it if the handoff says so; stop it if the handoff says it can be
-     stopped, or if the user agrees. Never stop one you cannot identify.
+     stopped, or if the user agrees. Never stop one you cannot identify. If it says
+     that a window is still open, always ask first.
    - `FORK`: two real ways to go on, the first with its own handoff under it.
      No `FORK`, no question about the branch.
    - `NOTICE`: something is wrong. One line each to the user.
