@@ -928,6 +928,8 @@ check "foreign host: core never speaks of closing" \
 # to end a session on a hunch, so the ownership rule has to survive here too.
 check "foreign host: core still says ending the session is not the agent's call" \
   "$(contains "$out" 'NOT YOUR CALL')" "yes"
+check "session-start: work of its own is not hidden from the user in a subagent" \
+  "$(contains "$out" 'goes in a session they see in their list')" "yes"
 n=$(printf '%s' "$out" | wc -c)
 check "foreign host: core fits the injection budget ($n <= $INJECT_BUDGET)" \
   "$([ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"

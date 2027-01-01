@@ -102,6 +102,12 @@ they do NOT interfere:
   main agent gets every warning on its own next tool call and a subagent will
   never try to close your session. If the main agent ends its turn without
   another tool call, the warning waits for the first one of the next turn.
+- **Work the user should see is not a subagent.** A subagent is hidden inside the
+  chat that launched it, and ends with it. So an agent you ask for, or work that
+  is a task of its own, goes in a session of its own, in your list, where you can
+  open it, talk to it and stop it (where the host lets an agent start one, as the
+  desktop app does; elsewhere the agent tells you that you will not see it).
+  Subagents are for short help within one answer, and the agent says so first.
 - **Agents are closed before the session is.** One left running after the
   close-out has nobody in charge of it. `/handoff` and the 80% and 85% messages
   have the main agent save and check each one's work, then stop it, before the
