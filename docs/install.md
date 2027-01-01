@@ -77,7 +77,12 @@ By default the installed files are left for you to commit (shared:
 every dev's agent follows the same rules and the handoff history is shared).
 Working solo, or don't want the methodology in the repo? Add `--private`:
 it also writes a marked block to `.gitignore` so `.claude/` and
-`docs/handoff/` stay local.
+`docs/handoff/` stay local. It checks with git that they do, and fails if another rule of your
+`.gitignore` shows them again.
+
+If the project already has a file of its own with the name of one of relevio's (say, your own
+`.claude/commands/handoff.md`), the installer names every one of them and stops before it changes
+anything. No option overwrites them: rename yours first.
 
 ### Several people in one repo, step by step
 
@@ -294,8 +299,10 @@ It asks you, in the terminal, if it puts Claude Code's settings back. Where nobo
 removes nothing until you say which: add `-s -- --restore-settings` or `-s -- --keep-settings`
 after `bash`. An install of 0.33 or older has to be updated first to restore them.
 
-It removes the hooks, the commands, the scripts, the settings entries and the private-mode
-`.gitignore` block, preserving everything else you had in those files (plus
+It removes the hooks, the commands, the scripts, the settings entries and relevio's own lines in
+`.gitignore`, preserving everything else you had in those files. A file is deleted only if its
+content is exactly what relevio installed, in this version or any older one. One that you changed,
+one of yours with the same name, or a link stays, and the uninstaller names it and says why (plus
 the legacy `relevio.md` of v0.18-0.19 installs, removed only when its title
 line proves it is relevio's). `docs/handoff/` is always KEPT: it is your
 project's history. So is `~/.relevio`, the encrypted archive and its keys,
@@ -304,4 +311,5 @@ shared by every project: delete it yourself only if you want it gone. The downlo
 answers, in `~/.claude/relevio.json`, stay, and so do `docs/STATE.md` (team mode) and relevio's keys in this
 clone's git configuration (`git config --local --remove-section relevio` takes them out). The
 uninstaller names each one. In a `--private` install the `docs/handoff/` line stays in `.gitignore`
-while the folder is there, so that your private handoffs are not committed by accident.
+while the folder is there, so that your private handoffs are not committed by accident. The
+uninstaller asks git if it really ignores them, and warns you, with their names, if it does not.

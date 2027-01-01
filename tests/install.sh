@@ -1362,6 +1362,87 @@ check "uninstall: docs/handoff kept" \
   "$(yesno "$([ -d "$d/docs/handoff" ]; echo $?)")" "yes"
 rm -rf "$d"
 
+# --- Case 10b: private mode hides what it says, and uninstall exposes nothing ----
+ins() { ( cd "$d" && bash "$INSTALLER" "$@" 2>&1 ); }
+uni() { ( cd "$d" && bash "$UNINSTALLER" --keep-settings 2>&1 ); }
+seen() { git -C "$d" -c core.excludesFile= check-ignore -q --no-index "$1" && echo hidden || echo SEEN; }
+both() { echo "$(seen .claude/hooks/session-start.sh):$(seen docs/handoff/2026-01-01_x.md)"; }
+sum() { cksum < "$1"; }
+d="$(fixture '')"; printf 'node_modules/' > "$d/.gitignore"
+ins --private >/dev/null; uni >/dev/null
+check "private: an uninstall leaves the handoffs hidden, and .claude/ not" "$(both)" "SEEN:hidden"
+ins --private >/dev/null
+check "private: ... and a second install hides both again, in the same block" \
+  "$(both):$(grep -c 'private mode >>>' "$d/.gitignore"):$(head -n 1 "$d/.gitignore")" "hidden:hidden:1:node_modules/"
+before="$(sum "$d/.gitignore")"
+check "private: ... once, however many times it runs" \
+  "$(contains "$(ins --private)" 'unchanged: .gitignore'):$([ "$(sum "$d/.gitignore")" = "$before" ] && echo same)" "yes:same"
+printf '!.claude/\n' >> "$d/.gitignore"
+out="$(ins --private)"; rc=$?
+check "private: a rule that undoes it is an error, not a success" "$rc:$(contains "$out" 'NOT private')" "1:yes"
+rm -rf "$d"
+# Windows line endings, lines of the user's inside the block, and no final newline.
+S_GI='# >>> relevio private mode >>>'; E_GI='# <<< relevio private mode <<<'
+d="$(fixture '')"; ins >/dev/null; echo note > "$d/docs/handoff/2026-01-01_x.md"
+printf 'a\r\n%s\r\n.claude/\r\nmine.txt\r\ndocs/handoff/\r\n%s\r\nlast' "$S_GI" "$E_GI" > "$d/.gitignore"
+printf 'a\r\n%s\r\nmine.txt\r\ndocs/handoff/\r\n%s\r\nlast' "$S_GI" "$E_GI" > "$d/want"
+out="$(uni)"
+check "uninstall: a CRLF .gitignore loses relevio's line and not one byte more" \
+  "$(cmp -s "$d/.gitignore" "$d/want" && echo same):$(both):$(contains "$out" 'KEPT: the docs/handoff/ line')" "same:SEEN:hidden:yes"
+rm -rf "$d/docs/handoff"; uni >/dev/null; printf 'a\r\nmine.txt\r\nlast' > "$d/want"
+check "uninstall: ... and with the folder gone, the block goes and the user's line stays" "$(cmp -s "$d/.gitignore" "$d/want" && echo same)" "same"
+rm -rf "$d"
+d="$(fixture '')"; ins >/dev/null; echo note > "$d/docs/handoff/2026-01-01_x.md"
+printf '%s\n.claude/\n/docs/handoff/\n%s\n' "$S_GI" "$E_GI" > "$d/.gitignore"; out="$(uni)"
+check "uninstall: a docs/handoff/ line that the user edited still hides them" "$(seen docs/handoff/2026-01-01_x.md):$(contains "$out" 'WARNING')" "hidden:no"
+ins >/dev/null; printf '%s\n.claude/\ndocs/handoff/\nsecret.env\n.claude/\n' "$S_GI" > "$d/.gitignore"
+printf '%s\ndocs/handoff/\nsecret.env\n.claude/\n' "$S_GI" > "$d/want"; uni >/dev/null
+check "uninstall: with no end marker, what follows the block stays" "$(cmp -s "$d/.gitignore" "$d/want" && echo same)" "same"
+ins >/dev/null; printf '%s\n.claude/\n%s\n' "$S_GI" "$E_GI" > "$d/.gitignore"; out="$(uni)"
+check "uninstall: private handoffs that git can see are named, and never called private" \
+  "$(contains "$out" 'WARNING: docs/handoff/'):$(contains "$out" '  docs/handoff/2026-01-01_x.md'):$(contains "$out" 'KEPT: the docs')" "yes:yes:no"
+rm -rf "$d"
+
+# --- Case 10c: only relevio's own files are deleted or replaced --------------
+d="$(fixture '')"; mkdir -p "$d/.claude/hooks" "$d/.claude/commands"
+echo 'My own handoff.' > "$d/.claude/commands/handoff.md"; printf '#!/bin/sh\necho mine\n' > "$d/.claude/hooks/session-end.sh"
+for how in '' --update --force; do
+  # shellcheck disable=SC2086  # an empty option is none
+  out="$(ins $how)"; rc=$?
+  check "install${how:+ $how}: the user's files with relevio's names stop it, all named, with nothing installed" \
+    "$rc:$(contains "$out" 'commands/handoff.md'):$(contains "$out" 'hooks/session-end.sh'):$(cd "$d" && find .claude docs -type f 2>/dev/null | wc -l | tr -d ' ')" "1:yes:yes:2"
+done
+mv "$d/.claude/commands/handoff.md" "$d/mine.md"; mv "$d/.claude/hooks/session-end.sh" "$d/mine.sh"; ins >/dev/null
+mv "$d/mine.md" "$d/.claude/commands/handoff.md"; mv "$d/mine.sh" "$d/.claude/hooks/session-end.sh"
+echo 'And tell the team.' >> "$d/.claude/commands/kickoff.md"; echo mine > "$d/.claude/scripts/relevio-notes.sh"
+echo x > "$d/elsewhere"; rm "$d/.claude/commands/revisit.md"; ln -s ../../elsewhere "$d/.claude/commands/revisit.md"
+out="$(uni)"
+check "uninstall: it deletes only what relevio installed, and says why it keeps the rest" \
+  "$(cd "$d" && find .claude ! -type d | sort | tr '\n' ' '):$(grep -c 'KEPT: .claude.*not relevio' <<<"$out"):$(grep -c 'KEPT: .claude.*was changed' <<<"$out"):$(grep -c 'KEPT: .claude.*a link' <<<"$out"):$(cat "$d/elsewhere")" \
+  ".claude/commands/handoff.md .claude/commands/kickoff.md .claude/commands/revisit.md .claude/hooks/session-end.sh .claude/scripts/relevio-notes.sh .claude/settings.json :3:1:1:x"
+check "uninstall: ... and a hook of the user's with relevio's name stays registered, alone" \
+  "$(jq -c '.hooks | keys' "$d/.claude/settings.json")" '["SessionEnd"]'
+rm -rf "$d"
+d="$(fixture '')"; ins >/dev/null
+find "$d/.claude" -type f ! -name settings.json | while read -r f; do awk '{ printf "%s\r\n", $0 }' "$f" > "$d/t" && cat "$d/t" > "$f"; done; rm "$d/t"
+uni >/dev/null; check "uninstall: a checkout with Windows line endings goes whole" "$(exists "$d/.claude")" "no"
+rm -rf "$d"
+# The next update recognizes each of today's files by its first lines.
+eval "$(sed -n '/^carries_relevio() {/,/^}/p' "$INSTALLER")"
+check "install: every file it installs can be told to be relevio's" \
+  "$(for f in "$REPO"/templates/*.sh "$REPO"/templates/*.md "$REPO"/scripts/*; do carries_relevio "$f" || echo "$f"; done)" ""
+shared() { sed -n '/^# A link is usually/,/^lines_of() /p' "$1"; }
+check "install and uninstall: what they share is the same in both" \
+  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "4:same"
+# Versions with no list of what they installed: unstamped, the first stamps, relevio.md, bash, Go.
+for v in 81f5daf 8e858db b231419 v0.24.0 v0.25.4 v0.33.0; do
+  git -C "$REPO" cat-file -e "$v^{commit}" 2>/dev/null || { echo "  SKIP  uninstall: what $v installed (not in this clone)"; SKIPS=$((SKIPS + 1)); continue; }
+  old="$(mktemp -d)"; git -C "$REPO" archive "$v" | tar -xf - -C "$old"
+  d="$(fixture '')"; ( cd "$d" && bash "$old/install.sh" >/dev/null 2>&1 ); had="$(exists "$d/.claude/hooks/context-warn.sh")"; uni >/dev/null
+  check "uninstall: nothing that $v installed is left" "$had:$(cd "$d" && find .claude -type f ! -name settings.json 2>/dev/null)" "yes:"
+  rm -rf "$d" "$old"
+done
+
 # --- Case 11: the docs document what the agent receives ------------------
 # With relevio.md gone, the README section "What relevio says to the agent"
 # is the user-visible catalog of every injected message. If it disappears,
@@ -3574,7 +3655,7 @@ check "install: ... and still once after an update" \
 check "install: the next steps say how to set up the archive, in the user's own terminal" \
   "$(contains "$( (cd "$d19" && bash "$INSTALLER" --update) 2>&1)" 'relevio-archive.sh setup')" "yes"
 # The archive was bash until v0.26: an upgrade takes its parts away.
-for f in relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py; do echo old > "$d19/.claude/scripts/$f"; done
+for f in relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py; do echo '# relevio: old' > "$d19/.claude/scripts/$f"; done
 echo mine > "$d19/.claude/scripts/relevio-archive-notes.sh"
 out="$( (cd "$d19" && bash "$INSTALLER" --update) 2>&1)"
 check "install: an update removes the archive's old bash files, says so, and touches no other" \

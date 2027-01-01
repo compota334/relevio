@@ -55,7 +55,8 @@ Options:
 
 WHAT BELONGS TO WHOM: the hooks in .claude/hooks/, the slash commands in
 .claude/commands/ and the scripts in .claude/scripts/ are relevio's and are
-REPLACED whole on --update, so never write your own instructions in them. CLAUDE.md is yours and relevio does not
+REPLACED whole on --update, so never write your own instructions in them. A file
+of your own with the name of one of them stops the install instead. CLAUDE.md is yours and relevio does not
 touch it.
 
 Uninstall:
@@ -78,6 +79,22 @@ done
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "  $*"; }
+# A link is usually a dotfiles manager's, and its file is not in this project; one that
+# leads to a pipe would never finish reading.
+not_ordinary() { [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; }
+# The same function is in install.sh and uninstall.sh, which are downloaded alone. Every
+# version ever released opens its files with one of these lines.
+carries_relevio() {
+  case "$1" in
+    *.md) LC_ALL=C grep -qE '^(This command runs when the USER asks for it, or when a relevio message told|Write a handoff for the next agent, following the (relevio handoff|"Sessions and handoffs")|Open this session following the (relevio cycle|"Sessions and handoffs" convention)|Find an old session in the library and give back the exact command to reopen)' "$1" ;;
+    *) LC_ALL=C grep -qE '^(# relevio( v|: | archive: )|# claude-baton: |"""relevio: |[0-9a-f]{64}  relevio-)' <<<"$(head -n 3 "$1" | LC_ALL=C tr -d '\000')" ;;
+  esac
+}
+# Without the \r that a Windows checkout adds.
+sum_of() { LC_ALL=C tr -d '\r' < "$1" | if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
+# The numbers of the lines that are exactly $2, whatever their line ending. Files of the
+# user are cut and joined with head and tail, which keep every byte on every system.
+lines_of() { LC_ALL=C tr -d '\r\000' < "$1" | LC_ALL=C grep -nxE -- "$2" | cut -d: -f1 || true; }
 
 echo "relevio v${VERSION} installer"
 echo "Target project: $(pwd)"
@@ -90,9 +107,7 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "this directory is n
        The methodology relies on commits, pushes and handoff history.
        cd into your project, or run 'git init' first."
 
-# A link is usually a dotfiles manager's: writing would replace it with a plain file, and
-# one that leads to a pipe would never finish reading.
-if [ -L .claude/settings.json ] || { [ -e .claude/settings.json ] && [ ! -f .claude/settings.json ]; }; then
+if not_ordinary .claude/settings.json; then
   fail ".claude/settings.json is a link, or is not an ordinary file, so relevio does not write it.
        Nothing was installed. Put an ordinary file there, and run this again."
 fi
@@ -195,17 +210,49 @@ if [ -f "$(dirname "$TPL")/VERSION" ]; then
 fi
 echo
 
-# --- Helper: copy a template, refusing to clobber local edits ---------------
+# --- What is already there, looked at whole before the first change ---------
+INSTALLED=.claude/scripts/relevio-installed.txt   # what the uninstaller deletes by
+each_file() { # usage: each_file <function>, called with the source, the destination and the mode
+  local f
+  for f in "${STAMPED[@]}"; do "$1" "$TPL/$f" ".claude/hooks/$f" 755; done
+  for f in handoff.md kickoff.md revisit.md; do "$1" "$TPL/$f" ".claude/commands/$f" 644; done
+  for f in "${SCRIPTS[@]}"; do
+    if [ "$f" = relevio-checksums.txt ]; then "$1" "$SCR/$f" ".claude/scripts/$f" 644
+    else "$1" "$SCR/$f" ".claude/scripts/$f" 755; fi
+  done
+}
+FOREIGN="" OLDER=""
+look_at() {
+  if not_ordinary "$2"; then FOREIGN="$FOREIGN
+         $2 (a link, or not an ordinary file)"
+  elif [ ! -e "$2" ] || cmp -s "$1" "$2"; then return 0
+  elif ! carries_relevio "$2"; then FOREIGN="$FOREIGN
+         $2"
+  else OLDER="$OLDER
+         $2"; fi
+}
+each_file look_at
+if not_ordinary "$INSTALLED" || { [ -e "$INSTALLED" ] && ! carries_relevio "$INSTALLED"; }; then FOREIGN="$FOREIGN
+         $INSTALLED"; fi
+[ -z "$FOREIGN" ] || fail "relevio installs files with these names, and the ones here are not relevio's:$FOREIGN
+       Nothing was installed or changed. Rename or move them (and the lines of
+       .claude/settings.json that name them), then run this again. No option
+       overwrites them."
+[ -z "$OLDER" ] || [ "$UPDATE" -eq 1 ] || fail "these files of relevio are already here, and differ from this version's:$OLDER
+       Nothing was installed or changed. Re-run with --update to refresh them
+       (any edits you made to THESE files will be lost; your CLAUDE.md is not
+       affected)."
+sum_of "$TPL/handoff.md" >/dev/null 2>&1 || fail "sha256sum or shasum is needed. Nothing was installed."
+if [ "$PRIVATE" -eq 1 ] && not_ordinary .gitignore; then
+  fail ".gitignore is a link, or is not an ordinary file: git does not read it through a link, so
+       --private would hide nothing. Nothing was installed. Put an ordinary file there."
+fi
+
 install_file() {
   local src="$1" dest="$2" mode="$3"
   if [ -f "$dest" ] && cmp -s "$src" "$dest"; then
     info "unchanged: $dest"
     return 0
-  fi
-  if [ -f "$dest" ] && [ "$UPDATE" -ne 1 ]; then
-    fail "$dest already exists and differs from the template.
-       Re-run with --update to refresh it to this version (any local edits you
-       made to THIS file will be lost; your CLAUDE.md is not affected)."
   fi
   cp "$src" "$dest"
   chmod "$mode" "$dest"
@@ -213,21 +260,14 @@ install_file() {
 }
 
 # --- 1. The hooks and slash commands ----------------------------------------
-mkdir -p .claude/hooks .claude/commands
-install_file "$TPL/context-warn.sh" .claude/hooks/context-warn.sh 755
-install_file "$TPL/session-start.sh" .claude/hooks/session-start.sh 755
-install_file "$TPL/session-end.sh" .claude/hooks/session-end.sh 755
-install_file "$TPL/turn-end.sh" .claude/hooks/turn-end.sh 755
-install_file "$TPL/handoff.md" .claude/commands/handoff.md 644
-install_file "$TPL/kickoff.md" .claude/commands/kickoff.md 644
-install_file "$TPL/revisit.md" .claude/commands/revisit.md 644
-mkdir -p .claude/scripts
-for f in "${SCRIPTS[@]}"; do
-  mode=755; [ "$f" != relevio-checksums.txt ] || mode=644
-  install_file "$SCR/$f" ".claude/scripts/$f" "$mode"
-done
+mkdir -p .claude/hooks .claude/commands .claude/scripts
+# Written first: whatever a cut leaves half done can still be uninstalled.
+record() { echo "$(sum_of "$1")  $2"; }
+{ echo "# relevio: what it installed here. The uninstaller deletes only what still has this content."
+  each_file record; } > "$INSTALLED"
+each_file install_file
 for f in "${OLD_SCRIPTS[@]}"; do
-  [ -f ".claude/scripts/$f" ] || continue
+  [ -f ".claude/scripts/$f" ] && [ ! -L ".claude/scripts/$f" ] && carries_relevio ".claude/scripts/$f" || continue
   rm ".claude/scripts/$f"
   info "removed: .claude/scripts/$f (the relevio program does its work now)"
 done
@@ -410,16 +450,34 @@ fi
 # CLAUDE.md is deliberately NOT listed: it is yours, and whether it belongs in
 # the repo is your call, not relevio's.
 if [ "$PRIVATE" -eq 1 ]; then
-  if [ -f .gitignore ] && grep -qF "$GI_START" .gitignore; then
-    info "unchanged: .gitignore (private-mode block already present)"
+  # What git does is looked at, not the marker: an uninstall leaves the marker with only
+  # docs/handoff/ in it. Only this project's own rules count, not those of the computer.
+  hidden() { git -c core.excludesFile= check-ignore -q --no-index "$1"; }
+  missing=""
+  hidden .claude/hooks/session-start.sh || missing=".claude/
+"
+  hidden docs/handoff/2000-01-01_x.md || missing="${missing}docs/handoff/
+"
+  if [ -z "$missing" ]; then
+    info "unchanged: .gitignore (.claude/ and docs/handoff/ are already ignored)"
   else
-    { [ -f .gitignore ] && [ -s .gitignore ] && echo; cat <<EOF
-$GI_START
-.claude/
-docs/handoff/
-$GI_END
-EOF
-    } >> .gitignore
+    at=""; [ ! -f .gitignore ] || at="$(lines_of .gitignore "$GI_START")"; at="${at%%[!0-9]*}"
+    new="$(mktemp)"
+    if [ -n "$at" ]; then
+      { head -n "$at" .gitignore
+        [ -z "$(head -n "$at" .gitignore | tail -c 1)" ] || echo
+        printf '%s' "$missing"
+        tail -n "+$((at + 1))" .gitignore; } > "$new"
+    else
+      { [ ! -s .gitignore ] || { cat .gitignore; echo; }
+        printf '%s\n%s%s\n' "$GI_START" "$missing" "$GI_END"; } > "$new"
+    fi
+    cat "$new" > .gitignore; rm "$new"
+    hidden .claude/hooks/session-start.sh && hidden docs/handoff/2000-01-01_x.md \
+      || fail "relevio is installed, but NOT private: another line of .gitignore (one that starts
+       with !) makes git see .claude/ or docs/handoff/ again. Do not commit until you take
+       that line out. To see which one:
+         git check-ignore -v --no-index .claude/hooks/session-start.sh docs/handoff/2000-01-01_x.md"
     info "updated: .gitignore (private mode: .claude/ and docs/handoff/ ignored)"
   fi
   TRACKED="$(git ls-files .claude docs/handoff 2>/dev/null | head -1 || true)"
