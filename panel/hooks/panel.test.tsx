@@ -139,6 +139,17 @@ test('what goes wrong is said, and not drawn as an empty panel', async ($, on) =
   }
 })
 
+test('a relevio that sends no colors is said to be older, and nothing is drawn from it', async ($, on) => {
+  const { theme: _, ...old } = some
+  engine(on, { files: inProject, run: () => result(JSON.stringify(old)) })
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
+  await $.command.run(asked)
+  const ui = await $.ui.mount(pane('terminal', 30))
+  expect(await ui.find({ type: 'Text', text: /older than its panel/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Path/ })).toBeUndefined()
+  await ui.unmount()
+})
+
 test('where there is no pane, the chat gets the text without what is for the agent', async ($, on) => {
   const line = '-'.repeat(70)
   engine(on, { isPlaced: false, files: inProject, run: argv => (argv.includes('--json') ? result(JSON.stringify(some)) : result(`SHOW THE USER\n${line}\n╭─ Now\n${line}\n`)) })

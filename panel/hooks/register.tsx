@@ -15,6 +15,7 @@ const BAR = 12 // cells of a progress bar
 const ROOM = 1000
 const VIEW_KEYS = 'abcdefgh' // one letter for each view
 const MORE_KEY = 'm'
+const OLDER = 'relevio is not in this project, or it is older than its panel. Install or update it, and open a new session.'
 const FOLDED = 2 // sections of a small panel until the person asks for all
 const nothing: Shown = { panel: null, problem: '' }
 const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-1' })
@@ -29,7 +30,8 @@ const SIGN: Record<State, string> = { done: '✓', active: '●', blocked: '!', 
 
 // Where relevio is: where its session start wrote down, inside .git, which no branch can
 // change; else in the project.
-let found = '' // relevio's script, once it was found: each look would ask git and the disk for it again
+// relevio's script and the project it was found for: each look would ask git and the disk for it again.
+let found = { root: '', script: '' }
 async function script($: EngineInterface, root: string): Promise<string> {
   const git = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root })
   if (git.exitCode !== 0) throw new Error('This folder is not inside a git repository, and relevio works in one.')
@@ -40,18 +42,18 @@ async function script($: EngineInterface, root: string): Promise<string> {
   }
   const own = `${root}/.claude/scripts/relevio-panel.sh`
   if (await $.fs.exists(own)) return own
-  throw new Error('relevio is not in this project, or it is older than its panel. Install or update it, and open a new session.')
+  throw new Error(OLDER)
 }
 
 async function ask($: EngineInterface, ...args: string[]): Promise<string> {
   const root = await $.session.root()
-  found ||= await script($, root)
-  const ran = await $.process.run(['bash', found, ...args], {
+  if (found.root !== root || found.script === '') found = { root, script: await script($, root) }
+  const ran = await $.process.run(['bash', found.script, ...args], {
     cwd: root,
     env: { CLAUDE_CODE_SESSION_ID: await $.session.id() },
   })
   if (ran.exitCode !== 0) {
-    found = '' // it may have moved: an update, or another session's install
+    found = { root: '', script: '' } // it may have moved: an update, or another session's install
     throw new Error(ran.stderr.trim() || `relevio-panel.sh ended with ${ran.exitCode}`)
   }
   return ran.stdout
@@ -83,7 +85,9 @@ async function measure($: EngineInterface): Promise<void> {
       isAsked = false
       let now: Shown
       try {
-        now = { panel: JSON.parse(await ask($, '--json')) as Panel, problem: '' }
+        const panel = JSON.parse(await ask($, '--json')) as Panel
+        // An older relevio sends no colors: said here, and not found out while drawing.
+        now = panel.theme ? { panel, problem: '' } : { panel: null, problem: OLDER }
       } catch (error) {
         now = { panel: null, problem: said(error) }
       }
