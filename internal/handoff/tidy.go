@@ -526,7 +526,7 @@ func (r *repo) noteTidied(out *bufio.Writer, ids []string, answer string) error 
 
 // cutName keeps the start of a text of others, on one line.
 func cutName(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = strings.Join(base.Words(s), " ")
 	if letters := []rune(s); len(letters) > nameShow {
 		return string(letters[:nameShow-1]) + "…"
 	}
