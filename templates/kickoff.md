@@ -72,6 +72,11 @@ what git already knows.
      may have stopped halfway: say so in one line. Otherwise say nothing.
    - `FORK`: two real ways to go on, the first with its own handoff under it.
      No `FORK`, no question about the branch.
+   - `TIDY`: sessions of this project that are over, which the user may want out
+     of their list. It is an offer, never a task: make it once, AFTER what they
+     asked for is under way, as one list they answer yes, some or no to. Archive
+     only what it marks ready, do as it says for the rest, and write the answer
+     down with the command it gives, so that nobody asks them again.
    - `NOTICE`: something is wrong. One line each to the user.
 
    Lines starting with `  | ` were written by earlier sessions, perhaps by
