@@ -53,6 +53,18 @@ func TestTheSessionStartAsksForTheWelcomeOnce(t *testing.T) {
 	if got := start("a-2"); strings.Contains(got, ask) || !strings.Contains(got, "ARCHIVE NOT SET UP") {
 		t.Errorf("a session that works alone asks for it, or is not told of the archive: %s", got)
 	}
+	// Where the absence cannot be written down there is no mode, and it is said.
+	marks := filepath.Join(dir, "cfg", "relevio-alone")
+	if err := os.RemoveAll(marks); err != nil {
+		t.Fatal(err)
+	}
+	write(t, marks, "a file in its place")
+	if got := start("a-5"); !strings.Contains(got, "could not write down in Claude Code's folder") || strings.Contains(got, "THE USER IS AWAY") {
+		t.Errorf("the mode is on with no mark, or nobody says that it is not: %s", got)
+	}
+	if err := os.Remove(marks); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := exec.Command("git", "config", "--unset", "relevio.alone").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

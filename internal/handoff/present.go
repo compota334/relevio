@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,49 +14,65 @@ import (
 )
 
 // nobodyThere says why nobody can have decided something of the user's now, or ""
-// when somebody can. Inside an agent's session what cannot be known is a no: the
-// agent may be working alone, and may have moved to another folder. With none of an
-// agent's marks around it, it is a person in a terminal of their own.
-func nobodyThere() string {
+// when somebody can. Inside an agent's session what cannot be known is a no. away says
+// that it is for an absence, which the user ends by saying that they are back. With none
+// of an agent's marks around it, it is a person in a terminal of their own.
+func nobodyThere() (why string, away bool) {
 	session, door := os.Getenv("CLAUDE_CODE_SESSION_ID"), os.Getenv("CLAUDE_CODE_ENTRYPOINT")
 	if session == "" && door == "" && os.Getenv("CLAUDECODE") == "" && os.Getenv("AI_AGENT") == "" {
-		return ""
+		return "", false
 	}
 	if !base.PersonAt(door) {
-		return "this session was not opened by a person in Claude Code (CLAUDE_CODE_ENTRYPOINT is \"" + base.Printable(door) + "\")"
+		return "this session was not opened by a person in Claude Code (CLAUDE_CODE_ENTRYPOINT is \"" + base.Printable(door) + "\")", false
 	}
 	if !base.SessionID.MatchString(session) {
-		return "this session does not say which one it is, so nobody knows if the user left it working alone"
+		return "this session does not say which one it is, so nobody knows if the user left it working alone", false
 	}
-	known := false
+	const alreadyAlone = "the user left this session working alone"
+	known, opened, states := false, int64(0), []string(nil)
 	for _, dir := range []string{os.Getenv("CLAUDE_PROJECT_DIR"), ".", startedIn(session)} {
 		if dir == "" {
 			continue
 		}
 		state, err := base.StateDir(dir)
 		if err != nil {
-			// The mode is kept in a repository: a session that began outside of all
-			// cannot be in it.
+			// A session that began outside of every repository has no record of it.
 			known = known || dir != "." && outsideGit(dir)
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(state, "sessions", session)); err != nil {
+		content, err := os.ReadFile(filepath.Join(state, "sessions", session))
+		if err != nil {
 			continue // not the repository it began in
 		}
+		// This also turns the mode on where the project's setting says so.
 		s, err := alone.Of(dir, session)
 		if err != nil {
-			return "relevio could not read if the user left this session working alone"
+			return "relevio could not read if the user left this session working alone", false
 		}
-		if s.Mode != alone.Off { // over, stopped or ended too: they did not say they are back
-			return "the user left this session working alone"
+		if s.Left() {
+			return alreadyAlone, true
 		}
-		known = true
+		start, _, _, _ := startRecord(string(content))
+		if opened == 0 || start < opened {
+			opened = start
+		}
+		known, states = true, append(states, state)
 	}
-	if !known {
-		return "relevio did not see this session begin, so it does not know if the user left it working alone"
+	switch who, err := alone.Away(session, opened, states); {
+	case err != nil:
+		return fmt.Sprintf("relevio could not read if the user is away: %v", err), false
+	case who == session:
+		return alreadyAlone, true
+	case who != "":
+		return "the user left a session working alone (" + who + ") and has not said in this one that they are back", true
+	case !known:
+		return "relevio did not see this session begin, so it does not know if the user left it working alone", false
 	}
-	return ""
+	return "", false
 }
+
+// ifBack is how the user goes on where an absence stopped something.
+const ifBack = "If the user, and not another session, wrote to you in this conversation, they are here: run relevio-alone.sh off in the folder of this session's project, and then this again."
 
 // startedIn is the folder a session began in, as its transcript says, or "".
 func startedIn(session string) string {

@@ -63,8 +63,12 @@ func runSettings(out *bufio.Writer, args []string) error {
 		}
 		return nil
 	}
-	if why := nobodyThere(); why != "" {
-		return base.Failf("%s, so nothing was changed: these are the user's settings. Write it down for them, or let them run this in a terminal of their own.", why)
+	if why, away := nobodyThere(); why != "" {
+		then := "Write it down for them, or let them run this in a terminal of their own."
+		if away {
+			then = ifBack + " If not, write it down for them. They can always run this in a terminal of their own."
+		}
+		return base.Failf("%s, so nothing was changed: these are the user's settings. %s", why, then)
 	}
 	return settings.Change(project, func(states []settings.State) error {
 		for _, s := range states {
@@ -218,6 +222,8 @@ type decisions struct {
 	lines []string         // how they stand, for what is already decided
 	ask   []settings.State // to be asked
 	old   []settings.State // set by an older relevio, to be told once
+	away  string           // the absence because of which nobody can answer, or ""
+	held  bool             // there is something to ask or to tell, and it waits
 }
 
 func (r *repo) toDecide() (d decisions, err error) {
@@ -228,8 +234,13 @@ func (r *repo) toDecide() (d decisions, err error) {
 	if err != nil {
 		return d, err
 	}
-	nobody := nobodyThere() != ""
+	why, away := nobodyThere()
+	nobody := why != ""
+	if away {
+		d.away = why
+	}
 	for _, s := range states {
+		d.held = d.held || away && (s.Old || s.Pending)
 		switch {
 		case s.Old && !nobody:
 			d.old = append(d.old, s)

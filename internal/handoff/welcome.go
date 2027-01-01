@@ -42,6 +42,11 @@ func runWelcome(out *bufio.Writer, args []string) error {
 		if kind == welcome.Nothing && wrong != nil {
 			return wrong
 		}
+		// Shown now, it would count as seen, and the questions would never come up.
+		if decide.away != "" && (kind != welcome.Nothing || decide.held) {
+			fmt.Fprintf(out, "relevio-welcome: it waits for the user: %s. %s If not, say nothing about it and go on.\n", decide.away, ifBack)
+			return nil
+		}
 		if kind == welcome.Nothing && len(decide.old) == 0 {
 			out.WriteString("relevio-welcome: the user was already shown this version. Say nothing about it.\n")
 			return nil
@@ -108,6 +113,9 @@ func runWelcome(out *bufio.Writer, args []string) error {
 	out.WriteString("----------------------------------------------------------------------\n")
 	if len(decide.ask) > 0 {
 		out.WriteString(strings.ReplaceAll(text("welcome-ask.txt"), "{scripts}", base.ScriptsDir()))
+	}
+	if decide.held {
+		fmt.Fprintf(out, "NOT ASKED HERE, what relevio has to ask about Claude Code's settings: %s. %s\n", decide.away, ifBack)
 	}
 	out.WriteString(strings.ReplaceAll(text("welcome-routes.txt"), "{scripts}", base.ScriptsDir()))
 	// Only what got out counts as shown.

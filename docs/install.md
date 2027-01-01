@@ -276,7 +276,8 @@ Claude Code runs nothing when a plugin is uninstalled, so the order matters:
    `relevio-settings.sh restore` after your yes.
 2. `claude plugin uninstall relevio@relevio`
 3. Close your open sessions, and delete what stays outside your projects:
-   `rm -rf ~/.cache/relevio ~/.claude/relevio.json` (its program, and your answers).
+   `rm -rf ~/.cache/relevio ~/.claude/relevio.json ~/.claude/relevio-alone` (its program, your answers, and
+   which sessions you left working alone).
 4. In each project, `rm -rf .git/relevio` (the index and the session records).
 
 If it is already uninstalled, take the lines out of `~/.claude/settings.json` by hand:
@@ -305,3 +306,4 @@ answers, in `~/.claude/relevio.json`, stay, and so do `docs/STATE.md` (team mode
 clone's git configuration (`git config --local --remove-section relevio` takes them out). The
 uninstaller names each one. In a `--private` install the `docs/handoff/` line stays in `.gitignore`
 while the folder is there, so that your private handoffs are not committed by accident.
+`~/.claude/relevio-alone/`, which says what sessions of any project you left working alone, stays too.

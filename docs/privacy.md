@@ -21,6 +21,7 @@ analytics. Its author receives nothing about you, your code or your conversation
 |---|---|---|
 | Handoffs, with your short name, the number of the session and your decisions in your own words, and `docs/STATE.md` | Your repository, with your commits | You delete them |
 | When each session began (about a month), whether it works alone and until when, and the index of handoffs | `.git/relevio/`, never committed | You delete the folder |
+| Which sessions you left working alone, until when and in which folder, and when you were back | `~/.claude/relevio-alone/` | A month after the conversation is deleted, or you delete the folder |
 | Its program, that you saw the welcome, and small marks for each session (days) | `~/.cache/relevio/` | You delete the folder |
 | Your answers about Claude Code's settings, and what those settings had before | `~/.claude/relevio.json` | You delete the file |
 | The encrypted copy (optional) | `~/.relevio/` | You delete it, or `relevio-archive.sh forget <id>` for one conversation. If you chose the keychain, its keys are there, and your cloud's key is in rclone's settings: delete those too |

@@ -100,7 +100,9 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	if _, err := set("no", "keep-conversations"); err == nil {
 		t.Error("a session whose time working alone is over decides for the user")
 	}
-	mode("off 1 2\n")
+	if got := output(runAlone, "off"); !strings.Contains(got, "OFF for this session") {
+		t.Fatal(got)
+	}
 	if _, err := os.Stat(user); err == nil {
 		t.Error("the settings were written before the user said yes")
 	}

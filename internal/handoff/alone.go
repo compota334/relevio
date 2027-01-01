@@ -58,6 +58,14 @@ func runAlone(out *bufio.Writer, args []string) error {
 	if session == "" {
 		return base.Failf("this host does not say which session this is: give the id of relevio's \"SESSION ID\" line, as in relevio-alone.sh %s <session-id>", do)
 	}
+	// The user can be back wherever the agent stands.
+	if do == "off" && !isRecorded(session) && (alone.Marked(session) || outsideGit(".")) {
+		if err := alone.Return(session); err != nil {
+			return base.Failf("the mode could not be written down: %v", err)
+		}
+		out.WriteString(alone.Text("off"))
+		return nil
+	}
 	s, err := alone.Of(".", session)
 	if err != nil {
 		return err
@@ -66,6 +74,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 		here, _ := os.Getwd()
 		return base.Failf("relevio has no record of this session in the repository of %s, so the mode would be read and kept where nobody looks. Run it from the folder of this session's project. If this is that folder, the session began before relevio could record it: a new one can work alone.", base.Printable(here))
 	}
+	never := !s.Left() && !alone.Marked(session)
 	switch do {
 	case "close":
 		if s.Mode == alone.Off || s.Mode == alone.Stopped {
@@ -112,6 +121,8 @@ func runAlone(out *bufio.Writer, args []string) error {
 		return inCharge(out, session)
 	case s.Mode == alone.Over, s.Mode == alone.Stopped:
 		out.WriteString(s.Text(s.Mode))
+	case do == "off" && never:
+		out.WriteString("relevio-alone: OFF for this session, which was not working alone. The user is here: go on with what you were doing for them.\n")
 	case do == "off":
 		out.WriteString(alone.Text("off"))
 	case s.Mode == alone.Ended:

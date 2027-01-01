@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
 )
 
@@ -91,6 +93,165 @@ func TestWhoCanDecideTheSettings(t *testing.T) {
 	transcript(filepath.Join(dir, "gone"))
 	try("it began in a folder that is gone", false)
 	_ = git
+}
+
+// The user is away from every folder at once, and comes back only by saying so. Each step
+// is a command as an agent or the user runs it, in the repository x, in y or in none.
+func TestAnAbsenceIsOfTheUserAndNotOfAFolder(t *testing.T) {
+	_, put := trustProject(t)
+	x, _ := os.Getwd()
+	dir := filepath.Dir(x)
+	y, none := filepath.Join(dir, "y"), filepath.Join(dir, "none")
+	if out, err := exec.Command("git", "init", "-q", y).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if err := os.Mkdir(none, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"CLAUDECODE", "AI_AGENT", "CLAUDE_PROJECT_DIR"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
+	t.Setenv("RELEVIO_MANAGED_DIR", filepath.Join(dir, "managed"))
+	cfg := filepath.Join(dir, "cfg")
+	now := time.Now().Unix()
+	as := func(session, where string) {
+		t.Helper()
+		t.Chdir(where)
+		t.Setenv("CLAUDE_CODE_SESSION_ID", session)
+		t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+		if session == "" {
+			t.Setenv("CLAUDE_CODE_ENTRYPOINT", "")
+		}
+	}
+	opens := func(session, where string, at int64) {
+		t.Helper()
+		put(filepath.Join(where, ".git", "relevio", "sessions", session), fmt.Sprint(at))
+		put(filepath.Join(cfg, "projects", "p", session+".jsonl"), fmt.Sprintf("{\"cwd\":%q}\n", filepath.ToSlash(where)))
+	}
+	run := func(want string, what func(*bufio.Writer, []string) error, args ...string) {
+		t.Helper()
+		if got := output(what, args...); !strings.Contains(got, want) {
+			t.Fatalf("%v: %s", args, got)
+		}
+	}
+	can := func(name string, want bool) {
+		t.Helper()
+		_ = os.Remove(filepath.Join(cfg, "settings.json"))
+		_ = os.Remove(filepath.Join(cfg, "relevio.json"))
+		got := output(runSettings, "yes", "keep-conversations")
+		_, err := os.Stat(filepath.Join(cfg, "settings.json"))
+		if (err == nil) != want || want == strings.Contains(got, "REFUSED") || !want && !strings.Contains(got, "relevio-alone.sh off") {
+			t.Errorf("%s: written %v, %s", name, err == nil, got)
+		}
+	}
+	clean := func() {
+		t.Helper()
+		t.Chdir(dir)
+		for _, old := range []string{cfg, filepath.Join(x, ".git", "relevio"), filepath.Join(y, ".git", "relevio")} {
+			if err := os.RemoveAll(old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	// C1: it began in x and was left alone in y.
+	opens("a", y, now-50)
+	opens("a", x, now-100)
+	as("a", y)
+	run("ON for", runAlone, "on")
+	as("a", x)
+	can("alone in y, from x", false)
+	run("the user left this session working alone", runSettings, "yes", "keep-conversations")
+	as("a", none)
+	can("... and from no repository", false)
+	as("", y)
+	run("STOPPED", runAlone, "stop")
+	as("a", x)
+	can("stopped in y, from x", false)
+	run("The user is back", runAlone, "off")
+	can("back", true)
+	as("a", y)
+	can("back, and it was turned off in y too", true)
+	run("off for this session", runAlone, "status")
+
+	// C2: it put its work away, and its last turn is over.
+	clean()
+	opens("a", x, now-100)
+	as("a", x)
+	run("ON for", runAlone, "on")
+	s, err := alone.Of(".", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Mode = alone.Ended
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	can("ended", false)
+	if err := s.LastTurn(); err != nil {
+		t.Fatal(err)
+	}
+	can("its last turn is over", false)
+
+	// C3: the next one, before its "on", wherever it was opened.
+	opens("b", x, now)
+	opens("c", y, now)
+	as("b", x)
+	can("the next one", false)
+	run("it waits for the user", runWelcome, "--due")
+	run("NOT ASKED HERE", runWelcome)
+	as("c", y)
+	can("the next one, in another repository", false)
+	as("", x)
+	run("STOPPED", runAlone, "stop")
+	can("a person in a terminal", true)
+	as("b", x)
+	can("the next one, after a stop", false)
+	run("was not working alone", runAlone, "off")
+	can("the user is in it", true)
+	run("QUESTION", runWelcome, "--due")
+	as("c", y)
+	can("and not in the other one", false)
+	// The absence ended, the user was back after it, and this session opened later.
+	opens("d", y, now+1000)
+	as("d", y)
+	can("a new session, long after", true)
+	opens("e", x, now+1000)
+	as("e", x)
+	run("ON for", runAlone, "on")
+	as("d", y)
+	can("the user left again", false)
+	as("b", x)
+	can("... and an off from before that says nothing", false)
+
+	// A session outside of every repository has a way back too.
+	put(filepath.Join(cfg, "projects", "p", "f.jsonl"), fmt.Sprintf("{\"cwd\":%q}\n", filepath.ToSlash(none)))
+	as("f", none)
+	can("outside", false)
+	run("OFF for", runAlone, "off")
+	can("outside, and back", true)
+
+	// Left by a relevio from before the marks.
+	clean()
+	opens("b", x, now)
+	put(filepath.Join(x, ".git", "relevio", "alone", "a"), fmt.Sprintf("done %d %d 0", now-9, now+3600))
+	as("b", x)
+	can("an absence with no mark", false)
+
+	// An absence that cannot be written down is no absence at all, and says so.
+	clean()
+	opens("a", x, now)
+	put(filepath.Join(cfg, "relevio-alone"), "a file in its place")
+	as("a", x)
+	run("could not write down in Claude Code's folder", runAlone, "on")
+	if s, err := alone.Of(".", "a"); err != nil || s.Mode != alone.Off {
+		t.Errorf("it works alone with no mark: %v %v", s.Mode, err)
+	}
+	if got := output(runSettings, "yes", "keep-conversations"); !strings.Contains(got, "could not read if the user is away") {
+		t.Errorf("marks that cannot be read: %s", got)
+	}
 }
 
 func TestTheAnswerSaysWhatIsReallySo(t *testing.T) {

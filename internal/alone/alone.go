@@ -208,8 +208,14 @@ func read(state, session string) State {
 	return s
 }
 
-// Save writes the state down.
+// Save writes the state down, and first, for a session left alone, its mark in the user's
+// folder: if that fails there is no mode either, and not a mode that nobody can see.
 func (s State) Save() error {
+	if s.Left() {
+		if err := s.mark().put(); err != nil {
+			return fmt.Errorf("%w: %v", ErrUnmarked, err)
+		}
+	}
 	mode := s.Mode
 	switch {
 	case mode == Over, mode == Stopped:
@@ -232,6 +238,13 @@ func (s *State) TurnOff(dir string) error {
 	if err != nil {
 		return err
 	}
+	if err := s.turnOff(state); err != nil {
+		return err
+	}
+	return Return(s.Session)
+}
+
+func (s *State) turnOff(state string) error {
 	s.Mode, s.kept, s.done, s.stopped, s.Seen = Off, true, false, false, ""
 	if err := s.Save(); err != nil {
 		return err
@@ -343,7 +356,7 @@ func others(state, me string) []State {
 		if e.Name() == me || !base.SessionID.MatchString(e.Name()) {
 			continue
 		}
-		if s := read(state, e.Name()); s.Mode != Off || s.done {
+		if s := read(state, e.Name()); s.Left() {
 			all = append(all, s)
 		}
 	}
@@ -391,7 +404,13 @@ func Stop(dir string) error {
 		return err
 	}
 	count, _ := stops(state)
-	return base.ReplaceWith(stopFile(state), 0o644, []byte(fmt.Sprintf("%d %d\n", count+1, time.Now().Unix())))
+	if err := base.ReplaceWith(stopFile(state), 0o644, []byte(fmt.Sprintf("%d %d\n", count+1, time.Now().Unix()))); err != nil {
+		return err
+	}
+	for _, s := range others(state, "") {
+		_ = s.mark().put() // only says that it ended sooner: without it, it counts for longer
+	}
+	return nil
 }
 
 // ParseLimit reads what the user said: "3h" or "90m" for how long, "09:00" (the next

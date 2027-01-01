@@ -162,7 +162,7 @@ through the agent, because that is where you are:
 
 The agent takes it from `relevio-welcome.sh`, which looks up what is on each time. That it
 was shown is written down in the clone, inside `.git`, and in relevio's cache folder on this
-computer. A session that works alone does not show it: it waits for you.
+computer. While you are away no session shows it: it waits for you.
 
 ### When you leave it working alone
 
@@ -212,8 +212,11 @@ is running ends, whether the agent wants to or not, and again if a clock wakes i
 already running in the background is not killed. The full path is in the notice you see when the
 mode begins. Closing the session's window always works too.
 
-When you write again, the agent turns it off and shows you what it did and the questions
-together. For every session of a project to start this way:
+When you write again, the agent turns it off, from whatever folder it stands in, and shows you what it
+did and the questions together. That you are away is also written in Claude Code's folder, in
+`relevio-alone/`, one small file for each session, because it [counts in every
+project](#claude-codes-settings-only-if-you-say-yes). If it cannot be written, the mode is not turned on
+and you are told. A file goes when its conversation no longer exists and it is over a month old. For every session of a project to start this way:
 `git config relevio.alone true`. Each one then has 12 hours, or what is left to one that is already
 working alone. A session that starts when that time is over begins a new one, because the setting
 is your standing order.
@@ -350,9 +353,17 @@ say yes to one and no to the other.
   before. A no is not asked again. If you do not answer, nothing changes, and the question comes
   back only with the next thing relevio has to show you: another project, or an update.
 - **Nobody there, nothing asked and nothing written.** Inside an agent's session relevio writes only if
-  a person opened it (the terminal, VS Code or the desktop app, by `CLAUDE_CODE_ENTRYPOINT`) and did not
-  leave it working alone, from whatever folder it runs. If that cannot be known, the answer is no. You can
-  always run the command yourself, in a terminal of your own.
+  a person opened it (the terminal, VS Code or the desktop app, by `CLAUDE_CODE_ENTRYPOINT`) and you are
+  not away. You are away from every project at once, from when you leave a session working alone:
+  - that session writes nothing, from any folder, until it runs `off`: not when its time is over, nor when
+    it ended or you stopped it;
+  - no other session does either, because the first one may have opened it, in any project. Say in that
+    session that you are there: the agent runs `off` and goes on. A session that you open once the
+    absence ended and you were back (an `off`, in any session) does not need it.
+
+  If it cannot be known, the answer is no, and the message says what to do. You can always run the
+  command yourself, in a terminal of your own. This is a guard against mistakes, not a lock: what keeps an
+  agent from running `off` by itself, or from hiding whose session it is, is only its instructions.
 - **It says what is really so.** If a file with priority over yours says something else, it names that
   file and does not say "done".
 - **If you change a value by hand later,** that is your decision: relevio leaves it, also when you undo the rest.
