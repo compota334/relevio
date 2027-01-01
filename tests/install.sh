@@ -3832,9 +3832,9 @@ ste init >/dev/null
 check "state: init writes it, and the opening shows it with what is missing" \
   "$(cd "$d" && bash .claude/scripts/relevio-open.sh --offline 2>&1 | grep -cE '^STATE|BEHIND|not filled in yet')" "6"
 check "handoff: the one that leads others passes them on before it closes, and the next one answers" \
-  "$(grep -c '^## Passing the control' "$REPO/templates/handoff.md" "$REPO/commands/handoff.md" | cut -d: -f2 | tr -d '\n'):$(grep -c 'passes you the control of others' "$REPO/templates/kickoff.md" "$REPO/commands/kickoff.md" | cut -d: -f2 | tr -d '\n')" "11:11"
+  "$(grep -hc '^## Passing the control' "$REPO/templates/handoff.md" "$REPO/commands/handoff.md" | tr -d '\r\n'):$(grep -hc 'passes you the control of others' "$REPO/templates/kickoff.md" "$REPO/commands/kickoff.md" | tr -d '\r\n')" "11:11"
 check "handoff: ... and keeps its clock until then, in the command and at the 80% mark" \
-  "$(grep -c 'keep the clock that watches them' "$REPO/templates/handoff.md" "$REPO/commands/handoff.md" | cut -d: -f2 | tr -d '\n'):$(grep -c '+ keepClock +' "$REPO/internal/hooks/meter.go")" "11:2"
+  "$(grep -hc 'keep the clock that watches them' "$REPO/templates/handoff.md" "$REPO/commands/handoff.md" | tr -d '\r\n'):$(grep -c '+ keepClock +' "$REPO/internal/hooks/meter.go")" "11:2"
 check "state: the commands say when to read it and when to write it" \
   "$(grep -c '`STATE`: where a project in team mode' "$REPO/templates/kickoff.md"):$(grep -c 'relevio-state.sh" check --closing' "$REPO/templates/handoff.md")" "1:1"
 rm -rf "$d"
