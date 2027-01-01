@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,9 +26,11 @@ type mark struct {
 	// at puts the marks in order. It is the time in seconds, or one more than the newest
 	// mark where the clock would say less, so a wrong clock never undoes an 'off'.
 	at    int64
+	when  int64 // the time it was, to compare with when a session opened
 	until int64 // the limit
 	// end is when an absence stops reaching the sessions it may have opened: its limit, or
-	// when it put its work away or was stopped.
+	// when it put its work away or was stopped. In one that was opened, when the user
+	// stopped the one that opened it, or 0.
 	end int64
 	of  string // away: the StateDir where it works alone. opened: the session that was alone
 }
@@ -75,14 +78,15 @@ func readMark(session string) (mark, error) {
 	if err != nil {
 		return mark{}, fmt.Errorf("%w: %v", ErrUnmarked, err)
 	}
-	f := append(strings.SplitN(strings.TrimRight(string(content), "\r\n"), " ", 5), "", "", "", "", "")
-	m := mark{session: session, kind: f[0], of: f[4]}
-	if m.kind != opened && m.kind != back {
-		m.kind = away
-	}
+	f := append(strings.SplitN(strings.TrimRight(string(content), "\r\n"), " ", 6), "", "", "", "", "", "")
+	m := mark{session: session, kind: f[0], of: f[5]}
 	m.at, _ = strconv.ParseInt(f[1], 10, 64)
-	m.until, _ = strconv.ParseInt(f[2], 10, 64)
-	m.end, _ = strconv.ParseInt(f[3], 10, 64)
+	m.when, _ = strconv.ParseInt(f[2], 10, 64)
+	m.until, _ = strconv.ParseInt(f[3], 10, 64)
+	m.end, _ = strconv.ParseInt(f[4], 10, 64)
+	if m.kind != away && m.kind != opened && m.kind != back || m.at == 0 || m.when == 0 {
+		return mark{session: session, kind: away, end: math.MaxInt64}, nil // only an 'off' ends it
+	}
 	return m, nil
 }
 
@@ -92,9 +96,9 @@ func (m mark) put() error {
 	if err != nil {
 		return err
 	}
-	goesOn := old.kind == away && m.kind == away
+	goesOn := old.at > 0 && old.kind == m.kind && m.kind != back
 	if goesOn {
-		if m.at = old.at; m == old {
+		if m.at, m.when = old.at, old.when; m == old {
 			return nil // at the end of each turn that only waits
 		}
 	}
@@ -103,12 +107,13 @@ func (m mark) put() error {
 		return err
 	}
 	if !goesOn {
-		m.at = time.Now().Unix()
+		m.when = time.Now().Unix()
+		m.at = m.when
 		for _, other := range all {
 			m.at = max(m.at, other.at+1)
 		}
 	}
-	line := strings.TrimRight(fmt.Sprintf("%s %d %d %d %s", m.kind, m.at, m.until, m.end, m.of), " ")
+	line := strings.TrimRight(fmt.Sprintf("%s %d %d %d %d %s", m.kind, m.at, m.when, m.until, m.end, m.of), " ")
 	if err := base.ReplaceWith(filepath.Join(marksDir(), m.session), 0o600, []byte(line+"\n")); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnmarked, err)
 	}
@@ -122,7 +127,7 @@ func (m mark) put() error {
 // closes the absences of others.
 func forget(all map[string]mark) {
 	const month = 30 * 24 * time.Hour
-	here := lastBack(all)
+	here := lastBack(all).at
 	var old []string
 	for id, m := range all {
 		info, err := os.Lstat(filepath.Join(marksDir(), id))
@@ -160,13 +165,14 @@ func forget(all map[string]mark) {
 	}
 }
 
-func lastBack(all map[string]mark) (at int64) {
+// lastBack is the newest 'off', or nothing.
+func lastBack(all map[string]mark) (last mark) {
 	for _, m := range all {
-		if m.kind == back {
-			at = max(at, m.at)
+		if m.kind == back && m.at > last.at {
+			last = m
 		}
 	}
-	return at
+	return last
 }
 
 // mark is what the user's folder says of a session that was left alone.
@@ -182,7 +188,7 @@ func (s State) mark() mark {
 	}
 	if s.stopped || s.Mode == Ended || s.done {
 		// It ended once: a later stop, or its last turn, does not make it last longer.
-		if old, err := readMark(s.Session); err == nil && old.kind == away {
+		if old, err := readMark(s.Session); err == nil && old.kind == away && old.of == base.Slash(state) {
 			end = min(end, old.end)
 		}
 	}
@@ -208,7 +214,7 @@ func Away(session string, start int64, states []string) (string, error) {
 	if all[session].kind == away {
 		return session, nil
 	}
-	if from := openers(all, session, start, states); len(from) > 0 {
+	if from := openers(all, session, start, states, true); len(from) > 0 {
 		return from[0].Session, nil
 	}
 	return "", nil
@@ -216,8 +222,10 @@ func Away(session string, start int64, states []string) (string, error) {
 
 // openers are the sessions left alone that may have opened this one: first the ones with
 // time left, and of those the one with most. An absence does not count after this one's own
-// 'off', nor if it ended, the user came back somewhere, and this session opened after that.
-func openers(all map[string]mark, session string, start int64, states []string) []State {
+// 'off', nor if it ended, the user came back somewhere, and this session opened after that
+// or from before it. One that was open already was not opened by it, so it takes no limit
+// from it. But while it lasts the user is away, which is what older asks for.
+func openers(all map[string]mark, session string, start int64, states []string, older bool) []State {
 	mine := all[session]
 	if mine.kind == opened {
 		// What was written when it opened, whatever became of the other since. Only in the
@@ -226,11 +234,20 @@ func openers(all map[string]mark, session string, start int64, states []string) 
 		if m := all[mine.of]; m.kind == away && m.at < mine.at {
 			from = m
 		}
-		return []State{from.left()}
+		s := from.left()
+		s.stopped = s.stopped || mine.end > 0
+		return []State{s}
 	}
-	here := lastBack(all)
+	here := lastBack(all).when
 	counts := func(m mark) bool {
-		return m.session != session && m.kind == away && !(mine.kind == back && mine.at > m.at) && !(here >= m.end && start > here)
+		if m.session == session || m.kind != away || mine.kind == back && mine.at > m.at {
+			return false
+		}
+		before := start > 0 && start < m.when
+		if here >= m.end && (before || start > here) {
+			return false
+		}
+		return older || !before
 	}
 	var from []State
 	for _, m := range all {
@@ -245,7 +262,7 @@ func openers(all map[string]mark, session string, start int64, states []string) 
 				continue
 			}
 			m := s.mark()
-			m.at = s.Since
+			m.at, m.when = s.Since, s.Since
 			if s.done {
 				m.end = s.Until // it does not say when it ended
 			}
@@ -279,7 +296,7 @@ func Opened(session string, start int64, states []string) error {
 	if _, known := all[session]; known {
 		return nil
 	}
-	if from := openers(all, session, start, states); len(from) > 0 {
+	if from := openers(all, session, start, states, false); len(from) > 0 {
 		return mark{session: session, kind: opened, until: from[0].Until, of: from[0].Session}.put()
 	}
 	return nil

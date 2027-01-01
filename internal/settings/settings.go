@@ -38,8 +38,8 @@ var (
 	// Whole is turning off the three automatic compactions: when the window fills,
 	// preparing that summary in the background, and after about an hour idle.
 	// /compact by hand still works. The first key decides: with it off, Claude Code does
-	// not do the other two, whatever they say (code.claude.com/docs/en/settings-reference
-	// and the program of 2.1.316, read 2027-01-01). They are set for the day it is on.
+	// not do the other two, whatever they say (the third, code.claude.com/docs/en/settings-reference;
+	// the second, its description in the program of 2.1.316; read 2027-01-01). They are set for the day it is on.
 	Whole = &Choice{"no-summaries", []string{"autoCompactEnabled", "precomputeCompactionEnabled", "idleCompaction"}, "false"}
 	// Choices are both, in the order they are asked.
 	Choices = []*Choice{Keep, Whole}
@@ -92,6 +92,7 @@ type answer struct {
 	Answer  string    `json:"answer"`
 	On      string    `json:"on"`
 	Changed []changed `json:"changed,omitempty"` // what to put back
+	Doing   bool      `json:"doing,omitempty"`   // a yes that was not seen to reach the settings
 	// Told are the places where an older version had set it, and the user knows: theirs,
 	// or a clone, by the folder that its worktrees share.
 	Told []string `json:"told,omitempty"`
@@ -217,6 +218,9 @@ func Look(project string) ([]State, error) {
 	var states []State
 	for _, c := range Choices {
 		a := record[c.Name]
+		if a.Doing && !c.all(user, c.serves) {
+			a = answer{Told: a.Told} // it was cut in between: to be asked again
+		}
 		s := State{Choice: c, Answer: a.Answer, On: base.Safe(a.On), changed: a.Changed, kept: a}
 		decides, at := c.keys[0], now.from[c.keys[0]]
 		v, _ := now.values.Get(decides)
@@ -352,9 +356,9 @@ func (s State) Apply() error {
 	for _, c := range s.changed {
 		was[c.Key] = c
 	}
-	written := false
+	written, done := false, answer{}
 	err := update(userFile(), func(o *Object) (bool, error) {
-		a, change := answer{Answer: Yes, On: today(), Told: s.kept.Told}, false
+		a, change := answer{Answer: Yes, On: today(), Told: s.kept.Told, Doing: true}, false
 		for _, key := range s.keys {
 			now, is := o.Get(key)
 			if s.serves(now) {
@@ -371,10 +375,14 @@ func (s State) Apply() error {
 			o.Set(key, json.RawMessage(s.to))
 		}
 		// Before the file: a power cut in between must not lose what was there.
-		written = true
+		written, done = true, a
 		return change, s.write(a)
 	})
-	if err != nil && written {
+	if err == nil {
+		done.Doing = false
+		return s.write(done)
+	}
+	if written {
 		err = errors.Join(err, s.write(s.kept))
 	}
 	return err
@@ -502,7 +510,7 @@ func update(file string, edit func(*Object) (bool, error)) error {
 		if change, err := edit(&o); err != nil || !change {
 			return err
 		}
-		err = base.ReplaceIf(file, mode, o.format(), func() bool {
+		err = base.ReplaceIf(file, mode, o.over(before), func() bool {
 			betweenReads()
 			now, _, err := readSettings(file)
 			return err == nil && bytes.Equal(now, before) && (now == nil) == (before == nil)

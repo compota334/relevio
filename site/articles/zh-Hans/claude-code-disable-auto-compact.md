@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md ca74cc852bbd. If they differ, the English one is right. -->
 ---
 title: "如何关闭 Claude Code 自动压缩 auto-compact（三项设置都要关）"
 published: false
@@ -23,7 +23,7 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/claude-code
 
 ## 为什么是三个键而不是一个
 
-你能搜到的回答大多只提 `autoCompactEnabled`。这样还有另外两种自动压缩在运行，而这三种默认全部开启：
+你能搜到的回答大多只提 `autoCompactEnabled`。在当前版本里，只关这一项就够了：关闭后，三种压缩 Claude Code 都不会做（我在 v2.1.316 上核实过）。我把另外两项也一起关掉，这样即使有人重新打开第一项，它们仍然是关闭的。这三种默认全部开启：
 
 - `autoCompactEnabled`：上下文窗口填满时总结对话。
 - `precomputeCompactionEnabled`：在用到之前，先在后台写好摘要。如果你见过“Compacted using a summary written while you were away”，说的就是它。

@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md ca74cc852bbd. If they differ, the English one is right. -->
 ---
 title: "Claude Codeの自動コンパクトをオフにする3つの設定"
 published: false
@@ -23,7 +23,7 @@ canonical_url: https://compota334.github.io/relevio/ja/articles/claude-code-disa
 
 ## キーが1つではなく3つある理由
 
-よく見かける回答の多くは、`autoCompactEnabled`に触れて終わりです。それでは、ほかの2つの自動コンパクトが動き続けます。そして3つとも、デフォルトでオンです。
+よく見かける回答の多くは、`autoCompactEnabled`に触れて終わりです。現在のバージョンでは、それだけで足ります。これをオフにすると、Claude Codeは3つのどれも行いません（v2.1.316で確認しました）。それでも私は残りの2つもオフにしています。誰かが1つ目をオンに戻しても、オフのままにするためです。3つとも、デフォルトではオンです。
 
 - `autoCompactEnabled`は、コンテキストウィンドウがいっぱいになると会話を要約します。
 - `precomputeCompactionEnabled`は、その要約を必要になる前にバックグラウンドで書いておきます。「Compacted using a summary written while you were away」（離席中に書かれた要約でコンパクトしました）という表示を見たことがあれば、これです。

@@ -31,6 +31,16 @@ func of(t *testing.T, dir, session string) State {
 	return s
 }
 
+// starts is a session that begins, which is when the project's setting counts.
+func starts(t *testing.T, dir, session string) State {
+	t.Helper()
+	s, err := Start(dir, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func save(t *testing.T, s State) {
 	t.Helper()
 	if err := s.Save(); err != nil {
@@ -116,13 +126,16 @@ func TestASettingHasALimitToo(t *testing.T) {
 	if out, err := exec.Command("git", "-C", dir, "config", Setting, "true").CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	a := of(t, dir, "a")
+	if got := of(t, dir, "a"); got.Mode != Off {
+		t.Errorf("it had begun before the setting, and it is %s", got.Mode)
+	}
+	a := starts(t, dir, "a")
 	if left := time.Until(time.Unix(a.Until, 0)); a.Mode != On || left > Default || left < Default-time.Minute {
 		t.Errorf("%s, %s left", a.Mode, left)
 	}
 	a.Until -= 3600
 	save(t, a)
-	if b := of(t, dir, "b"); b.Until != a.Until {
+	if b := starts(t, dir, "b"); b.Until != a.Until {
 		t.Errorf("the next one does not keep it: %s and %s", a.Limit(), b.Limit())
 	}
 }
@@ -342,11 +355,11 @@ func TestAnOldAbsenceIsNotForEver(t *testing.T) {
 	if begin() == nil {
 		t.Error("nobody said that the user is back, and it begins")
 	}
-	put(t, filepath.Join(marksDir(), "c"), "back "+num(now-5100)+"\n")
+	put(t, filepath.Join(marksDir(), "c"), "back "+num(now-5100)+" "+num(now-5100)+"\n")
 	if begin() == nil {
 		t.Error("the user was here before the end, not after")
 	}
-	put(t, filepath.Join(marksDir(), "c"), "back "+num(now-100)+"\n")
+	put(t, filepath.Join(marksDir(), "c"), "back "+num(now-100)+" "+num(now-100)+"\n")
 	if err := begin(); err != nil {
 		t.Error(err)
 	}
@@ -392,7 +405,7 @@ func TestAStopReachesTheSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, filepath.Join(state, "sessions", "b"), num(time.Now().Unix()+1))
-	if a, a2, b := of(t, dir, "a"), of(t, dir, "a"), of(t, dir, "b"); a.Mode != Stopped || a2.Mode != Stopped || b.Mode != On {
+	if a, a2, b := starts(t, dir, "a"), starts(t, dir, "a"), starts(t, dir, "b"); a.Mode != Stopped || a2.Mode != Stopped || b.Mode != On {
 		t.Errorf("open before: %s, then %s; opened after: %s", a.Mode, a2.Mode, b.Mode)
 	}
 }

@@ -18,6 +18,11 @@
 #   --keep-settings     leave them as they are
 set -euo pipefail
 
+# Read whole before anything runs: through a pipe, a download that is cut would run half.
+main() {
+# A project can name a program of its own there, and git would run it.
+git() { command git -c core.fsmonitor=false "$@"; }
+
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
 
 MARK_START="[[:space:]]*<!-- (relevio|claude-baton):start -->[[:space:]]*"
@@ -83,6 +88,22 @@ drop_lines() {
   { [ "$2" -eq 1 ] || head -n "$(($2 - 1))" "$1"; tail -n "+$(($3 + 1))" "$1"; } > "$new"
   replace_file "$1" "$new"
 }
+# A kill can leave the copies that replace_file writes beside a file. They are relevio's.
+drop_leftovers() {
+  local f
+  for f in .claude/settings.json.relevio.?????? .claude/settings.local.json.relevio.?????? .gitignore.relevio.?????? CLAUDE.md.relevio.??????; do
+    if [ -f "$f" ] && [ ! -L "$f" ]; then rm -f "$f"; fi
+  done
+}
+# Before something that may have the user's words in it goes: a copy where git does not see it.
+save_copy() {
+  local dir copy; dir="$(git rev-parse --git-common-dir 2>/dev/null)" || dir=.
+  copy="$(mktemp "$dir/$1.before-relevio.XXXXXX")" && cp "$1" "$copy" || fail "could not save a copy of $1, so it was left as it is"
+  info "saved: $copy ($1 as it was, in case you had written something in it)"
+}
+# The hooks of relevio, in the ways that people write that command. One of somebody else's
+# can have the same file name in another folder.
+HOOK_JQ='def ours($script): (.command // "" | tostring) | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?\\.claude/hooks/" + ($script | gsub("\\."; "\\.")) + "\"?$");'
 # The block that v0.17 and older (v0.3 and older under another name) kept in CLAUDE.md:
 # its first and last line in FROM and TO, or FROM empty. Without one whole pair of markers
 # nobody can tell where it ends, and a guess would delete the user's text.
@@ -102,8 +123,9 @@ find_old_block() {
 }
 # Cuts it, and deletes the file when that leaves nothing that somebody wrote.
 cut_old_block() {
+  save_copy CLAUDE.md
   drop_lines CLAUDE.md "$FROM" "$TO"
-  if [ -n "$(tr -d '\r' < CLAUDE.md | grep -v '^[[:space:]]*$' | grep -vx '# Instructions for agents' || true)" ]; then
+  if [ -n "$(LC_ALL=C tr -d '\r' < CLAUDE.md | LC_ALL=C grep -av '^[[:space:]]*$' | LC_ALL=C grep -avx '# Instructions for agents' || true)" ]; then
     info "updated: CLAUDE.md (relevio's old block removed; everything you wrote is untouched)"
   else
     rm CLAUDE.md; info "removed: CLAUDE.md (it held nothing but relevio's old block)"
@@ -216,29 +238,29 @@ attributes_of() {
 for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes; do [ -z "$(attributes_of "$f")" ] || must_write "$f"; done
 find_old_block
 [ -z "$FROM" ] || must_write CLAUDE.md
-# The lines of .gitignore that are relevio's own. The one of docs/handoff/ stays while
-# the folder does.
-PRIVATE="" GI_OURS=""
+# The lines of .gitignore that are relevio's own. The one of docs/handoff/ stays while the
+# folder does, and while git has the file: then it is that of every copy of the project, and
+# private handoffs are only in the copy where they were written.
+PRIVATE="" GI_OURS="" GI_SHARED=""
 if [ -f .gitignore ] && PRIVATE="$(lines_of .gitignore "$GI_START")" && [ -n "$PRIVATE" ]; then
   PRIVATE="${PRIVATE%%[!0-9]*}"; end=""
   for n in $(lines_of .gitignore "$GI_END"); do [ "$n" -lt "$PRIVATE" ] || { end="$n"; break; }; done
   # With no end marker, only the lines where relevio wrote its own can be its own.
   [ -n "$end" ] || end=$((PRIVATE + 2))
   ours='\.claude/'
-  [ -d docs/handoff ] || ours="\.claude/|docs/handoff/|$GI_START|$GI_END"
+  if git ls-files --error-unmatch .gitignore >/dev/null 2>&1; then GI_SHARED=1; fi
+  [ -d docs/handoff ] || [ -n "$GI_SHARED" ] || ours="\.claude/|docs/handoff/|$GI_START|$GI_END"
   for n in $(lines_of .gitignore "$ours" | sort -rn); do
     if [ "$n" -ge "$PRIVATE" ] && [ "$n" -le "$end" ]; then GI_OURS="$GI_OURS $n"; fi
   done
 fi
 [ -z "$GI_OURS" ] || must_write .gitignore
 SETTINGS=".claude/settings.json" CLEAN="" OWN_TMP=""
-trap 'rm -f "$CLEAN"; [ -z "$OWN_TMP" ] || rm -rf "$OWN_TMP"' EXIT
-# Drop relevio's hooks by their whole command, since somebody else's can have the
-# same file name, and only them: an entry can hold others. Then prune what that left
+trap 'rm -f "$CLEAN" "$CLEAN.new"; [ -z "$OWN_TMP" ] || rm -rf "$OWN_TMP"' EXIT
+# Drop relevio's hooks and only them: an entry can hold others. Then prune what that left
 # empty, and nothing that was empty already.
 without_hooks() {
-  json_object "$SETTINGS" && jq --arg own "$OWN_HOOKS" '
-    def ours($script): .command == "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/" + $script;
+  json_object "$1" && jq --arg own "$OWN_HOOKS" "$HOOK_JQ"'
     def drop($ev; $script):
       if ($own | contains(" " + $script + " ")) then .
       elif (.hooks[$ev] | type) == "array" and any(.hooks[$ev][].hooks[]?; ours($script)) then
@@ -250,24 +272,33 @@ without_hooks() {
     | drop("SessionEnd"; "session-end.sh")
     | drop("Stop"; "turn-end.sh")
     | if .hooks == {} then del(.hooks) else . end
-  ' "$SETTINGS" > "$CLEAN" 2>/dev/null
+  ' "$1" > "$CLEAN" 2>/dev/null
 }
-if not_ordinary "$SETTINGS"; then must_write "$SETTINGS"
-elif [ -f "$SETTINGS" ]; then
-  CLEAN="$(mktemp)"
-  without_hooks || fail "$SETTINGS cannot be read as Claude Code's settings (a comment in it is enough).
+names_hooks() { ! cmp -s <(jq -S . "$1") <(jq -S . "$CLEAN"); }
+CLEAN="$(mktemp)" REGISTERED=""
+for f in "$SETTINGS" .claude/settings.local.json; do
+  if not_ordinary "$f"; then
+    # Somebody's own link, with nothing of relevio's in it, is nobody's problem here.
+    if [ "$f" = "$SETTINGS" ] || grep -qs '\.claude/hooks/' "$f"; then must_write "$f"; fi
+  elif [ -f "$f" ]; then
+    without_hooks "$f" || fail "$f cannot be read as Claude Code's settings (a comment in it is enough).
        Nothing was removed. Fix it, and run this again."
-  cmp -s <(jq -S . "$SETTINGS") <(jq -S . "$CLEAN") || must_write "$SETTINGS"
+    if names_hooks "$f"; then REGISTERED=1; must_write "$f"; fi
+  fi
+done
+if [ -z "$FROM$GI_OURS$REGISTERED$KEPT" ] && [ "${#DELETE[@]}" -eq 0 ] && [ ! -f "$INSTALLED" ] && [ ! -f relevio.md ]; then
+  fail "relevio is not installed in this project ($(pwd)), so nothing was removed. Run this from
+       the folder where it was installed. To put back Claude Code's settings by hand:
+       https://github.com/compota334/relevio/blob/main/docs/install.md#uninstall"
 fi
 [ -z "$BLOCKED" ] || fail "relevio would have to change these files, and it neither follows a link nor replaces it:$BLOCKED
        Nothing was removed. Put an ordinary file that can be written in each place, then
        run this again."
 
 # --- 0. Claude Code's settings, while the program that can restore them is here ---
-ASKER=.claude/scripts/relevio-settings.sh
-# That one is only looked for, never run: it belongs to the project, and a project that
-# somebody else prepared could have anything in it. What runs is relevio's own, from the
-# copy that this script is in or from where it was downloaded.
+# What looks and restores is relevio's own program, from the copy that this script is in or
+# from where it was downloaded. The one in .claude/scripts is never run: it belongs to the
+# project, and one that somebody else prepared could have anything in it.
 OWN=""
 own_asker() {
   local src="${BASH_SOURCE[0]:-}" f
@@ -281,24 +312,41 @@ own_asker() {
     curl -fsSL "$REPO_RAW/scripts/$f" -o "$OWN/$f" 2>/dev/null || { echo "could not download $f from $REPO_RAW"; return 1; }
   done
 }
+# Whether there can be anything of relevio's in Claude Code's settings. If not, its program
+# is not needed.
+may_have_changed() {
+  local f
+  [ ! -e "$CONFIG/relevio.json" ] || return 0
+  for f in "$CONFIG/settings.json" "$SETTINGS"; do
+    [ -e "$f" ] && { [ ! -f "$f" ] || grep -q '[^[:space:]]' "$f"; } || continue
+    json_object "$f" && jq -e '.cleanupPeriodDays != 36500 and .autoCompactEnabled != false' "$f" >/dev/null 2>&1 || return 0
+  done
+  return 1
+}
 ask() { bash "$OWN/relevio-settings.sh" "$@"; }
 CHANGED=""
 CONFIG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-if [ -f "$ASKER" ] && [ "$SETTINGS_TOO" = keep ]; then
+if ! may_have_changed; then :
+elif [ "$SETTINGS_TOO" = keep ]; then
   own_asker >/dev/null && CHANGED="$(ask changed 2>/dev/null)" || CHANGED="(relevio could not read which ones)"
-elif [ -f "$ASKER" ]; then
+else
   own_asker || fail "without it relevio cannot look at what it changed in Claude Code's settings.
        Nothing was removed. To go on and leave them as they are: --keep-settings"
   CHANGED="$(ask changed 2>&1)" || fail "relevio could not look at what it changed in Claude Code's settings:
 $CHANGED
        Nothing was removed. To go on and leave them as they are: --keep-settings"
   if [ -n "$CHANGED" ]; then
-    echo "relevio changed this in Claude Code's settings, and it counts for all your projects:"
+    counts="it counts for all your projects"
+    case "$CHANGED" in *": in .claude/settings.json"*)
+      counts="it counts for all your projects, except what is in .claude/settings.json, which is this one's"
+      grep -qv ': in .claude/settings.json' <<<"$CHANGED" || counts="it counts for this project alone" ;;
+    esac
+    echo "relevio changed this in Claude Code's settings, and $counts:"
     printf '%s\n' "$CHANGED" | sed 's/^/  /'
     echo "If you put it back:"
     case "$CHANGED" in *cleanupPeriodDays*)
       echo "  - Claude Code deletes old conversations again (30 days, unless you had another number)."
-      echo "    Copy ~/.claude/projects first if you want to keep them." ;;
+      echo "    Copy $CONFIG/projects first if you want to keep them." ;;
     esac
     case "$CHANGED" in *Compact*|*no-summaries*) echo "  - Claude Code replaces long conversations with a summary again." ;; esac
     if [ -z "$SETTINGS_TOO" ]; then
@@ -321,16 +369,24 @@ $CHANGED
   if [ -n "$CHANGED" ] && [ "$SETTINGS_TOO" = restore ]; then
     ask restore || fail "the settings were not put back. Nothing was removed."
   fi
-elif [ "$SETTINGS_TOO" = restore ] && [ ! -f .claude/scripts/relevio.sh ] && [ ! -f .claude/hooks/session-start.sh ]; then
-  fail "relevio is not installed in this project, so there is nothing here to put the
-       settings back with. Run this in a project that has it, or install it first. By hand:
-       https://github.com/compota334/relevio/blob/main/docs/install.md#uninstall"
-elif [ "$SETTINGS_TOO" = restore ]; then
-  fail "this project has no $ASKER: relevio 0.33 and older cannot put the settings
-       back. Nothing was removed. Update first (install.sh --update), then uninstall."
 fi
 
-# --- 1. Hooks and slash commands ---------------------------------------------
+# --- 1. Hook registrations, before the files that they name ------------------
+drop_leftovers
+for f in "$SETTINGS" .claude/settings.local.json; do
+  [ -f "$f" ] && [ ! -L "$f" ] || continue
+  # Again: putting the settings back can have changed this file too.
+  without_hooks "$f" || fail "$f changed meanwhile, and cannot be read now. Fix it, and run this again."
+  if ! names_hooks "$f"; then
+    [ "$f" != "$SETTINGS" ] || [ "$(jq -c . "$f")" = "{}" ] || info "unchanged: $f (no relevio hooks registered)"
+  elif [ "$(cat "$CLEAN")" != "{}" ]; then
+    cp "$CLEAN" "$CLEAN.new"; replace_file "$f" "$CLEAN.new"
+    info "updated: $f (relevio hooks unregistered, rest preserved)"
+  fi
+  if [ "$(jq -c . "$CLEAN")" = "{}" ]; then rm -f "$f"; info "removed: $f (nothing left in it)"; fi
+done
+
+# --- 2. Hooks and slash commands ---------------------------------------------
 for f in ${DELETE[@]+"${DELETE[@]}"}; do rm -f "$f"; info "removed: $f"; done
 [ -z "$KEPT" ] || printf '%s' "$KEPT"
 if [ -f "$INSTALLED" ] && [ ! -L "$INSTALLED" ] && carries_relevio "$INSTALLED"; then rm -f "$INSTALLED"; info "removed: $INSTALLED"; fi
@@ -354,27 +410,12 @@ fi
 if [ -L relevio.md ]; then info "KEPT: relevio.md (it is a link, and relevio installs none)"
 elif [ -f relevio.md ]; then
   if grep -qF 'Session methodology (relevio v' relevio.md; then
-    rm relevio.md; info "removed: relevio.md (legacy v0.18-0.19 methodology file)"
+    save_copy relevio.md; rm relevio.md; info "removed: relevio.md (legacy v0.18-0.19 methodology file)"
   else
     info "unchanged: relevio.md (not relevio's file: its title line does not match)"
   fi
 fi
 
-# --- 2. Hook registrations in .claude/settings.json -------------------------
-if [ -n "$CLEAN" ]; then
-  # Again: putting the settings back can have changed this file too.
-  without_hooks || fail "$SETTINGS changed meanwhile, and cannot be read now. Fix it, and run this again."
-  if [ "$(cat "$CLEAN")" = "{}" ]; then
-    rm -f "$SETTINGS" "$CLEAN"
-    info "removed: $SETTINGS (nothing left in it)"
-  elif cmp -s <(jq -S . "$SETTINGS") <(jq -S . "$CLEAN"); then
-    rm "$CLEAN"
-    info "unchanged: $SETTINGS (no relevio hooks registered)"
-  else
-    replace_file "$SETTINGS" "$CLEAN"
-    info "updated: $SETTINGS (relevio hooks unregistered, rest preserved)"
-  fi
-fi
 rmdir .claude 2>/dev/null || true
 
 # --- 3. Legacy CLAUDE.md block (installs from v0.17 and earlier) ------------
@@ -388,6 +429,10 @@ if [ -n "$GI_OURS" ] && [ ! -s .gitignore ]; then
   rm .gitignore; info "removed: .gitignore (it only contained the private-mode block)"
 elif [ -n "$GI_OURS" ]; then
   info "updated: .gitignore (relevio's own lines removed: its .claude/ line no longer hides that folder)"
+fi
+if [ -n "$PRIVATE" ] && [ -n "$GI_SHARED" ] && [ ! -d docs/handoff ]; then
+  info "KEPT: the docs/handoff/ line in .gitignore. This copy of the project has no handoffs, but
+        another one can have private ones, and they would be seen there. Delete it once none has"
 fi
 # The handoffs stay, and were private: if git sees them, the next "git add" takes them.
 EXPOSED=""
@@ -413,7 +458,9 @@ fi
 # The program is a download, shared by every project of this computer: one that
 # still uses relevio gets it again by itself.
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/relevio"
-if [ -d "$CACHE" ]; then
+# relevio keeps nothing in a relative one: it would be a folder of this project.
+case "$CACHE" in /*|[A-Za-z]:[/\\]*) ;; *) CACHE="" ;; esac
+if [ -n "$CACHE" ] && [ -d "$CACHE" ]; then
   if rm -rf "$CACHE" 2>/dev/null; then
     echo "Removed: $CACHE (relevio's downloaded program and its session marks). A project"
     echo "that still uses relevio downloads the program again."
@@ -434,7 +481,11 @@ fi
 if [ "$SETTINGS_TOO" = keep ] && [ -n "$CHANGED" ]; then
   echo "Kept in Claude Code's settings, as relevio left them:"
   printf '%s\n' "$CHANGED" | sed 's/^/  /'
-  echo "Delete those lines in $CONFIG/settings.json for Claude Code's own values."
+  echo "Delete those lines in $CONFIG/settings.json, or in the file that they name, for Claude Code's own values."
+fi
+if [ -z "$CHANGED" ] && [ -f "$SETTINGS" ] && jq -e '.idleCompaction == false' "$SETTINGS" >/dev/null 2>&1; then
+  echo "Kept: \"idleCompaction\": false in $SETTINGS. relevio 0.24 wrote it, unless it was you. Delete that"
+  echo "line and Claude Code summarizes again the long conversations that were left idle."
 fi
 if [ -f docs/STATE.md ]; then
   echo "Kept: docs/STATE.md (the state of the project, of the team mode). Delete it if you do not want it."
@@ -451,3 +502,5 @@ if [ -n "$EXPOSED" ]; then
     echo "What git already tracks also needs:  git rm -r --cached docs/handoff"
   } >&2
 fi
+}
+main "$@"

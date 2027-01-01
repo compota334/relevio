@@ -3,6 +3,7 @@ package handoff
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/compota334/relevio/internal/alone"
 )
 
 // A session ends only when the next one would find all of its work. Each case here is
@@ -152,6 +155,9 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	// The mode of a session with no start record can still be turned off.
 	git("config", "relevio.alone", "true")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-9")
+	if s, err := alone.Start(".", "s-9"); err != nil || s.Mode != alone.On {
+		t.Fatalf("%s %v", s.Mode, err)
+	}
 	if got := run("off"); !strings.Contains(got, "OFF for this session") {
 		t.Errorf("it cannot be turned off: %q", got)
 	}
@@ -200,7 +206,7 @@ func TestStopAndStatusFromATerminal(t *testing.T) {
 		}
 	}
 	for file, text := range map[string]string{
-		".git/relevio/sessions/s-1": "1700000000\n", ".git/relevio/sessions/s-2": "1700000000\n",
+		".git/relevio/sessions/s-1": "1700000000\n", ".git/relevio/sessions/s-2": fmt.Sprintln(time.Now().Unix() + 2),
 		filepath.Join(dir, "cfg/sessions", strconv.Itoa(os.Getpid())+".json"): `{"sessionId":"s-1"}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {

@@ -105,6 +105,10 @@ func TestATurnThatWorksAloneNeverGoesQuiet(t *testing.T) {
 	if err := os.RemoveAll(project + "/.git/relevio/alone"); err != nil {
 		t.Fatal(err)
 	}
+	step("the setting is for the ones that begin after it", none, "")
+	if _, err := alone.Start(project, "s-1"); err != nil {
+		t.Fatal(err)
+	}
 	step("the project says yes", none, "nobody would ever wake this session")
 }
 

@@ -16,7 +16,7 @@ func TestWhichMarksAreForgotten(t *testing.T) {
 	project(t)
 	old := time.Now().Add(-40 * 24 * time.Hour)
 	for name, text := range map[string]string{
-		"gone": "away 10 20 20 /x", "kept": "away 11 20 20 /x", "first-off": "back 12 0", "last-off": "back 13 0",
+		"gone": "away 10 10 20 20 /x", "kept": "away 11 11 20 20 /x", "first-off": "back 12 12 0 0", "last-off": "back 13 13 0 0",
 	} {
 		file := filepath.Join(marksDir(), name)
 		put(t, file, text+"\n")
@@ -24,7 +24,7 @@ func TestWhichMarksAreForgotten(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	put(t, filepath.Join(marksDir(), "recent"), "away 14 20 20 /x\n")
+	put(t, filepath.Join(marksDir(), "recent"), "away 14 14 20 20 /x\n")
 	write := func() map[string]mark {
 		t.Helper()
 		if err := (mark{session: "new", kind: away}).put(); err != nil {
@@ -54,7 +54,7 @@ func TestWhichMarksAreForgotten(t *testing.T) {
 // Whatever the clock did, an "off" is always newer than every absence before it.
 func TestAnOffAlwaysCounts(t *testing.T) {
 	project(t)
-	put(t, filepath.Join(marksDir(), "a"), "away "+num(time.Now().Unix()+9_000_000)+" "+num(time.Now().Unix()+9_100_000)+" "+num(time.Now().Unix()+9_100_000)+" /x\n")
+	put(t, filepath.Join(marksDir(), "a"), "away "+num(time.Now().Unix()+9_000_000)+" "+num(time.Now().Unix()+9_000_000)+" "+num(time.Now().Unix()+9_100_000)+" "+num(time.Now().Unix()+9_100_000)+" /x\n")
 	put(t, filepath.Join(marksDir(), "strange"), "\x00\n")
 	is := func(session, want string) {
 		t.Helper()
@@ -139,13 +139,14 @@ func TestTheLimitGoesWhereTheNextOneOpens(t *testing.T) {
 	if out, err := exec.Command("git", "-C", b, "config", Setting, "true").CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
+	starts(t, b, "setting")
 	left("by the setting of its project", "setting", b, time.Hour)
 
 	// Its time passes before they begin.
 	for _, session := range []string{"late", "far-late"} {
 		file := filepath.Join(marksDir(), session)
 		f := strings.Fields(read1(t, file))
-		put(t, file, strings.Join([]string{f[0], f[1], num(time.Now().Unix() - 1), f[3], f[4]}, " ")+"\n")
+		put(t, file, strings.Join([]string{f[0], f[1], f[2], num(time.Now().Unix() - 1), f[4], f[5]}, " ")+"\n")
 	}
 	refused("over before it began", on("late", a, 0), "does not start it again")
 	off("late", a)
@@ -183,8 +184,8 @@ func TestAnEndDoesNotMove(t *testing.T) {
 	state, now := filepath.Join(dir, ".git", "relevio"), time.Now().Unix()
 	a := State{file: filepath.Join(state, "alone", "a"), Session: "a", Since: now - 9000, Until: now + 90_000, done: true, Mode: Off}
 	save(t, a)
-	put(t, filepath.Join(marksDir(), "a"), "away "+num(now-9000)+" "+num(now+90_000)+" "+num(now-5000)+" "+state+"\n")
-	put(t, filepath.Join(marksDir(), "here"), "back "+num(now-4000)+" 0 0\n")
+	put(t, filepath.Join(marksDir(), "a"), "away "+num(now-9000)+" "+num(now-9000)+" "+num(now+90_000)+" "+num(now-5000)+" "+state+"\n")
+	put(t, filepath.Join(marksDir(), "here"), "back "+num(now-4000)+" "+num(now-4000)+" 0 0\n")
 	for range 2 {
 		if who, err := Away("d", now-3000, []string{state}); err != nil || who != "" {
 			t.Errorf("the user was back before it opened: %q %v", who, err)
@@ -192,5 +193,97 @@ func TestAnEndDoesNotMove(t *testing.T) {
 		if err := Stop(dir); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// What another tester found: a user who is here is not taken for absent, and no limit grows
+// by changing repository.
+func TestWhoAnAbsenceReaches(t *testing.T) {
+	a, b := project(t), project(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	state := func(dir string) string { s, _ := base.StateDir(dir); return s }
+	began := func(session, dir string, at int64) {
+		put(t, filepath.Join(state(dir), "sessions", session), num(at))
+	}
+	now := time.Now().Unix()
+	away := func(name, session string, start int64, want string) {
+		t.Helper()
+		if got, err := Away(session, start, nil); err != nil || got != want {
+			t.Errorf("%s: %q %v, want %q", name, got, err, want)
+		}
+	}
+	on := func(session, dir string, long time.Duration) State {
+		t.Helper()
+		s := of(t, dir, session)
+		if err := s.Begin(dir, time.Now().Add(long)); err != nil {
+			t.Fatalf("%s: %v", session, err)
+		}
+		save(t, s)
+		return s
+	}
+	off := func(session, dir string) {
+		t.Helper()
+		s := of(t, dir, session)
+		if err := s.TurnOff(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// One that was open already takes no limit from it, but the user is away in it too.
+	began("p", a, now-3600)
+	began("old", b, now-7200)
+	on("p", a, time.Hour)
+	away("open before, while it lasts", "old", now-7200, "p")
+	if s := on("old", b, 8*time.Hour); s.From != "" {
+		t.Errorf("it takes over from %s, which opened after it", s.From)
+	}
+	off("old", b)
+
+	// In another repository it is the same absence: no more time, and one 'off' for both.
+	if out, err := exec.Command("git", "-C", b, "config", Setting, "true").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	began("p", b, now-3600)
+	if s := starts(t, b, "p"); s.Mode != On || s.Until > now+3601 {
+		t.Errorf("%s until %s, and it had an hour", s.Mode, s.Limit())
+	}
+	off("p", b)
+	if s := of(t, a, "p"); s.Left() {
+		t.Errorf("still %s in the first repository", s.Mode)
+	}
+	away("one off for both", "p", now-3600, "")
+
+	// A stop stays in what it opened in another project, once the user is back in the first.
+	on("p", a, time.Hour)
+	began("next", b, now)
+	if err := Opened("next", time.Now().Unix()+1, []string{state(b)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Stop(a); err != nil {
+		t.Fatal(err)
+	}
+	off("p", a)
+	next := of(t, b, "next")
+	if err := next.Begin(b, time.Time{}); err == nil || !strings.Contains(err.Error(), "the user stopped") {
+		t.Errorf("the one it opened begins after the stop: %v", err)
+	}
+
+	// A mark that was emptied is an absence with no end.
+	put(t, filepath.Join(marksDir(), "q"), "")
+	off("next", b)
+	away("an empty mark", "late", time.Now().Unix()+60, "q")
+}
+
+// The clock was ahead when the user came back, and then it was put right.
+func TestAClockThatWasAhead(t *testing.T) {
+	project(t)
+	now := time.Now().Unix()
+	put(t, filepath.Join(marksDir(), "a"), "away "+num(now-900)+" "+num(now-900)+" "+num(now-500)+" "+num(now-500)+" /x\n")
+	put(t, filepath.Join(marksDir(), "b"), "back "+num(now+3_000_000)+" "+num(now+3_000_000)+" 0 0\n")
+	if err := Return("c"); err != nil {
+		t.Fatal(err)
+	}
+	if who, err := Away("d", now+60, nil); err != nil || who != "" {
+		t.Errorf("one 'off' with the clock right is not enough: %q %v", who, err)
 	}
 }

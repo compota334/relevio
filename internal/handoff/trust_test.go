@@ -274,6 +274,18 @@ func TestAHugeHandoffInGitIsNotRead(t *testing.T) {
 	}
 }
 
+// The state on the main branch is read from git, where its size is known before its text.
+func TestAHugeStateInGitIsNotRead(t *testing.T) {
+	git, put := trustProject(t)
+	put(stateFile, strings.Repeat("x", biggest+1))
+	git("add", "-A")
+	git("commit", "-qm", "state")
+	git("switch", "-qc", "lane", "HEAD~1")
+	if got := output(runState, "check"); !strings.Contains(got, "is too big") {
+		t.Errorf("got %.2000s", got)
+	}
+}
+
 func TestAnUnknownArgumentIsPrintedSafely(t *testing.T) {
 	for name, run := range map[string]func(*bufio.Writer, []string) error{
 		"open": runOpen, "index": runIndex, "trace": runTrace, "recap": runRecap, "header": runHeader, "migrate": runMigrate,

@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md ca74cc852bbd. If they differ, the English one is right. -->
 ---
 title: "Як вимкнути auto-compact у Claude Code (усі три налаштування)"
 published: false
@@ -23,7 +23,7 @@ canonical_url: https://compota334.github.io/relevio/uk/articles/claude-code-disa
 
 ## Чому три ключі, а не один
 
-Більшість відповідей, які ви знайдете, згадують `autoCompactEnabled` і на цьому зупиняються. Тоді працюють ще два автоматичні стиснення, а типово увімкнені всі три:
+Більшість відповідей, які ви знайдете, згадують `autoCompactEnabled` і на цьому зупиняються. У поточних версіях цього досить: якщо ключ вимкнено, Claude Code не виконує жодного з трьох стиснень (я перевірив на v2.1.316). Інші два я теж вимикаю, щоб вони не запрацювали, якщо хтось знову ввімкне перший. Типово ввімкнені всі три:
 
 - `autoCompactEnabled` підсумовує розмову, коли заповнюється контекстне вікно.
 - `precomputeCompactionEnabled` пише цей переказ у фоні, заздалегідь. Якщо ви бачили «Compacted using a summary written while you were away», це воно.

@@ -45,10 +45,7 @@ func nobodyThere() (why string, away bool) {
 		if slices.Contains(states, state) {
 			continue // the usual: all three are in one
 		}
-		if _, err := os.Lstat(filepath.Join(state, "sessions", session)); err != nil {
-			continue // not the repository it began in
-		}
-		// This also turns the mode on where the project's setting says so.
+		states = append(states, state)
 		s, err := alone.Of(dir, session)
 		if err != nil {
 			return "relevio could not read if the user left this session working alone", false
@@ -56,14 +53,17 @@ func nobodyThere() (why string, away bool) {
 		if s.Left() {
 			return alreadyAlone, true
 		}
-		if start := alone.Began(state, session); opened == 0 || start < opened {
+		if _, err := os.Lstat(filepath.Join(state, "sessions", session)); err == nil {
+			known = true
+		}
+		if start := alone.Began(state, session); start > 0 && (opened == 0 || start < opened) {
 			opened = start
 		}
-		known, states = true, append(states, state)
 	}
-	if len(states) == 0 {
+	if opened == 0 {
 		opened = at // no repository has a record of when it opened
 	}
+	known = known || opened > 0
 	switch who, err := alone.Away(session, opened, states); {
 	case err != nil:
 		return err.Error(), false

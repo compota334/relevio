@@ -22,7 +22,7 @@ Typing `/compact` yourself still works. These keys only stop Claude Code from do
 
 ## Why three keys and not one
 
-Most answers you will find mention `autoCompactEnabled` and stop there. That leaves two other automatic compactions running, and all three are on by default:
+Most answers you will find mention `autoCompactEnabled` and stop there. In current versions that one is enough: with it off, Claude Code does none of the three (I checked v2.1.316). I set the other two as well, so that they stay off if somebody turns the first one back on. All three are on by default:
 
 - `autoCompactEnabled` summarizes the conversation when the context window fills.
 - `precomputeCompactionEnabled` writes that summary in the background, before it is needed. If you have seen "Compacted using a summary written while you were away", this is the one.

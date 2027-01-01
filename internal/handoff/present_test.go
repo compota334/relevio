@@ -193,8 +193,8 @@ func TestAnAbsenceIsOfTheUserAndNotOfAFolder(t *testing.T) {
 	can("its last turn is over", false)
 
 	// C3: the next one, before its "on", wherever it was opened.
-	opens("b", x, now)
-	opens("c", y, now)
+	opens("b", x, time.Now().Unix())
+	opens("c", y, time.Now().Unix())
 	as("b", x)
 	can("the next one", false)
 	run("it waits for the user", runWelcome, "--due")
@@ -232,8 +232,8 @@ func TestAnAbsenceIsOfTheUserAndNotOfAFolder(t *testing.T) {
 
 	// ... and needs none if the absence ended, the user was back, and it opened after that.
 	clean()
-	put(filepath.Join(cfg, "relevio-alone", "a"), fmt.Sprintf("away %d %d %d /x\n", now-900, now-500, now-500))
-	put(filepath.Join(cfg, "relevio-alone", "here"), fmt.Sprintf("back %d 0 0\n", now-400))
+	put(filepath.Join(cfg, "relevio-alone", "a"), fmt.Sprintf("away %d %d %d %d /x\n", now-900, now-900, now-500, now-500))
+	put(filepath.Join(cfg, "relevio-alone", "here"), fmt.Sprintf("back %d %d 0 0\n", now-400, now-400))
 	began := func(at int64) {
 		put(filepath.Join(cfg, "projects", "p", "g.jsonl"), fmt.Sprintf("{\"cwd\":%q,\"timestamp\":%q}\n", filepath.ToSlash(none), time.Unix(at, 0).UTC().Format("2006-01-02T15:04:05.000Z")))
 	}
@@ -241,7 +241,9 @@ func TestAnAbsenceIsOfTheUserAndNotOfAFolder(t *testing.T) {
 	began(now - 300)
 	can("outside, opened after the user was back", true)
 	began(now - 600)
-	can("outside, opened before", false)
+	can("outside, opened meanwhile", false)
+	began(now - 1000)
+	can("outside, opened before", true)
 
 	// Asking in a project whose sessions start alone is not being left alone there.
 	clean()
@@ -312,7 +314,7 @@ func TestTheAnswerSaysWhatIsReallySo(t *testing.T) {
 		has(got, "REFUSED", "decided by the organization", "Nothing was changed", "Only whoever manages those settings can change it")
 		all += got
 	}
-	for _, wrong := range []string{"36500", "writes this in settings.json", "replaces a long conversation", "desktop app stay"} {
+	for _, wrong := range []string{"36500", "writes this in settings.json", "replaces a long conversation", "desktop app are not deleted"} {
 		if strings.Contains(all, wrong) {
 			t.Errorf("%q is not so where the organization decides: %s", wrong, all)
 		}
@@ -337,6 +339,40 @@ func TestTheAnswerSaysWhatIsReallySo(t *testing.T) {
 	has(output(runSettings, "no", "keep-conversations"), "deletes the conversations")
 	put(filepath.Join(cfg, "settings.json"), `{"cleanupPeriodDays":36500}`)
 	has(due(), "You said no, but it is set here")
+}
+
+// A person who was never away is not refused because the repository is newer than the session,
+// and one answer that cannot be written does not lose the other.
+func TestAPersonWhoIsHereIsHeard(t *testing.T) {
+	_, put := trustProject(t)
+	here, _ := os.Getwd()
+	cfg := os.Getenv("CLAUDE_CONFIG_DIR")
+	t.Setenv("RELEVIO_MANAGED_DIR", filepath.Join(cfg, "managed"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(cfg, "cache"))
+	for _, name := range []string{"CLAUDECODE", "AI_AGENT", "CLAUDE_PROJECT_DIR", "DISABLE_COMPACT", "DISABLE_AUTO_COMPACT"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-7")
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+	put(filepath.Join(cfg, "projects", "p", "s-7.jsonl"), fmt.Sprintf("{\"cwd\":%q,\"timestamp\":\"2027-01-01T00:00:00.000Z\"}\n", filepath.ToSlash(here)))
+	put(filepath.Join(cfg, "settings.json"), "{} // a comment")
+	if got := output(runWelcome, "--due"); !strings.Contains(got, "not a valid JSON object") || strings.Contains(got, "QUESTION") {
+		t.Errorf("%s", got)
+	}
+	put(filepath.Join(cfg, "settings.json"), "{}")
+	if got := output(runWelcome, "--due"); !strings.Contains(got, "TWO QUESTIONS") {
+		t.Errorf("once corrected, it never asks: %s", got)
+	}
+	if err := os.Chmod(filepath.Join(cfg, "settings.json"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	got := output(runSettings, "yes", "keep-conversations", "no", "no-summaries")
+	if !strings.Contains(got, "keep-conversations: ") || !strings.Contains(got, "is read-only") || !strings.Contains(got, "no-summaries: no,") {
+		t.Errorf("%s", got)
+	}
+	if got := output(runAlone, "on"); !strings.Contains(got, "ON for this session") {
+		t.Errorf("%s", got)
+	}
 }
 
 // A file that relevio cannot read is not one where it changed nothing.

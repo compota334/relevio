@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -71,6 +72,7 @@ func runSettings(out *bufio.Writer, args []string) error {
 		return base.Failf("%s, so nothing was changed: these are the user's settings. %s", why, then)
 	}
 	return settings.Change(project, func(states []settings.State) error {
+		var failed []error // one that cannot be written does not lose the other
 		for _, s := range states {
 			var err error
 			switch {
@@ -86,10 +88,10 @@ func runSettings(out *bufio.Writer, args []string) error {
 				err = undoInProject(out, s, project)
 			}
 			if err != nil {
-				return err
+				failed = append(failed, fmt.Errorf("%s: %w", s.Name, err))
 			}
 		}
-		return nil
+		return errors.Join(failed...)
 	})
 }
 
@@ -179,7 +181,7 @@ func meaning(s settings.State, project string) string {
 	days := settings.Days(project)
 	text := fmt.Sprintf("When it starts, Claude Code deletes the conversations that are over %d days old.", days)
 	if s.Managed == "" { // an organization's number is for those too
-		text += " Only the ones of its desktop app stay."
+		text += " Conversations from the Claude desktop app are not deleted."
 	}
 	if n := settings.Older(days); n > 0 {
 		text += fmt.Sprintf(" ⚠️ %d on this computer are older: to save them, copy %s/projects before the next start.", n, base.ConfigDir())
@@ -228,6 +230,7 @@ type decisions struct {
 	old   []settings.State // set by an older relevio, to be told once
 	away  string           // the absence because of which nobody can answer, or ""
 	held  bool             // there is something to ask or to tell, and it waits
+	late  bool             // ... for a reason that is not an absence
 }
 
 func (r *repo) toDecide() (d decisions, err error) {
@@ -245,6 +248,7 @@ func (r *repo) toDecide() (d decisions, err error) {
 	}
 	for _, s := range states {
 		d.held = d.held || away && (s.Old || s.Pending)
+		d.late = d.late || nobody && !away && (s.Old || s.Pending) && base.PersonAt(os.Getenv("CLAUDE_CODE_ENTRYPOINT"))
 		switch {
 		case s.Old && !nobody:
 			d.old = append(d.old, s)
@@ -301,13 +305,13 @@ func (d decisions) write(out *bufio.Writer, project string) {
 	}
 	title := "ONE QUESTION"
 	if len(d.ask) > 1 {
-		title = "TWO QUESTIONS, and you can say yes to only one"
+		title = "TWO QUESTIONS, answer each one separately"
 	}
-	fmt.Fprintf(out, "\n  %s. It is for all your projects, and nothing changes until you answer\n", title)
+	fmt.Fprintf(out, "\n  %s. It counts for all your projects, and nothing changes until you answer\n", title)
 	for i, s := range d.ask {
 		if s.Choice == settings.Keep {
 			fmt.Fprintf(out, `  %d. Keep your conversations with Claude? Claude Code deletes, with no notice, the ones over %d days old.
-     Only the ones of its desktop app stay.
+     Conversations from the Claude desktop app are not deleted.
      Yes (advised): you can open an old one again. They take up disk.  No: they go on being deleted
 `, i+1, settings.Days(project))
 		} else {

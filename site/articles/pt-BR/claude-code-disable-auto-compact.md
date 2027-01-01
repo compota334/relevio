@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md ca74cc852bbd. If they differ, the English one is right. -->
 ---
 title: "Como desativar o auto-compact no Claude Code (as três configurações)"
 published: false
@@ -23,7 +23,7 @@ Digitar `/compact` você mesmo continua funcionando. Essas chaves só impedem o 
 
 ## Por que três chaves, e não uma
 
-A maioria das respostas que você vai encontrar menciona `autoCompactEnabled` e para por aí. Isso deixa outras duas compactações automáticas funcionando, e as três vêm ativadas por padrão:
+A maioria das respostas que você vai encontrar menciona `autoCompactEnabled` e para por aí. Nas versões atuais, ela basta: com ela desativada, o Claude Code não faz nenhuma das três (verifiquei na v2.1.316). Eu desativo também as outras duas, para que continuem assim se alguém reativar a primeira. As três vêm ativadas por padrão:
 
 - `autoCompactEnabled` resume a conversa quando a janela de contexto enche.
 - `precomputeCompactionEnabled` escreve esse resumo em segundo plano, antes de ele ser necessário. Se você já viu "Compacted using a summary written while you were away", é essa.

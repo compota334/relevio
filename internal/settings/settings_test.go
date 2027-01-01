@@ -258,12 +258,12 @@ func TestUndoOfAnOldVersionAndOfAChangedValue(t *testing.T) {
 	if err := look(t, project, Keep).Told(); err != nil {
 		t.Fatal(err)
 	}
-	if _, unknown := undo(t, project, Keep); !unknown || get(user) != "{\n  \"model\": \"opus\"\n}\n" {
+	if _, unknown := undo(t, project, Keep); !unknown || get(user) != `{"model":"opus"}` {
 		t.Errorf("unknown %v: %s", unknown, get(user))
 	}
 	apply(t, project, Whole)
 	put(t, user, `{"autoCompactEnabled":true,"precomputeCompactionEnabled":false,"idleCompaction":false}`)
-	if theirs, _ := undo(t, project, Whole); len(theirs) != 1 || get(user) != "{\n  \"autoCompactEnabled\": true\n}\n" {
+	if theirs, _ := undo(t, project, Whole); len(theirs) != 1 || get(user) != `{"autoCompactEnabled":true}` {
 		t.Errorf("left alone %v: %s", theirs, get(user))
 	}
 }
@@ -353,6 +353,51 @@ func TestALockThatIsNotGivenBack(t *testing.T) {
 	put(t, lock+"/pid", strconv.Itoa(os.Getpid()))
 	if err := Change(project, none); err == nil || !strings.Contains(err.Error(), "another relevio") {
 		t.Errorf("the lock of a live one: %v", err)
+	}
+}
+
+// What relevio does not change stays as the user wrote it, and a no leaves the file as it was.
+func TestTheRestOfTheFileIsNotRewritten(t *testing.T) {
+	for before, after := range map[string]string{
+		"{\r\n\t\"a\" : [1,2],\r\n\t\"cleanupPeriodDays\" :90\r\n}": "{\r\n\t\"a\" : [1,2],\r\n\t\"cleanupPeriodDays\" :36500\r\n}",
+		"{\n    \"a\": \"<&>\",\n\n    \"b\": {}\n}\n":              "{\n    \"a\": \"<&>\",\n\n    \"b\": {},\n\n    \"cleanupPeriodDays\": 36500\n}\n",
+		`{"a":1}`:                              `{"a":1,"cleanupPeriodDays": 36500}`,
+		"\xef\xbb\xbf{}":                       "\xef\xbb\xbf{\n  \"cleanupPeriodDays\": 36500}",
+		"{\n}\n":                               "{\n  \"cleanupPeriodDays\": 36500\n}\n",
+		"{\"z\": \"}\\\",\"}":                  "{\"z\": \"}\\\",\",\"cleanupPeriodDays\": 36500}",
+		"{\"cleanupPeriodDays\": 5, \"b\": 2}": "{\"cleanupPeriodDays\": 36500, \"b\": 2}",
+	} {
+		user, project := sandbox(t)
+		put(t, user, before)
+		apply(t, project, Keep)
+		if got := get(user); got != after {
+			t.Errorf("%q: a yes left %q, want %q", before, got, after)
+		}
+		if _, _, err := look(t, project, Keep).Undo(); err != nil {
+			t.Fatal(err)
+		}
+		if got := get(user); got != before && before != "\xef\xbb\xbf{}" {
+			t.Errorf("%q: and a no, %q", before, got)
+		}
+	}
+}
+
+// A cut between the record and the settings: nobody changed it by hand, and it is asked again.
+func TestAYesThatWasCut(t *testing.T) {
+	user, project := sandbox(t)
+	put(t, user, `{"cleanupPeriodDays": 60}`)
+	put(t, RecordFile(), `{"keep-conversations":{"answer":"yes","on":"2027-01-01","doing":true,"changed":[{"key":"cleanupPeriodDays","was":60}]}}`)
+	if s := look(t, project, Keep); !s.Pending || s.Edited || s.Answer != "" {
+		t.Errorf("%+v", s)
+	}
+	put(t, user, `{"cleanupPeriodDays": 36500}`)
+	if s := look(t, project, Keep); s.Answer != Yes || len(s.Set()) != 1 {
+		t.Errorf("the settings had it already: %+v", s)
+	}
+	put(t, user, `{"cleanupPeriodDays": 60}`)
+	apply(t, project, Keep)
+	if got := get(RecordFile()); strings.Contains(got, "doing") {
+		t.Errorf("it ended, and the record does not say so: %s", got)
 	}
 }
 

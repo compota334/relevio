@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md ca74cc852bbd. If they differ, the English one is right. -->
 ---
 title: "Claude Code 자동 압축(auto-compact) 끄는 법: 설정 3개"
 published: false
@@ -23,7 +23,7 @@ canonical_url: https://compota334.github.io/relevio/ko/articles/claude-code-disa
 
 ## 키가 하나가 아니라 셋인 이유
 
-검색해서 나오는 답변 대부분은 `autoCompactEnabled`만 말하고 끝납니다. 그러면 다른 자동 압축 두 가지가 계속 돌아갑니다. 셋 다 기본으로 켜져 있습니다.
+검색해서 나오는 답변 대부분은 `autoCompactEnabled`만 말하고 끝납니다. 현재 버전에서는 그것만으로 충분합니다. 이 설정을 끄면 Claude Code는 셋 중 어느 것도 하지 않습니다(v2.1.316에서 확인했습니다). 저는 나머지 둘도 함께 끕니다. 누군가 첫 번째를 다시 켜더라도 꺼진 상태로 남게 하기 위해서입니다. 셋 다 기본으로 켜져 있습니다.
 
 - `autoCompactEnabled`는 컨텍스트 윈도우가 가득 차면 대화를 요약합니다.
 - `precomputeCompactionEnabled`는 필요해지기 전에 백그라운드에서 그 요약을 미리 작성합니다. "Compacted using a summary written while you were away"라는 문구를 본 적이 있다면, 바로 이것입니다.

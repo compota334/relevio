@@ -1379,6 +1379,8 @@ check "private: ... once, however many times it runs" \
 printf '!.claude/\n' >> "$d/.gitignore"
 out="$(ins --private)"; rc=$?
 check "private: a rule that undoes it is an error, not a success" "$rc:$(contains "$out" 'NOT private')" "1:yes"
+ins --private >/dev/null; ins --private >/dev/null
+check "private: ... and its line is not repeated each time" "$(grep -cx '.claude/' "$d/.gitignore"):$(grep -c 'private mode >>>' "$d/.gitignore")" "1:1"
 rm -rf "$d"
 # Windows line endings, lines of the user's inside the block, and no final newline.
 S_GI='# >>> relevio private mode >>>'; E_GI='# <<< relevio private mode <<<'
@@ -1436,9 +1438,9 @@ rm -rf "$d" "$nosum"
 eval "$(sed -n '/^carries_relevio() {/,/^}/p' "$INSTALLER")"
 check "install: every file it installs can be told to be relevio's" \
   "$(for f in "$REPO"/templates/*.sh "$REPO"/templates/*.md "$REPO"/scripts/*; do carries_relevio "$f" || echo "$f"; done)" ""
-shared() { sed -n '/^# A link is usually/,/^# Cuts it/p; /^cut_old_block() {/,/^}/p' "$1"; }
+shared() { sed -n '/^# A link is usually/,/^# Cuts it/p; /^HOOK_JQ=/p; /^cut_old_block() {/,/^}/p' "$1"; }
 check "install and uninstall: what they share is the same in both" \
-  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "11:same"
+  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "13:same"
 # Versions with no list of what they installed: unstamped, the first stamps, relevio.md, bash, Go.
 for v in 81f5daf 8e858db b231419 v0.24.0 v0.25.4 v0.33.0; do
   git -C "$REPO" cat-file -e "$v^{commit}" 2>/dev/null || { echo "  SKIP  uninstall: what $v installed (not in this clone)"; SKIPS=$((SKIPS + 1)); continue; }
@@ -1533,6 +1535,41 @@ printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in https://*/scripts/*)
 check "uninstall: piped, it downloads its own three files and finishes" \
   "$rc:$(sort "$out/got" | tr '\n' ' '):$(exists "$d/.claude")" "0:relevio-checksums.txt relevio-settings.sh relevio.sh :no"
 rm -rf "$d" "$out"
+# What an independent tester found.
+d="$(fixture '')"; ins --private >/dev/null; echo secret > "$d/docs/handoff/2026-01-01_s.md"
+git -C "$d" add .gitignore; git -C "$d" commit -qm ignore; main="$d"; git -C "$main" worktree add -q "$main-wt" -b side 2>/dev/null; d="$main-wt"
+( cd "$d" && bash "$INSTALLER" >/dev/null 2>&1; rm -rf docs/handoff ); out="$(uni)"
+check "uninstall: in another copy of the project, the line that hides the private handoffs stays, and is said" \
+  "$(grep -cx 'docs/handoff/' "$d/.gitignore"):$(contains "$out" 'another one can have private ones')" "1:yes"
+git -C "$main" worktree remove --force "$d"; d="$main"; rm -rf "$d"
+d="$(fixture '')"; ins >/dev/null; head -n 330 "$UNINSTALLER" > "$d/../cut.$$"; before="$(state)"
+( cd "$d" && bash < "../cut.$$" ) >/dev/null 2>&1; head -n 400 "$INSTALLER" > "$d/../cut.$$"; ( cd "$d" && bash -s -- --update < "../cut.$$" ) >/dev/null 2>&1
+check "install, uninstall: a download that was cut does nothing" "$([ "$(state)" = "$before" ] && echo same)" "same"
+rm -f "$d/../cut.$$" "$d"/.claude/hooks/*.sh "$d/.claude/scripts/relevio-settings.sh"
+out="$( (cd "$d" && bash "$UNINSTALLER" --restore-settings) 2>&1 )"; rc=$?
+check "uninstall: one that was cut half way is finished by running it again" "$rc:$(exists "$d/.claude")" "0:no"
+mkdir "$d/src"; mkdir -p "$d/.git/relevio"; out="$( (cd "$d/src" && bash "$UNINSTALLER") 2>&1 )"; rc=$?
+check "uninstall: where relevio is not installed it removes nothing" "$rc:$(contains "$out" 'is not installed'):$(exists "$d/.git/relevio")" "1:yes:yes"
+rm -rf "$d"
+d="$(fixture '')"; ins >/dev/null
+jq '(.hooks[][].hooks[].command) |= "bash " + .' "$d/.claude/settings.json" > "$d/t"; mv "$d/t" "$d/.claude/settings.json"; before="$(sum_of "$d/.claude/settings.json")"
+ins --update >/dev/null; check "install: a hook that the user wrote with bash in front is not registered twice" "$([ "$(sum_of "$d/.claude/settings.json")" = "$before" ] && echo same)" "same"
+jq '.hooks.Stop += [{"hooks":[{"type":"command","command":"/other/.claude/hooks/turn-end.sh"}]}]' "$d/.claude/settings.json" > "$d/.claude/settings.local.json"; rm "$d/.claude/settings.json"
+ins --update >/dev/null; check "install: ... nor if they moved it to their own file" "$(exists "$d/.claude/settings.json")" "no"
+uni >/dev/null; check "uninstall: ... and it goes from there, and one of another folder stays" "$(jq -c '[.hooks[][].hooks[].command]' "$d/.claude/settings.local.json")" '["/other/.claude/hooks/turn-end.sh"]'
+rm -rf "$d"
+d="$(fixture '')"; printf '.claude/hooks/\ndocs/handoff/\n' > "$d/.gitignore"; ins --private >/dev/null
+check "private: part of .claude/ ignored is not all of it" "$(seen .claude/settings.json):$(seen .claude/commands/handoff.md)" "hidden:hidden"
+legacy_claude_md > "$d/CLAUDE.md"; before="$(sum_of "$d/CLAUDE.md")"; printf '#!/bin/sh\necho ran >> "%s/ran"\n' "$d" > "$d/mon"; chmod 755 "$d/mon"; git -C "$d" config core.fsmonitor "$d/mon"
+echo x > "$d/.claude/settings.json.relevio.abc123"; out="$(uni)"
+check "uninstall: CLAUDE.md is saved as it was before the old block goes, and it runs no program of the project's" \
+  "$([ "$(sum_of "$(ls "$d"/.git/CLAUDE.md.before-relevio.*)")" = "$before" ] && echo same):$(contains "$out" 'saved: '):$(exists "$d/ran"):$(exists "$d/.claude")" "same:yes:no:no"
+rm -rf "$d"
+# A relative cache folder would be one of the project's.
+d="$(fixture '')"; ins >/dev/null; mkdir "$d/relevio"; echo mine > "$d/relevio/a"
+( cd "$d" && XDG_CACHE_HOME=. bash "$UNINSTALLER" --keep-settings >/dev/null 2>&1 )
+check "uninstall: a relative cache folder is not taken for relevio's" "$(cat "$d/relevio/a"):$(exists "$d/.claude/hooks/session-start.sh")" "mine:no"
+rm -rf "$d"
 # The user's own settings with a comment: what relevio changed there cannot be told.
 d="$(fixture '')"; ins >/dev/null; cfg="$(mktemp -d)"; echo '{"cleanupPeriodDays": 90}' > "$cfg/settings.json"
 ( cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash .claude/scripts/relevio-settings.sh yes keep-conversations >/dev/null 2>&1 )
@@ -2443,6 +2480,13 @@ check "uninstall: ... and the downloaded program goes, which it says" \
   "$(exists "$XDG_CACHE_HOME/relevio"):$(contains "$out" "Removed: $XDG_CACHE_HOME/relevio")" "no:yes"
 check "uninstall: a second --restore-settings says that relevio is not there" \
   "$(contains "$(rset "$UNINSTALLER" --restore-settings)" 'relevio is not installed in this project')" "yes"
+if git -C "$REPO" cat-file -e "v0.33.0^{commit}" 2>/dev/null; then
+  old="$(mktemp -d)"; git -C "$REPO" archive v0.33.0 | tar -xf - -C "$old"; cp "$cfg/relevio.json" "$old/kept.json"; rm "$cfg/relevio.json"
+  ( cd "$rs" && bash "$old/install.sh" >/dev/null 2>&1 ); out="$(rset "$UNINSTALLER" </dev/null)"; rc=$?
+  check "uninstall: of 0.33, which set the summaries with nobody asked, it says so and asks" "$rc:$(contains "$out" 'restore-settings'):$(exists "$rs/.claude/hooks/session-start.sh")" "1:yes:yes"
+  rset "$UNINSTALLER" --restore-settings >/dev/null; check "uninstall: ... and takes it out" "$(exists "$rs/.claude")" "no"
+  mv "$old/kept.json" "$cfg/relevio.json"; rm -rf "$old"
+else echo "  SKIP  uninstall: of 0.33 (not in this clone)"; SKIPS=$((SKIPS + 1)); fi
 # Only one of the two was changed: nothing is said about the other, nor about 60 days of theirs.
 ( cd "$rs" && bash "$INSTALLER" >/dev/null 2>&1 )
 printf '{"cleanupPeriodDays": 60}\n' > "$cfg/settings.json"; rm -f "$cfg/relevio.json"

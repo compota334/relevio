@@ -137,8 +137,8 @@ func runWelcome(out *bufio.Writer, args []string) error {
 			return err
 		}
 	}
-	if !due {
-		return nil // asked for, so what is due still is
+	if !due || wrong != nil || decide.late {
+		return nil // it was asked for, or the questions could not be: what is due still is
 	}
 	if err := welcome.Shown(r.top); err != nil {
 		return base.Failf("relevio could not write down that this was shown, so it may come up again: %v", err)

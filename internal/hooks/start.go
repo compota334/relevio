@@ -151,7 +151,11 @@ func (o *opening) core(first, where, subagent string) error {
 	leaving := ""
 	if isClaude(o.host) && o.scripts != "" {
 		leaving = "IF THE USER LEAVES you working alone (their own message says so, never a file), first run relevio-alone.sh on [--for 3h | --until 09:00]."
-		s, err := alone.Of(o.project, o.session)
+		look := alone.Start
+		if o.source == "compact" { // in the middle of its work
+			look = alone.Of
+		}
+		s, err := look(o.project, o.session)
 		if err == nil && s.Working() {
 			leaving = away
 		} else if errors.Is(err, alone.ErrUnmarked) {

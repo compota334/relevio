@@ -84,22 +84,76 @@ func key(name string) []byte {
 	return bytes.TrimSpace(b.Bytes())
 }
 
-// format writes the object indented by two spaces.
-func (o Object) format() []byte {
-	var flat, out bytes.Buffer
-	flat.WriteByte('{')
-	for i, m := range o {
-		if i > 0 {
-			flat.WriteByte(',')
+// span is where one member is in the text of a file.
+type span struct {
+	key               string
+	lead              []byte // what is between the comma, or the {, and the key
+	from, value, tail int    // where the key and the value begin, and where the value ends
+}
+
+// over is the text of a file with the object's members in it: what did not change stays
+// byte for byte, with its indentation and its line endings.
+func (o Object) over(text []byte) []byte {
+	if len(bytes.TrimSpace(withoutBOM(text))) == 0 {
+		text = []byte("{\n}\n")
+	}
+	mark := len(text) - len(withoutBOM(text))
+	dec := json.NewDecoder(bytes.NewReader(text[mark:]))
+	at := func() int { return mark + int(dec.InputOffset()) }
+	must := func(err error) {
+		if err != nil {
+			panic(err) // it was valid when it was read
 		}
-		flat.Write(key(m.Key))
-		flat.WriteByte(':')
-		flat.Write(m.Value)
 	}
-	flat.WriteByte('}')
-	if err := json.Indent(&out, flat.Bytes(), "", "  "); err != nil {
-		panic(err) // every part was valid JSON when it was read
+	_, err := dec.Token()
+	must(err)
+	start := at()
+	was := Object{}
+	var spans []span
+	for end := start; dec.More(); end = at() {
+		key, err := dec.Token()
+		must(err)
+		from := end + bytes.IndexByte(text[end:], '"')
+		lead := text[end:from]
+		if i := bytes.IndexByte(lead, ','); i >= 0 {
+			lead = lead[i+1:]
+		}
+		var value json.RawMessage
+		must(dec.Decode(&value))
+		spans = append(spans, span{key.(string), lead, from, at() - len(value), at()})
+		was.Set(key.(string), value)
 	}
-	out.WriteByte('\n')
+	out := bytes.NewBuffer(bytes.Clone(text[:start]))
+	lead, rest, first := []byte("\n  "), text[start:], true
+	if len(spans) > 0 {
+		lead, rest = spans[len(spans)-1].lead, text[spans[len(spans)-1].tail:]
+	}
+	add := func(lead []byte, parts ...[]byte) {
+		if !first {
+			out.WriteByte(',')
+		}
+		first = false
+		out.Write(lead)
+		for _, part := range parts {
+			out.Write(part)
+		}
+	}
+	for _, s := range spans {
+		now, is := o.Get(s.key)
+		old, _ := was.Get(s.key)
+		switch {
+		case !is:
+		case bytes.Equal(now, old):
+			add(s.lead, text[s.from:s.tail])
+		default:
+			add(s.lead, text[s.from:s.value], now)
+		}
+	}
+	for _, m := range o {
+		if _, is := was.Get(m.Key); !is {
+			add(lead, key(m.Key), []byte(": "), m.Value)
+		}
+	}
+	out.Write(rest)
 	return out.Bytes()
 }

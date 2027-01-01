@@ -58,29 +58,28 @@ func runAlone(out *bufio.Writer, args []string) error {
 	if session == "" {
 		return base.Failf("this host does not say which session this is: give the id of relevio's \"SESSION ID\" line, as in relevio-alone.sh %s <session-id>", do)
 	}
+	recorded := isRecorded(session) || recordStart(session)
 	// The user can be back wherever the agent stands.
-	if do == "off" && !isRecorded(session) && (alone.Marked(session) || outsideGit(".")) {
+	if do == "off" && !recorded && (alone.Marked(session) || outsideGit(".")) {
+		text := alone.Text("off")
+		if !alone.Marked(session) {
+			text = wasNotAlone
+		}
 		if err := alone.Return(session); err != nil {
 			return base.Failf("the mode could not be written down: %v", err)
 		}
-		out.WriteString(alone.Text("off"))
+		out.WriteString(text)
 		return nil
-	}
-	here, _ := os.Getwd()
-	stranger := base.Failf("relevio has no record of this session in the repository of %s, so the mode would be read and kept where nobody looks. Run it from the folder of this session's project. If this is that folder, the session began before relevio could record it: a new one can work alone.", base.Printable(here))
-	// Before asking for the mode: where the project's setting turns it on, asking is enough
-	// to begin it, and this session may only be passing through. 'off' leaves none on.
-	if !isRecorded(session) && (do == "on" || do != "off" && !alone.Glance(here, session).Left()) {
-		return stranger
 	}
 	s, err := alone.Of(".", session)
 	if err != nil {
 		return err
 	}
-	if s.Mode == alone.Off && !isRecorded(session) {
-		return stranger
+	if (do == "on" || s.Mode == alone.Off) && !recorded {
+		here, _ := os.Getwd()
+		return base.Failf("relevio has no record of this session in the repository of %s, so the mode would be read and kept where nobody looks. Run it from the folder of this session's project. If this is that folder, the session began before relevio could record it: a new one can work alone.", base.Printable(here))
 	}
-	wasNotAlone := do == "off" && !s.Left() && !alone.Marked(session)
+	never := do == "off" && !s.Left() && !alone.Marked(session)
 	switch do {
 	case "close":
 		if s.Mode == alone.Off || s.Mode == alone.Stopped {
@@ -122,13 +121,13 @@ func runAlone(out *bufio.Writer, args []string) error {
 	case s.Mode == alone.On:
 		out.WriteString(s.Text("on"))
 		if s.From != "" {
-			fmt.Fprintf(out, "\nITS LIMIT is the one the user gave to session %s, which you take over from. If instead the user asked you here, in their own words, run off and then on again: that gives a new one.\nYOU DEPEND ON NOBODY: that session is closing. Do not report to it nor wait for it, and if it is the one that started you, detach yourself from it now, if the host has a tool for that.\n", s.From)
+			fmt.Fprintf(out, "\nITS LIMIT is the one the user gave to session %s, which you take over from. If instead the user asked you here, in their own words, run off and then on again: that gives a new one.\nYOU DEPEND ON NOBODY: if that session is the one that started you, it is closing. Do not report to it nor wait for it, and detach yourself from it now, if the host has a tool for that.\n", s.From)
 		}
 		return inCharge(out, session)
 	case s.Mode == alone.Over, s.Mode == alone.Stopped:
 		out.WriteString(s.Text(s.Mode))
-	case wasNotAlone:
-		out.WriteString("relevio-alone: OFF for this session, which was not working alone. The user is here: go on with what you were doing for them.\n")
+	case never:
+		out.WriteString(wasNotAlone)
 	case do == "off":
 		out.WriteString(alone.Text("off"))
 	case s.Mode == alone.Ended:
@@ -248,6 +247,25 @@ func isRecorded(session string) bool {
 	return err == nil
 }
 
+const wasNotAlone = "relevio-alone: OFF for this session, which was not working alone. The user is here: go on with what you were doing for them.\n"
+
+// recordStart writes down when a session of this repository began, where that is missing and its
+// transcript knows: it began before the repository did, or so long ago that it was cleaned up.
+func recordStart(session string) bool {
+	state, err := base.StateDir(".")
+	if err != nil || !base.SessionID.MatchString(session) {
+		return false
+	}
+	dir, at := startedIn(session)
+	if at == 0 {
+		return false
+	}
+	if its, err := base.StateDir(dir); err != nil || its != state {
+		return false
+	}
+	return base.ReplaceWith(filepath.Join(state, "sessions", session), 0o666, []byte(fmt.Sprintln(at))) == nil
+}
+
 // stopAll is the way out that needs no agent: the user runs it in a terminal.
 func stopAll(out *bufio.Writer) error {
 	all, err := alone.Others(".", "")
@@ -266,7 +284,7 @@ func stopAll(out *bufio.Writer) error {
 	}
 	fmt.Fprintf(out, "relevio-alone: STOPPED. Sessions of this project that worked alone: %d.\n", n)
 	if len(all) > n {
-		out.WriteString("One that was opened to take over and has not begun yet cannot begin either.\n")
+		out.WriteString("If one was opened to take over and has not begun yet, it cannot begin either.\n")
 	}
 	if n > 0 {
 		out.WriteString("Each one is cut when the command it is running ends. To cut one at this moment, close its window. Nothing it did is undone. To go on with one, write in it.\n")

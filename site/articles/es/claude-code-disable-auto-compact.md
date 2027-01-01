@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md ca74cc852bbd. If they differ, the English one is right. -->
 ---
 title: "Cómo desactivar auto-compact en Claude Code (los tres ajustes)"
 published: false
@@ -23,7 +23,7 @@ Escribir `/compact` tú mismo sigue funcionando. Estas claves solo impiden que C
 
 ## Por qué tres claves y no una
 
-La mayoría de las respuestas que vas a encontrar mencionan `autoCompactEnabled` y ahí se quedan. Eso deja en marcha otras dos compactaciones automáticas, y las tres vienen activadas por defecto:
+La mayoría de las respuestas que vas a encontrar mencionan `autoCompactEnabled` y ahí se quedan. En las versiones actuales con esa alcanza: si está desactivada, Claude Code no hace ninguna de las tres (lo comprobé en la v2.1.316). Yo desactivo también las otras dos, para que sigan así si alguien vuelve a activar la primera. Las tres vienen activadas por defecto:
 
 - `autoCompactEnabled` resume la conversación cuando se llena la ventana de contexto.
 - `precomputeCompactionEnabled` escribe ese resumen en segundo plano, antes de que haga falta. Si viste "Compacted using a summary written while you were away" (compactado con un resumen escrito mientras no estabas), es esta.

@@ -93,8 +93,7 @@ type State struct {
 // Limit is when the session has to stop, for a person to read.
 func (s State) Limit() string { return time.Unix(s.Until, 0).Format("Mon 2 Jan 15:04") }
 
-// Of reads the state of a session of the project that dir belongs to. Where the
-// project's setting turns the mode on, the first look writes down when it began.
+// Of reads the state of a session of the project that dir belongs to.
 func Of(dir, session string) (State, error) {
 	if !base.SessionID.MatchString(session) {
 		return State{}, base.Failf("there is no session id to keep the mode under")
@@ -103,10 +102,17 @@ func Of(dir, session string) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	s := read(state, session)
-	if s.kept {
-		return s, nil
+	return read(state, session), nil
+}
+
+// Start is Of for when a session begins: where the project's setting says so, it begins
+// alone. Only then, since later the user may be there, writing in it.
+func Start(dir, session string) (State, error) {
+	s, err := Of(dir, session)
+	if err != nil || s.kept {
+		return s, err
 	}
+	state := filepath.Dir(filepath.Dir(s.file))
 	if always, _ := base.Git(dir, "config", "--type=bool", "--get", Setting); always == "true" {
 		now := time.Now()
 		s.begin(state, now, now.Add(Default))
@@ -120,7 +126,11 @@ func Of(dir, session string) (State, error) {
 		if err != nil {
 			return State{}, err
 		}
-		if from := openers(all, session, Began(state, session), []string{state}); len(from) > 0 && from[0].going() {
+		from := openers(all, session, Began(state, session), []string{state}, false)
+		if mine := all[session]; mine.kind == away {
+			from = []State{mine.left()} // its own, in another repository
+		}
+		if len(from) > 0 && from[0].going() {
 			s.Until = from[0].Until
 		}
 		return s, s.Save()
@@ -216,8 +226,20 @@ func read(state, session string) State {
 // folder: if that fails there is no mode either, and not a mode that nobody can see.
 func (s State) Save() error {
 	if s.Left() {
+		old, err := readMark(s.Session)
+		if err != nil {
+			return err
+		}
 		if err := s.mark().put(); err != nil {
 			return err
+		}
+		// A session is alone in one repository: an 'off' would not reach the other one.
+		if old.kind == away && old.of != "" && old.of != base.Slash(filepath.Dir(filepath.Dir(s.file))) {
+			if there := read(old.of, s.Session); there.Left() {
+				if err := there.turnOff(); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	mode := s.Mode
@@ -268,7 +290,7 @@ func (s *State) Begin(dir string, until time.Time) error {
 	if mine := all[s.Session]; !s.Left() && mine.kind == away {
 		from = mine.left() // its own, in another repository
 	} else if !s.kept {
-		if first := openers(all, s.Session, Began(state, s.Session), []string{state}); len(first) > 0 {
+		if first := openers(all, s.Session, Began(state, s.Session), []string{state}, false); len(first) > 0 {
 			from = first[0]
 		}
 		from.stopped = from.stopped || openedBeforeStop(state, s.Session)
@@ -281,11 +303,11 @@ func (s *State) Begin(dir string, until time.Time) error {
 		s.begin(state, now, until)
 		return nil
 	case from.stopped:
-		return base.Failf("the user stopped the sessions of this project that worked alone, from a terminal." + again)
+		return base.Failf("the user stopped, from a terminal, the sessions that worked alone." + again)
 	case !from.going():
 		return base.Failf("the time the user gave for working alone ended on %s, and a new session does not start it again: put away what there is and stop.%s", from.Limit(), again)
 	case !until.IsZero() && until.Unix() > from.Until:
-		return base.Failf("the user left this project working alone until %s, and only they can make it longer.%s", from.Limit(), again)
+		return base.Failf("the user left a session working alone until %s, which this one may take over from, and only they can make it longer.%s", from.Limit(), again)
 	case until.IsZero():
 		until = time.Unix(from.Until, 0)
 	}
@@ -397,6 +419,19 @@ func Stop(dir string) error {
 	}
 	for _, s := range others(state, "") {
 		_ = s.mark().put() // only says that it ended sooner: without it, it counts for longer
+	}
+	// The ones they opened in other projects too, also once the user is back in the first.
+	all, err := marks()
+	if err != nil {
+		return err
+	}
+	for _, m := range all {
+		if by := all[m.of]; m.kind == opened && by.kind == away && by.of == state {
+			m.end = time.Now().Unix()
+			if err := m.put(); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

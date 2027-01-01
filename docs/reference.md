@@ -349,7 +349,8 @@ say yes to one and no to the other.
 
 `/compact` by hand works in both cases: typing it is your own decision. `autoCompactEnabled` decides:
 with it at `false`, Claude Code does none of the three, whatever the other two say
-([settings reference](https://code.claude.com/docs/en/settings-reference), read 2027-01-01).
+(for the idle one, its [settings reference](https://code.claude.com/docs/en/settings-reference); for the one in
+the background, the description of the key inside the program, 2.1.316; both read 2027-01-01).
 
 - **Where:** your `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR`), for all your projects,
   in both ways of installing relevio. The deletion runs over every project of the computer, and a

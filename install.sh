@@ -12,6 +12,11 @@
 # leftovers so you are not left running two copies of the rules.
 set -euo pipefail
 
+# Read whole before anything runs: through a pipe, a download that is cut would run half.
+main() {
+# A project can name a program of its own there, and git would run it.
+git() { command git -c core.fsmonitor=false "$@"; }
+
 VERSION="0.33.0"
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
 TEMPLATES=(context-warn.sh session-start.sh session-end.sh turn-end.sh handoff.md kickoff.md revisit.md)
@@ -138,6 +143,22 @@ drop_lines() {
   { [ "$2" -eq 1 ] || head -n "$(($2 - 1))" "$1"; tail -n "+$(($3 + 1))" "$1"; } > "$new"
   replace_file "$1" "$new"
 }
+# A kill can leave the copies that replace_file writes beside a file. They are relevio's.
+drop_leftovers() {
+  local f
+  for f in .claude/settings.json.relevio.?????? .claude/settings.local.json.relevio.?????? .gitignore.relevio.?????? CLAUDE.md.relevio.??????; do
+    if [ -f "$f" ] && [ ! -L "$f" ]; then rm -f "$f"; fi
+  done
+}
+# Before something that may have the user's words in it goes: a copy where git does not see it.
+save_copy() {
+  local dir copy; dir="$(git rev-parse --git-common-dir 2>/dev/null)" || dir=.
+  copy="$(mktemp "$dir/$1.before-relevio.XXXXXX")" && cp "$1" "$copy" || fail "could not save a copy of $1, so it was left as it is"
+  info "saved: $copy ($1 as it was, in case you had written something in it)"
+}
+# The hooks of relevio, in the ways that people write that command. One of somebody else's
+# can have the same file name in another folder.
+HOOK_JQ='def ours($script): (.command // "" | tostring) | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?\\.claude/hooks/" + ($script | gsub("\\."; "\\.")) + "\"?$");'
 # The block that v0.17 and older (v0.3 and older under another name) kept in CLAUDE.md:
 # its first and last line in FROM and TO, or FROM empty. Without one whole pair of markers
 # nobody can tell where it ends, and a guess would delete the user's text.
@@ -157,8 +178,9 @@ find_old_block() {
 }
 # Cuts it, and deletes the file when that leaves nothing that somebody wrote.
 cut_old_block() {
+  save_copy CLAUDE.md
   drop_lines CLAUDE.md "$FROM" "$TO"
-  if [ -n "$(tr -d '\r' < CLAUDE.md | grep -v '^[[:space:]]*$' | grep -vx '# Instructions for agents' || true)" ]; then
+  if [ -n "$(LC_ALL=C tr -d '\r' < CLAUDE.md | LC_ALL=C grep -av '^[[:space:]]*$' | LC_ALL=C grep -avx '# Instructions for agents' || true)" ]; then
     info "updated: CLAUDE.md (relevio's old block removed; everything you wrote is untouched)"
   else
     rm CLAUDE.md; info "removed: CLAUDE.md (it held nothing but relevio's old block)"
@@ -317,10 +339,12 @@ FROM=""; [ "$UPDATE" -eq 0 ] || find_old_block
 old_methodology() { [ -f relevio.md ] && grep -qF 'Session methodology (relevio v' relevio.md; }
 if [ "$UPDATE" -eq 1 ] && old_methodology; then must_write relevio.md; fi
 SETTINGS=".claude/settings.json"
-# The whole command: a hook of somebody else's can have the same file name.
-registered() {
-  jq -e --arg ev "$1" --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$2" \
-    '.hooks[$ev][]?.hooks[]?.command // empty | select(. == $cmd)' "$SETTINGS" >/dev/null 2>&1
+registered() { # also in the file that is only this person's
+  local f
+  for f in "$SETTINGS" .claude/settings.local.json; do
+    if [ -f "$f" ] && jq -e --arg ev "$1" --arg script "$2" "$HOOK_JQ"' any(.hooks[$ev][]?.hooks[]?; ours($script))' "$f" >/dev/null 2>&1; then return 0; fi
+  done
+  return 1
 }
 if [ ! -f "$SETTINGS" ] || [ -L "$SETTINGS" ]; then must_write "$SETTINGS"
 else
@@ -341,13 +365,15 @@ install_file() {
     info "unchanged: $dest"
     return 0
   fi
-  cp "$src" "$dest"
-  chmod "$mode" "$dest"
+  # Whole or not at all: half a file would not be known as relevio's.
+  local beside; beside="$(mktemp "$dest.relevio.XXXXXX")" && cp "$src" "$beside" && chmod "$mode" "$beside" && mv -f "$beside" "$dest" \
+    || { rm -f "$beside"; fail "could not write $dest. Run this again once it can be written."; }
   info "installed: $dest"
 }
 
 # --- 1. The hooks and slash commands ----------------------------------------
 mkdir -p .claude/hooks .claude/commands .claude/scripts
+drop_leftovers
 # Written first: whatever a cut leaves half done can still be uninstalled.
 record() { echo "$(sum_of "$1")  $2"; }
 { echo "# relevio: what it installed here. The uninstaller deletes only what still has this content."
@@ -381,15 +407,15 @@ done
 register_hook() {
   local event="$1" script="$2"
   local entry
+  if registered "$event" "$script"; then
+    info "unchanged: $SETTINGS ($event already registered)"
+    return 0
+  fi
   entry=$(jq -nc --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$script" \
     '{"matcher":"*","hooks":[{"type":"command","command":$cmd}]}')
   if [ ! -f "$SETTINGS" ]; then
     jq -n --arg ev "$event" --argjson e "$entry" '{"hooks":{($ev):[$e]}}' > "$SETTINGS"
     info "installed: $SETTINGS ($event registered)"
-    return 0
-  fi
-  if registered "$event" "$script"; then
-    info "unchanged: $SETTINGS ($event already registered)"
     return 0
   fi
   local tmp; tmp="$(mktemp)"
@@ -427,7 +453,7 @@ fi
 if [ -f relevio.md ]; then
   if old_methodology; then
     if [ "$UPDATE" -eq 1 ]; then
-      rm relevio.md
+      save_copy relevio.md; rm relevio.md
       info "removed: relevio.md (obsolete since v0.20: the hooks now carry the
         methodology themselves, so no file at the project root is needed)"
     else
@@ -482,23 +508,28 @@ if [ "$PRIVATE" -eq 1 ]; then
   # What git does is looked at, not the marker: an uninstall leaves the marker with only
   # docs/handoff/ in it. Only this project's own rules count, not those of the computer.
   lacking() { # the lines that .gitignore still needs
-    git -c core.excludesFile= check-ignore -q --no-index .claude/hooks/session-start.sh || echo '.claude/'
+    local f
+    for f in hooks/session-start.sh commands/handoff.md scripts/relevio.sh settings.json; do
+      git -c core.excludesFile= check-ignore -q --no-index ".claude/$f" || { echo '.claude/'; break; }
+    done
     git -c core.excludesFile= check-ignore -q --no-index docs/handoff/2000-01-01_x.md || echo 'docs/handoff/'
   }
   missing="$(lacking)"
   if [ -z "$missing" ]; then
     info "unchanged: .gitignore (.claude/ and docs/handoff/ are already ignored)"
   else
+    # One that is there already, and does nothing because of another rule, is not repeated.
+    for line in $missing; do [ -z "$([ ! -f .gitignore ] || lines_of .gitignore "${line/./\\.}")" ] || missing="$(grep -vxF "$line" <<<"$missing" || true)"; done
     at=""; [ ! -f .gitignore ] || at="$(lines_of .gitignore "$GI_MARK")"; at="${at%%[!0-9]*}"
     new="$(mktemp)"
     if [ -n "$at" ]; then
       { head -n "$at" .gitignore
         [ -z "$(head -n "$at" .gitignore | tail -c 1)" ] || echo
-        printf '%s\n' "$missing"
+        [ -z "$missing" ] || printf '%s\n' "$missing"
         tail -n "+$((at + 1))" .gitignore; } > "$new"
     else
       { [ ! -s .gitignore ] || { cat .gitignore; echo; }
-        printf '%s\n' "$GI_START" "$missing" "$GI_END"; } > "$new"
+        printf '%s\n' "$GI_START" ${missing:+"$missing"} "$GI_END"; } > "$new"
     fi
     [ -f .gitignore ] || : > .gitignore
     replace_file .gitignore "$new"
@@ -552,3 +583,5 @@ Daily cycle: start every session with /kickoff, close it with /handoff when
 you decide the session ends (the context hook tells the agent when the window
 needs it). The first session has no handoff yet: just start working.
 EOF
+}
+main "$@"

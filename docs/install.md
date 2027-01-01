@@ -303,7 +303,8 @@ curl -fsSL https://raw.githubusercontent.com/compota334/relevio/main/uninstall.s
 
 It asks you, in the terminal, if it puts Claude Code's settings back. Where nobody can answer it
 removes nothing until you say which: add `-s -- --restore-settings` or `-s -- --keep-settings`
-after `bash`. An install of 0.33 or older has to be updated first to restore them.
+after `bash`. For an install of
+0.33 or older, which kept no record, it says so, and puts back Claude Code's own values.
 If your own `settings.json` is not valid JSON, it stops and says so, unless you add `--keep-settings`.
 
 It removes the hooks, the commands, the scripts, the settings entries and relevio's own lines in

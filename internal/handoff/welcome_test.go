@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
 )
 
@@ -86,6 +87,15 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	}
 	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
 	git("config", "relevio.alone", "true")
+	if got, err := set("no", "no-summaries"); err != nil {
+		t.Errorf("the user was here before the setting, and is refused: %s %v", got, err)
+	}
+	if err := os.Remove(filepath.Join(dir, "cfg", "relevio.json")); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := alone.Start(".", os.Getenv("CLAUDE_CODE_SESSION_ID")); err != nil || s.Mode != alone.On {
+		t.Fatalf("%s %v", s.Mode, err)
+	}
 	if _, err := set("no", "keep-conversations"); err == nil || strings.Contains(show(), "QUESTION") {
 		t.Error("a session that works alone decides for the user")
 	}
