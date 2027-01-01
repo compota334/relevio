@@ -10,6 +10,9 @@ const EVERY = 30_000 // between looks, while the panel is open
 const LEAST = 5_000 // between looks after a tool
 const SMALL = 16 // rows: under it, only the first sections
 const BAR = 12 // cells of a progress bar
+// The person reads the panel, decides and closes it: it asks for all the room, and the surface gives what it can
+// spare (up to 45% of the columns beside the chat; above the prompt, what the layout leaves).
+const ROOM = 1000
 const nothing: Shown = { panel: null, problem: '' }
 const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-1' })
 const view = atom({ plugin: 'relevio-panel', key: 'view' } as const, 0, { shape: 'view-1' })
@@ -98,7 +101,7 @@ export const register: Register = on => {
   on('command.run', { command: PANE }, async $ => {
     await update($, isWanted, () => true)
     await measure($)
-    const opened = await $.ui.open({ id: PANE, title: 'relevio' })
+    const opened = await $.ui.open({ id: PANE, title: 'relevio', rows: ROOM, columns: ROOM })
     if (opened.isPlaced) return { text: 'relevio ✓' }
     await update($, isWanted, () => false)
     // Where no pane can be drawn, the same content goes in the chat.
