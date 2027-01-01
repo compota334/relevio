@@ -108,7 +108,7 @@ func TestAnAbsenceIsOfTheUserAndNotOfAFolder(t *testing.T) {
 	if err := os.Mkdir(none, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"CLAUDECODE", "AI_AGENT", "CLAUDE_PROJECT_DIR"} {
+	for _, name := range []string{"CLAUDECODE", "AI_AGENT", "CLAUDE_PROJECT_DIR", "DISABLE_COMPACT", "DISABLE_AUTO_COMPACT"} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("HOME", dir)
