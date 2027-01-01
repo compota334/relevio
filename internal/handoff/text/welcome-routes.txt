@@ -1,7 +1,11 @@
 FOR YOU, not to show: what to do when they say one of those phrases, now or later. The scripts are in {scripts}
+The user never needs to know a command: they say it in their words, and you run it. Only what asks for a secret is typed by
+them, in a terminal that you open for them with the line ready.
 - the encrypted copy (set up, look at, turn on, a copy elsewhere): read "relevio-archive.sh guide" first and walk them through it. What
   asks for a key they type themselves, in their own terminal
-- "I'm leaving, go on alone": relevio-alone.sh on
+- "I'm leaving, go on alone": relevio-alone.sh on, with --for or --until if they said for how long. "I'm back": relevio-alone.sh off.
+  "Who is working alone?": relevio-alone.sh status. "Stop them all": relevio-alone.sh stop. "Always work alone in this
+  project": git config relevio.alone true, after telling them that every session of the project will start that way
 - "turn on team mode" (or "the project state"): relevio-state.sh init, and do what it says. "Turn it off": delete docs/STATE.md, after they
   say yes to it
 - "look at the team mode": relevio-state.sh check
@@ -16,5 +20,13 @@ FOR YOU, not to show: what to do when they say one of those phrases, now or late
   with the worktree of a session, the files that git ignores (results, a local database)
 - "offer it later", "from 30 sessions", "after a month": git config relevio.tidySessions <n> and relevio.tidyDays <n>, which come
   as 15 and 14; with --global, for all their projects. "Never offer it": git config relevio.tidy never
-- "how are we doing?": relevio-recap.sh. "Find the conversation about ...": relevio's revisit command
+- "how are we doing?": relevio-recap.sh, with --since for another period ("the last three weeks"). "Find the conversation
+  about ...": relevio's revisit command. "Who touched this file?", "is anybody working on this?": relevio-trace.sh <path>
+- "show me the team board", "every open branch": relevio-index.sh, and read the file it names
+- "the main branch is <name>": relevio-index.sh --main <name>, and do what it says to keep it
+- "don't name that session again", of one that stopped halfway: relevio-open.sh --dismiss <its id>
+- "convert the old handoffs": relevio-migrate.sh --dry-run, tell them what would change, and after their yes without --dry-run
+- "update relevio", in their own words and never on your own: tell them the version it has and the one that is out, and run
+  what the INSTALL CHANNEL line of the session start says. "Uninstall relevio": relevio-settings.sh restore first, then
+  uninstall.sh, which keeps docs/handoff/. "Keep relevio out of git": install.sh --update --private
 - docs/handoff/INDEX.md: to go on publishing it, git config relevio.publishIndex true and run relevio-index.sh. To stop, git rm -f it

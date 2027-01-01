@@ -153,7 +153,7 @@ the user; a header older than v0.22 is converted by `relevio-migrate.sh` (same
 
 If `NOTICE` says relevio is out of date, it is information, not an alarm. Tell
 the user how to update it exactly as the "INSTALL CHANNEL" line of the session
-start says, and do not update it yourself.
+start says, and do not update it yourself unless they ask you to.
 
 If relevio's session start message reached you TWICE, say that before anything
 else: a plugin and a script install are both active. The user keeps one, by
