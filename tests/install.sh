@@ -414,6 +414,22 @@ out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
 check "launcher: the right one is kept and run" "$(contains "$out" 'relevio session cycle')" "yes"
 out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file:///nowhere")"
 check "launcher: ... and the network is not needed again" "$(contains "$out" 'relevio session cycle')" "yes"
+# The program is checked again at each session start, and only there.
+kept="$(find "$noprog/home/c/relevio/bin" -type f ! -name '.*')"
+cp -p "$kept" "$noprog/changed"; printf 'x' >> "$noprog/changed"
+# One that still runs cannot be written over, nor on Windows replaced.
+for _ in $(seq 50); do mv -f "$noprog/changed" "$kept" 2>/dev/null && break; sleep 0.1; done
+mkdir "$noprog/asks"; for c in sha256sum shasum; do printf '#!/bin/sh\n: > "%s/asked"\n' "$noprog" > "$noprog/asks/$c"; chmod +x "$noprog/asks/$c"; done
+noprog context-warn PATH="$noprog/asks:$PATH" >/dev/null
+check "launcher: a tool call does not pay for the check" "$([ -e "$noprog/asked" ] && echo asked || echo no)" "no"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
+check "launcher: a program changed after its download is not run, and the user is told" \
+  "$(contains "$out" 'changed after it was downloaded'):$(contains "$out" 'relevio session cycle'):$([ -e "$kept" ] && echo kept || echo gone)" "yes:no:gone"
+out="$(noprog session-start RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
+check "launcher: ... and the next session gets a good one" "$(contains "$out" 'relevio session cycle')" "yes"
+out="$(cd "$noprog" && noprog session-start XDG_CACHE_HOME=here RELEVIO_DOWNLOAD_URL="file://$noprog/pub")"
+check "launcher: a cache folder that is not a full path is refused" \
+  "$(contains "$out" 'XDG_CACHE_HOME is not a path from the root'):$([ -e "$noprog/here" ] && echo made || echo no)" "yes:no"
 rm -rf "$noprog"
 check "launcher: its version is the one everything else carries" \
   "$(sed -n 's/^VERSION=//p' "$REPO/scripts/relevio.sh"):$("$RELEVIO_BIN" version)" "$(tr -d '[:space:]' < "$REPO/VERSION"):$(tr -d '[:space:]' < "$REPO/VERSION")"
