@@ -41,9 +41,10 @@ type meter struct {
 	reported bool // the message is a context report, which carries the line about the computer
 	stop     bool // it is the STOP at 99%: nothing may dilute it
 
-	used  int64
-	model string
-	limit int64 // the window percentages are measured against, 0 when unknown
+	used    int64
+	model   string
+	version string // of Claude Code, "" when it does not say
+	limit   int64  // the window percentages are measured against, 0 when unknown
 	// markedAgainst is the window the marks belong to when it is not limit.
 	markedAgainst int64
 	// estimated: limit is only where a summary is expected, so nothing may stop for it.
@@ -165,7 +166,7 @@ func (m *meter) unreadable(p payload, session string) string {
 			if m.host == codex {
 				m.used, m.limit, _ = codexUsage(transcript)
 			} else {
-				m.used, m.model, _ = lastAnswer(transcript)
+				m.used, m.model, m.version, _ = lastAnswer(transcript)
 				m.limit = windowOf(m.model)
 			}
 		}

@@ -62,6 +62,12 @@ func TestTheSessionStartAsksForTheWelcomeOnce(t *testing.T) {
 	if got := start("a-3"); strings.Contains(got, ask) {
 		t.Error("it asks again after it was shown")
 	}
+	// What an older relevio wrote is told in each project, whatever was shown before.
+	write(t, filepath.Join(project, ".claude", "settings.json"), `{"autoCompactEnabled":false,"precomputeCompactionEnabled":false,"idleCompaction":false}`)
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+	if got := start("a-4"); !strings.Contains(got, ask) {
+		t.Error("nobody is told of the settings that an older installer left here")
+	}
 }
 
 // Anybody who can push chooses the name of a file, and the ids of sessions are public.

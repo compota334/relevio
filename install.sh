@@ -90,6 +90,13 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "this directory is n
        The methodology relies on commits, pushes and handoff history.
        cd into your project, or run 'git init' first."
 
+# A link is usually a dotfiles manager's: writing would replace it with a plain file, and
+# one that leads to a pipe would never finish reading.
+if [ -L .claude/settings.json ] || { [ -e .claude/settings.json ] && [ ! -f .claude/settings.json ]; }; then
+  fail ".claude/settings.json is a link, or is not an ordinary file, so relevio does not write it.
+       Nothing was installed. Put an ordinary file there, and run this again."
+fi
+
 # relevio no longer writes into CLAUDE.md, so it can no longer overwrite what
 # you wrote there. But a CLAUDE.md that already defines a session methodology
 # BY HAND still collides with the one relevio injects at session start: the
@@ -245,6 +252,13 @@ done
 # session-end.sh archives each session as it closes, once the archive is set up;
 # Stop/turn-end.sh keeps a session that works alone from going quiet.
 SETTINGS=".claude/settings.json"
+# Over the file it came from, with the mode that one had.
+replace_settings() {
+  local beside="$SETTINGS.relevio.$$"
+  cp -p "$SETTINGS" "$beside" && cat "$1" > "$beside" && mv "$beside" "$SETTINGS" \
+    || { rm -f "$beside"; fail "could not write $SETTINGS"; }
+  rm -f "$1"
+}
 register_hook() {
   local event="$1" script="$2"
   local entry
@@ -256,8 +270,9 @@ register_hook() {
     return 0
   fi
   jq -e . "$SETTINGS" >/dev/null 2>&1 || fail "$SETTINGS exists but is not valid JSON. Fix it, then re-run."
-  if jq -e --arg ev "$event" --arg s "$script" \
-       '.hooks[$ev][]?.hooks[]?.command // empty | select(contains($s))' \
+  # The whole command: a hook of somebody else's can have the same file name.
+  if jq -e --arg ev "$event" --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$script" \
+       '.hooks[$ev][]?.hooks[]?.command // empty | select(. == $cmd)' \
        "$SETTINGS" >/dev/null 2>&1; then
     info "unchanged: $SETTINGS ($event already registered)"
     return 0
@@ -265,7 +280,7 @@ register_hook() {
   local tmp; tmp="$(mktemp)"
   jq --arg ev "$event" --argjson e "$entry" \
      '.hooks[$ev] = ((.hooks[$ev] // []) + [$e])' "$SETTINGS" > "$tmp"
-  mv "$tmp" "$SETTINGS"
+  replace_settings "$tmp"
   info "updated: $SETTINGS ($event registered, existing settings preserved)"
 }
 register_hook PostToolUse context-warn.sh

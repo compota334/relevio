@@ -39,18 +39,31 @@ echo "relevio uninstaller"
 echo "Target project: $(pwd)"
 echo
 
+# A link is usually a dotfiles manager's: writing would replace it with a plain file, and
+# one that leads to a pipe would never finish reading.
+if [ -L .claude/settings.json ] || { [ -e .claude/settings.json ] && [ ! -f .claude/settings.json ]; }; then
+  fail ".claude/settings.json is a link, or is not an ordinary file, so relevio does not write it.
+       Nothing was removed. Put an ordinary file there, and run this again."
+fi
+
 # --- 0. Claude Code's settings, while the program that can restore them is here ---
 ASKER=.claude/scripts/relevio-settings.sh
 CHANGED=""
-if [ -f "$ASKER" ] && [ "$SETTINGS_TOO" != keep ]; then
+if [ -f "$ASKER" ] && [ "$SETTINGS_TOO" = keep ]; then
+  CHANGED="$(bash "$ASKER" changed 2>/dev/null)" || CHANGED="(relevio could not read which ones)"
+elif [ -f "$ASKER" ]; then
   CHANGED="$(bash "$ASKER" changed 2>&1)" || fail "relevio could not look at what it changed in Claude Code's settings:
 $CHANGED
        Nothing was removed. To go on and leave them as they are: --keep-settings"
   if [ -n "$CHANGED" ]; then
     echo "relevio changed this in Claude Code's settings, and it counts for all your projects:"
     printf '%s\n' "$CHANGED" | sed 's/^/  /'
-    echo "Put back, Claude Code deletes old conversations again (30 days, unless you had another"
-    echo "number) and summarizes long ones. Copy ~/.claude/projects first if you want to keep them."
+    echo "If you put it back:"
+    case "$CHANGED" in *cleanupPeriodDays*)
+      echo "  - Claude Code deletes old conversations again (30 days, unless you had another number)."
+      echo "    Copy ~/.claude/projects first if you want to keep them." ;;
+    esac
+    case "$CHANGED" in *Compact*|*no-summaries*) echo "  - Claude Code replaces long conversations with a summary again." ;; esac
     if [ -z "$SETTINGS_TOO" ]; then
       # Under "curl | bash" the standard input is this script, so the answer comes
       # from the terminal itself.
@@ -71,6 +84,10 @@ $CHANGED
   if [ -n "$CHANGED" ] && [ "$SETTINGS_TOO" = restore ]; then
     bash "$ASKER" restore || fail "the settings were not put back. Nothing was removed."
   fi
+elif [ "$SETTINGS_TOO" = restore ] && [ ! -f .claude/scripts/relevio.sh ] && [ ! -f .claude/hooks/session-start.sh ]; then
+  fail "relevio is not installed in this project, so there is nothing here to put the
+       settings back with. Run this in a project that has it, or install it first. By hand:
+       https://github.com/compota334/relevio/blob/main/docs/install.md#uninstall"
 elif [ "$SETTINGS_TOO" = restore ]; then
   fail "this project has no $ASKER: relevio 0.33 and older cannot put the settings
        back. Nothing was removed. Update first (install.sh --update), then uninstall."
@@ -108,6 +125,13 @@ fi
 
 # --- 2. Hook registrations in .claude/settings.json -------------------------
 SETTINGS=".claude/settings.json"
+# Over the file it came from, with the mode that one had.
+replace_settings() {
+  local beside="$SETTINGS.relevio.$$"
+  cp -p "$SETTINGS" "$beside" && cat "$1" > "$beside" && mv "$beside" "$SETTINGS" \
+    || { rm -f "$beside"; fail "could not write $SETTINGS"; }
+  rm -f "$1"
+}
 if [ -f "$SETTINGS" ]; then
   command -v jq >/dev/null 2>&1 || fail "jq is required to clean $SETTINGS. Install it, or edit the file by hand."
   jq -e . "$SETTINGS" >/dev/null 2>&1 || fail "$SETTINGS is not valid JSON. Clean it by hand: remove the
@@ -115,13 +139,14 @@ if [ -f "$SETTINGS" ]; then
        referencing session-start.sh, the SessionEnd entry referencing
        session-end.sh and the Stop entry referencing turn-end.sh."
   TMP="$(mktemp)"
-  # Drop relevio's entries from its events, then prune whatever is left empty
-  # so an uninstall does not leave hollow scaffolding behind.
+  # Drop relevio's hooks by their whole command, since somebody else's can have the
+  # same file name, and only them: an entry can hold others. Then prune what that left
+  # empty, and nothing that was empty already.
   jq '
-    def drop($ev; $needle):
-      if .hooks[$ev] then
-        .hooks[$ev] = [ .hooks[$ev][]
-          | select(((.hooks // []) | map(.command // "") | any(contains($needle))) | not) ]
+    def ours($script): .command == "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/" + $script;
+    def drop($ev; $script):
+      if (.hooks[$ev] | type) == "array" and any(.hooks[$ev][].hooks[]?; ours($script)) then
+        .hooks[$ev] |= map(if any(.hooks[]?; ours($script)) then .hooks |= map(select(ours($script) | not)) | select(.hooks != []) else . end)
         | if .hooks[$ev] == [] then del(.hooks[$ev]) else . end
       else . end;
     drop("PostToolUse"; "context-warn.sh")
@@ -137,7 +162,7 @@ if [ -f "$SETTINGS" ]; then
     rm "$TMP"
     info "unchanged: $SETTINGS (no relevio hooks registered)"
   else
-    mv "$TMP" "$SETTINGS"
+    replace_settings "$TMP"
     info "updated: $SETTINGS (relevio hooks unregistered, rest preserved)"
   fi
 fi
@@ -162,7 +187,15 @@ else
 fi
 
 # --- 4. Private-mode block in .gitignore -------------------------------------
-if [ -f .gitignore ] && grep -qF "$GI_START" .gitignore; then
+if [ -f .gitignore ] && grep -qF "$GI_START" .gitignore && [ -d docs/handoff ]; then
+  # The handoffs stay, and were private: without the line the next "git add" takes them.
+  awk -v s="$GI_START" -v e="$GI_END" \
+    'index($0,s){skip=1} !skip || index($0,s) || index($0,e) || $0=="docs/handoff/"{print} index($0,e){skip=0}' .gitignore > .gitignore.tmp
+  cmp -s .gitignore.tmp .gitignore || info "updated: .gitignore (.claude/ is no longer ignored)"
+  cat .gitignore.tmp > .gitignore; rm .gitignore.tmp
+  info "KEPT: the docs/handoff/ line in .gitignore, because those handoffs are private and stay.
+        If you delete the folder, delete that line too"
+elif [ -f .gitignore ] && grep -qF "$GI_START" .gitignore; then
   awk -v s="$GI_START" -v e="$GI_END" \
     'index($0,s){skip=1} !skip{print} index($0,e){skip=0}' .gitignore > .gitignore.tmp
   if [ -s .gitignore.tmp ]; then
@@ -199,12 +232,17 @@ if [ -f "$CONFIG/relevio.json" ]; then
   echo "Kept: $CONFIG/relevio.json (your answers about Claude Code's settings, shared by every"
   echo "project). Delete it once no project of yours uses relevio."
 fi
-# What is still set is said and not taken away in silence: that would turn Claude
-# Code's deletion and its summaries back on.
-for f in .claude/settings.json "$CONFIG/settings.json"; do
-  [ "$SETTINGS_TOO" != restore ] || break
-  [ -f "$f" ] || continue
-  left="$(jq -r '. as $o | ["cleanupPeriodDays", "autoCompactEnabled", "precomputeCompactionEnabled", "idleCompaction"]
-    | map(select(. as $k | $o | has($k))) | join(", ")' "$f" 2>/dev/null)" || continue
-  [ -z "$left" ] || echo "Still set in $f: $left. Delete those lines for Claude Code's own values."
-done
+# What relevio set and was left is said, and not taken away in silence: that would turn
+# Claude Code's deletion and its summaries back on.
+if [ "$SETTINGS_TOO" = keep ] && [ -n "$CHANGED" ]; then
+  echo "Kept in Claude Code's settings, as relevio left them:"
+  printf '%s\n' "$CHANGED" | sed 's/^/  /'
+  echo "Delete those lines in $CONFIG/settings.json for Claude Code's own values."
+fi
+if [ -f docs/STATE.md ]; then
+  echo "Kept: docs/STATE.md (the state of the project, of the team mode). Delete it if you do not want it."
+fi
+if left="$(git config --local --name-only --get-regexp '^relevio\.' 2>/dev/null)"; then
+  echo "Kept in this clone's git configuration: $(printf '%s' "$left" | tr '\n' ' ')"
+  echo "To take them out: git config --local --remove-section relevio"
+fi

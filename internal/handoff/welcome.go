@@ -12,6 +12,7 @@ import (
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/archive"
 	"github.com/compota334/relevio/internal/base"
+	"github.com/compota334/relevio/internal/settings"
 	"github.com/compota334/relevio/internal/welcome"
 )
 
@@ -35,8 +36,13 @@ func runWelcome(out *bufio.Writer, args []string) error {
 		return err // before all: with no repository nothing is due, and nothing was shown
 	}
 	defer r.close()
+	decide, wrong := r.toDecide()
 	if due {
-		if kind, seen = welcome.Due(r.top); kind == welcome.Nothing {
+		kind, seen = welcome.Due(r.top)
+		if kind == welcome.Nothing && wrong != nil {
+			return wrong
+		}
+		if kind == welcome.Nothing && len(decide.old) == 0 {
 			out.WriteString("relevio-welcome: the user was already shown this version. Say nothing about it.\n")
 			return nil
 		}
@@ -45,9 +51,8 @@ func runWelcome(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	decide, err := r.toDecide()
-	if err != nil {
-		facts.todo = append(facts.todo, err.Error())
+	if wrong != nil {
+		facts.todo = append(facts.todo, wrong.Error())
 	}
 	facts.lines = append(facts.lines, decide.lines...)
 	fmt.Fprintf(out, `SHOW THE USER what is between the lines, now, as your own message:
@@ -57,6 +62,9 @@ func runWelcome(out *bufio.Writer, args []string) error {
 ----------------------------------------------------------------------
 `)
 	switch kind {
+	case welcome.Nothing: // only what an older relevio did with the settings
+		decide.ask = nil
+		fmt.Fprintf(out, "  ●━━━▶●   relevio %s\n", base.Version)
 	case welcome.Update:
 		fmt.Fprintf(out, "  ●━━━▶●   relevio went from %s to %s\n", base.Safe(seen), base.Version)
 		changes := welcome.Since(seen)
@@ -106,8 +114,18 @@ func runWelcome(out *bufio.Writer, args []string) error {
 	if err := out.Flush(); err != nil {
 		return err
 	}
-	for _, s := range decide.old {
-		if err := s.Told(); err != nil {
+	if len(decide.old) > 0 {
+		err := settings.Change(r.top, func(states []settings.State) error {
+			for _, s := range states {
+				if s.Old {
+					if err := s.Told(); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
 			return err
 		}
 	}

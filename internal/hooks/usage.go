@@ -13,18 +13,18 @@ import (
 
 const firstPiece = 256 << 10
 
-// lastAnswer reads the model and the tokens in context from the main agent's
+// lastAnswer reads the model, the tokens in context and the version of Claude Code from the main agent's
 // last answer in a Claude Code transcript. Both come from the same record, read
 // as JSON: the line that launches a subagent carries that subagent's "model",
 // and the line that ends it carries its usage. This runs on every tool call and
 // a transcript reaches tens of MB, so it is read from its end, in growing
 // pieces, until one holds an answer.
-func lastAnswer(transcript string) (used int64, model string, err error) {
+func lastAnswer(transcript string) (used int64, model, version string, err error) {
 	err = fromTheEnd(transcript, func(line []byte) (found bool) {
-		used, model, found = answer(line)
+		used, model, version, found = answer(line)
 		return found
 	})
-	return used, model, err
+	return used, model, version, err
 }
 
 // fromTheEnd gives the lines of a file to read, the last one first, until it says
@@ -92,16 +92,16 @@ func codexUsage(transcript string) (used, window int64, err error) {
 // answer, a subagent's (isSidechain), the "<synthetic>" one Claude Code writes
 // when a request fails, one with no usage, and a line that is not whole JSON.
 // Maps and not structs, whose fields would also match "Model" or "TYPE".
-func answer(line []byte) (used int64, model string, ok bool) {
+func answer(line []byte) (used int64, model, version string, ok bool) {
 	if !bytes.Contains(line, []byte(`"assistant"`)) {
-		return 0, "", false
+		return 0, "", "", false
 	}
 	var record, message map[string]json.RawMessage
 	var usage map[string]json.RawMessage
 	if json.Unmarshal(line, &record) != nil || rawText(record["type"]) != "assistant" ||
 		string(record["isSidechain"]) == "true" ||
 		json.Unmarshal(record["message"], &message) != nil || json.Unmarshal(message["usage"], &usage) != nil {
-		return 0, "", false
+		return 0, "", "", false
 	}
 	total := 0.0
 	for _, field := range []string{"input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"} {
@@ -111,12 +111,12 @@ func answer(line []byte) (used int64, model string, ok bool) {
 		}
 		var n float64
 		if json.Unmarshal(raw, &n) != nil {
-			return 0, "", false
+			return 0, "", "", false
 		}
 		total += n
 	}
 	model = rawText(message["model"])
-	return int64(total), model, total > 0 && model != "<synthetic>"
+	return int64(total), model, rawText(record["version"]), total > 0 && model != "<synthetic>"
 }
 
 // zcodeUsage reads the last count ZCode recorded for a session: the input and

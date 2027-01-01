@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -65,19 +66,20 @@ func (c *Choice) all(o Object, good func(json.RawMessage) bool) bool {
 // byOldVersion says whether a file has exactly what relevio 0.33 and older wrote
 // with nobody asked. They left no record, so the user may have written the same
 // themselves, and what was there before is not known.
-func (c *Choice) byOldVersion(file string) bool {
-	return c.all(readObject(file), func(v json.RawMessage) bool { return string(v) == c.to })
+func (c *Choice) byOldVersion(at Place) bool {
+	return c.all(readObject(at), func(v json.RawMessage) bool { return string(v) == c.to })
 }
 
 // readObject is a settings file as Claude Code takes it: one that is not a JSON
 // object has nothing.
-func readObject(file string) Object {
-	data, _ := os.ReadFile(file)
+func readObject(at Place) Object {
+	data, _ := at.Read()
 	o, _ := Parse(data)
 	return o
 }
 
-// The answers. Found is for values of an older version, once the user was told.
+// The answers, or "" when there is none. Found is for values of an older version in
+// the user's file, once the user was told.
 const (
 	Yes   = "yes"
 	No    = "no"
@@ -88,6 +90,9 @@ type answer struct {
 	Answer  string    `json:"answer"`
 	On      string    `json:"on"`
 	Changed []changed `json:"changed,omitempty"` // what to put back
+	// Told are the places where an older version had set it, and the user knows: theirs,
+	// or a clone, by the folder that its worktrees share.
+	Told []string `json:"told,omitempty"`
 }
 
 // changed is a key relevio set in the user's file. Was is missing when the key was.
@@ -103,7 +108,7 @@ func RecordFile() string { return base.ConfigDir() + "/relevio.json" }
 
 func readRecord() (map[string]answer, error) {
 	record := map[string]answer{}
-	data, err := os.ReadFile(RecordFile())
+	data, err := base.ReadSettings(RecordFile(), true)
 	if errors.Is(err, os.ErrNotExist) {
 		return record, nil
 	}
@@ -111,7 +116,7 @@ func readRecord() (map[string]answer, error) {
 		err = json.Unmarshal(data, &record)
 	}
 	for _, c := range Choices {
-		if a, is := record[c.Name]; is && a.Answer != Yes && a.Answer != No && a.Answer != Found {
+		if a, is := record[c.Name]; is && !slices.Contains([]string{"", Yes, No, Found}, a.Answer) {
 			err = errors.New("unknown answer")
 		}
 	}
@@ -121,15 +126,13 @@ func readRecord() (map[string]answer, error) {
 	return record, nil
 }
 
-// write keeps an answer, or takes it away when it is empty.
+// write keeps an answer.
 func (c *Choice) write(a answer) error {
 	record, err := readRecord()
 	if err != nil {
 		return err
 	}
-	if record[c.Name] = a; a.Answer == "" {
-		delete(record, c.Name)
-	}
+	record[c.Name] = a
 	content, err := json.MarshalIndent(record, "", "  ")
 	if err == nil {
 		err = base.ReplaceWith(RecordFile(), 0o600, append(content, '\n'))
@@ -140,21 +143,57 @@ func (c *Choice) write(a answer) error {
 	return nil
 }
 
+// lockWait is far more than an answer takes to write.
+var lockWait = 10 * time.Second
+
+// Change hands over how the choices stand, for do to change them, with nobody else
+// at it: two answers at once would each write the record without the other's, and
+// with it goes the value to put back.
+func Change(project string, do func([]State) error) error {
+	lock := base.ConfigDir() + "/relevio.lock"
+	if err := os.MkdirAll(base.ConfigDir(), 0o755); err != nil {
+		return base.Failf("relevio could not write in %s: %v", base.ConfigDir(), err)
+	}
+	for end := time.Now().Add(lockWait); ; time.Sleep(20 * time.Millisecond) {
+		ok, _, err := base.TryLock(lock)
+		if err != nil {
+			return err
+		}
+		if ok {
+			break
+		}
+		if time.Now().After(end) {
+			return base.Failf("another relevio is changing these settings, and did not finish. Nothing was changed. Try again, or delete %s if no other is running.", lock)
+		}
+	}
+	defer base.Unlock(lock)
+	states, err := Look(project)
+	if err != nil {
+		return err
+	}
+	return do(states)
+}
+
 func today() string { return time.Now().Format("2006-01-02") }
 
 // State is how a choice stands.
 type State struct {
 	*Choice
-	Answer  string // "" when there is none
-	On      string // the day of the answer
-	InForce bool   // it is so now, in this project, whoever did it
-	Managed string // the file of the organization that decides it, or ""
-	Edited  bool   // somebody changed by hand what relevio had set
-	Pending bool   // the user has to be asked
-	Old     bool   // an older relevio seems to have set it, and the user was not told
+	Answer  string   // "" when there is none
+	On      string   // the day of the answer
+	InForce bool     // it is so now, in this project, whoever did it
+	Against []string // the keys that keep it from being so, each with the file that says it
+	Managed string   // the file of the organization that decides it, or ""
+	Edited  bool     // somebody changed by hand what relevio had set
+	Pending bool     // the user has to be asked
+	Old     bool     // an older relevio seems to have set it, and the user was not told
+	kept    answer
 	changed []changed
-	project bool // the values of the older relevio are in the project's file
+	project bool     // the values of the older relevio are in the project's file
+	tell    []string // where, for Old
 }
+
+const userPlace = "user"
 
 // Look says how both stand in a project, "" when there is none.
 func Look(project string) ([]State, error) {
@@ -163,29 +202,61 @@ func Look(project string) ([]State, error) {
 		return nil, err
 	}
 	now := readAll(project)
+	user := readObject(Place{"user", userFile()})
 	var states []State
 	for _, c := range Choices {
 		a := record[c.Name]
-		s := State{Choice: c, Answer: a.Answer, On: base.Safe(a.On), changed: a.Changed}
+		s := State{Choice: c, Answer: a.Answer, On: base.Safe(a.On), changed: a.Changed, kept: a}
 		s.InForce = c.all(now.values, c.serves) || c == Whole && SummariesDisabled()
-		s.Managed = now.managed[c.keys[0]]
-		byUser := c.byOldVersion(userFile())
-		s.project = c == Whole && project != "" && c.byOldVersion(projectFile(project))
-		if a.Answer == Yes || a.Answer == Found && len(a.Changed) > 0 {
-			s.Edited = !c.all(readObject(userFile()), c.serves)
+		if !s.InForce {
+			for _, key := range c.keys {
+				if v, _ := now.values.Get(key); !c.serves(v) && now.from[key].File != "" {
+					s.Against = append(s.Against, key+" in "+now.from[key].File)
+				}
+			}
 		}
-		if s.Managed == "" {
-			s.Old = a.Answer == "" && (byUser || s.project)
-			// What was found in one project only says nothing about the others.
-			unasked := a.Answer == "" || a.Answer == Found && len(a.Changed) == 0
-			s.Pending = unasked && !s.InForce && !s.Old
+		if at := now.from[c.keys[0]]; at.Name == "managed" {
+			s.Managed = at.File
 		}
-		if s.Old && byUser {
+		byUser := c.byOldVersion(Place{"user", userFile()})
+		s.project = c == Whole && project != "" && c.byOldVersion(Place{"project", projectFile(project)})
+		s.Edited = (a.Answer == Yes || a.Answer == Found) && !c.all(user, c.serves)
+		// After a no too: a relevio 0.33 of another project writes it again.
+		if byUser && (a.Answer == "" || a.Answer == No) {
 			s.changed = c.unknown()
+			s.toTell(userPlace)
 		}
+		if s.project && a.Answer != Yes {
+			s.toTell(clone(project))
+		}
+		if s.Managed != "" {
+			s.tell = nil
+		}
+		s.Old = len(s.tell) > 0
+		s.Pending = a.Answer == "" && !s.InForce && !s.Old && s.Managed == ""
 		states = append(states, s)
 	}
 	return states, nil
+}
+
+// News says whether there is something of an older version to tell the user. A record
+// that cannot be read is news too.
+func News(project string) bool {
+	states, err := Look(project)
+	return err != nil || slices.ContainsFunc(states, func(s State) bool { return s.Old })
+}
+
+func (s *State) toTell(place string) {
+	if !slices.Contains(s.kept.Told, place) {
+		s.tell = append(s.tell, place)
+	}
+}
+
+func clone(project string) string {
+	if state, err := base.StateDir(project); err == nil {
+		return state
+	}
+	return project
 }
 
 func (c *Choice) unknown() (list []changed) {
@@ -197,14 +268,14 @@ func (c *Choice) unknown() (list []changed) {
 
 // effective is what the layers add up to, for the keys of the choices.
 type effective struct {
-	values  Object
-	managed map[string]string // the file that has the last word on a key
+	values Object
+	from   map[string]Place // the file that has the last word on a key
 }
 
 func readAll(project string) effective {
-	e := effective{managed: map[string]string{}}
+	e := effective{from: map[string]Place{}}
 	for _, at := range Places(project) {
-		o := readObject(at.File)
+		o := readObject(at)
 		for _, c := range Choices {
 			for _, key := range c.keys {
 				v, is := o.Get(key)
@@ -212,9 +283,7 @@ func readAll(project string) effective {
 					continue
 				}
 				e.values.Set(key, v)
-				if at.Name == "managed" {
-					e.managed[key] = at.File
-				}
+				e.from[key] = at
 			}
 		}
 	}
@@ -257,7 +326,12 @@ func Older(days int) int {
 
 // Told writes down that the user knows what an older version had set.
 func (s State) Told() error {
-	return s.write(answer{Answer: Found, On: today(), Changed: s.changed})
+	a := s.kept
+	if a.Answer == "" && slices.Contains(s.tell, userPlace) {
+		a.Answer, a.On, a.Changed = Found, today(), s.changed
+	}
+	a.Told = append(slices.Clone(a.Told), s.tell...)
+	return s.write(a)
 }
 
 // Apply is the user's yes.
@@ -271,7 +345,7 @@ func (s State) Apply() error {
 	}
 	written := false
 	err := update(userFile(), func(o *Object) (bool, error) {
-		a, change := answer{Answer: Yes, On: today()}, false
+		a, change := answer{Answer: Yes, On: today(), Told: s.kept.Told}, false
 		for _, key := range s.keys {
 			now, is := o.Get(key)
 			if s.serves(now) {
@@ -292,11 +366,7 @@ func (s State) Apply() error {
 		return change, s.write(a)
 	})
 	if err != nil && written {
-		before := answer{}
-		if s.Answer != "" {
-			before = answer{Answer: s.Answer, On: s.On, Changed: s.changed}
-		}
-		err = errors.Join(err, s.write(before))
+		err = errors.Join(err, s.write(s.kept))
 	}
 	return err
 }
@@ -324,7 +394,15 @@ func (s State) Undo() (theirs []string, unknown bool, err error) {
 		})
 	}
 	if err == nil {
-		err = s.write(answer{Answer: No, On: today()})
+		// What is set again after this no has to be told again, except in this project,
+		// where the answer itself says it.
+		a := answer{Answer: No, On: today(), Told: slices.DeleteFunc(slices.Clone(s.kept.Told), func(at string) bool { return at == userPlace })}
+		for _, at := range s.tell {
+			if at != userPlace {
+				a.Told = append(a.Told, at)
+			}
+		}
+		err = s.write(a)
 	}
 	return theirs, unknown, err
 }
@@ -346,7 +424,7 @@ func (s State) UndoInProject(project string) error {
 // Set lists what relevio changed in the user's file and is still there, one key
 // for each line, with what it had before.
 func (s State) Set() (lines []string) {
-	o := readObject(userFile())
+	o := readObject(Place{"user", userFile()})
 	for _, c := range s.changed {
 		now, _ := o.Get(c.Key)
 		if string(now) != s.to {
@@ -428,10 +506,12 @@ func readSettings(file string) ([]byte, os.FileMode, error) {
 		return nil, 0, base.Failf("%s cannot be read: %v", file, err)
 	case info.Mode()&os.ModeSymlink != 0:
 		return nil, 0, base.Failf("%s is a symbolic link, usually managed by a dotfiles tool, and writing it would replace the link with a plain file. The user has to change it where that tool keeps it.", file)
+	case !info.Mode().IsRegular():
+		return nil, 0, base.Failf("%s cannot be read: %v.", file, base.ErrNotSettings)
 	case info.Mode().Perm()&0o200 == 0:
 		return nil, 0, base.Failf("%s is read-only, so relevio leaves it alone.", file)
 	}
-	data, err := os.ReadFile(file)
+	data, err := base.ReadSettings(file, false)
 	if err != nil {
 		return nil, 0, base.Failf("%s cannot be read: %v", file, err)
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/compota334/relevio/internal/settings"
+	"github.com/compota334/relevio/internal/welcome"
 )
 
 // Does Claude Code summarize this session on its own? It does unless the user said
@@ -51,10 +52,10 @@ func settingsLayers(project string) []layer {
 	var layers []layer
 	decided := false
 	for _, at := range slices.Backward(places) {
-		if at.Name == "legacy" && decided || !isFile(at.File) {
+		if at.Name == "legacy" && decided {
 			continue
 		}
-		data, err := os.ReadFile(at.File)
+		data, err := at.Read()
 		mention := "autoCompact"
 		if at.Name == "legacy" {
 			mention = `"autoCompactEnabled"` // it has other keys that start the same
@@ -199,6 +200,50 @@ func windowSize(raw json.RawMessage, thousands bool) int64 {
 // to be: against the full window the handoff would be asked for after the summary.
 const autoWindow = 400_000
 
+// unknownWindow is the window Claude Code gives a model that it does not know,
+// whatever the model's own and the settings are.
+const unknownWindow = 200_000
+
+// knows says whether a version of Claude Code has the model in its tables. 2.1.316
+// has none of these and summarized claude-opus-5-6 well before 367K; 2.1.354 has them
+// (both programs read 2027-01-01). Between the two, or with no version, it cannot be
+// told, and the smaller window is the one that does not come too late.
+func knows(version, model string) bool {
+	switch canonical(model) {
+	case "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2":
+		return strings.Contains(lower(model), "[1m]") || !welcome.Older(version, "2.1.354")
+	}
+	return true
+}
+
+// summaryAt is the size where a summary is expected, and why. Estimates that this
+// session already passed with no summary were wrong, and are left behind.
+func (m *meter) summaryAt(c compaction) (window int64, why string, estimated bool) {
+	type size struct {
+		window    int64
+		why       string
+		estimated bool
+	}
+	var sizes []size
+	if !knows(m.version, m.model) {
+		sizes = append(sizes, size{unknownWindow, "this version of Claude Code may not know this model, and then gives it this size: an estimate", true})
+	}
+	if c.window > 0 {
+		sizes = append(sizes, size{c.window, c.why, false})
+	} else {
+		sizes = append(sizes, size{autoWindow, `it is on "auto": ` + c.why + ", and near this size on most 1M-token models: an estimate, because relevio cannot read the real one", true})
+	}
+	for _, s := range sizes {
+		if s.estimated && (s.window >= m.limit || m.marks.said(larger(s.window))) {
+			continue
+		}
+		return s.window, s.why, s.estimated
+	}
+	return m.limit, `it is on "auto": ` + c.why, false
+}
+
+func larger(window int64) string { return "compact-larger-" + num(window) }
+
 // compactionNote works out whether the conversation will be summarized, moves
 // the meter's window so its marks arrive first, and leaves the note for the
 // agent, once per session. With no window known and the note already said there
@@ -212,22 +257,32 @@ func (m *meter) compactionNote(project string) {
 	if !on {
 		return
 	}
-	window, why := c.window, c.why
-	if window == 0 && m.limit > 0 {
-		window = m.limit
-		if why = `it is on "auto": ` + why; m.limit > autoWindow && !m.marks.said("compact-larger") {
-			window, m.estimated = autoWindow, true
-			why += ", and near this size on most 1M-token models: an estimate, because relevio cannot read the real one"
-		}
-	}
+	full := num(m.limit)
+	window, why, estimated := c.window, c.why, false
+	passed := ""
 	text := os.Getenv("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
-	if pct, ok := wholeNumber(text); ok && window > 0 && pct >= 1 && pct <= 100 {
-		window = window * pct / 100
-		why += ", triggered at " + text + "% by CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
+	pct, ok := wholeNumber(text)
+	ok = ok && pct >= 1 && pct <= 100
+	for m.limit > 0 {
+		whole := int64(0)
+		whole, why, estimated = m.summaryAt(c)
+		window = whole
+		if ok {
+			window = whole * pct / 100
+			why += ", triggered at " + text + "% by CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
+		}
+		if !estimated || m.used < window {
+			break
+		}
+		// Past an estimate with no summary: it was wrong here, for good.
+		if !m.marks.once(larger(whole)) && !m.marks.said(larger(whole)) {
+			estimated = false // it cannot be written down, and must not go round for ever
+			break
+		}
+		passed = "No summary came at " + num(window) + " tokens, where relevio expected it, so the window of this conversation is larger and there is more room than the last reports said. "
 	}
-	size, full := num(window), num(m.limit)
+	size := num(window)
 	what := "Claude Code will summarize this conversation as it nears its auto-compact window of " + size + " tokens (" + why + ")"
-	larger := ""
 	switch {
 	case window == 0:
 		what = "Claude Code will summarize this conversation at a size that relevio cannot read (" + why + "), so the summary may come before you see the window as nearly full."
@@ -237,14 +292,7 @@ func (m *meter) compactionNote(project string) {
 		what += ", and the percentages relevio reports stay on the " + full + "-token context window."
 	case m.used < window:
 		what += ", before the model's " + full + "-token context window fills. The percentages relevio reports are therefore measured against " + size + " tokens, so every report and the handoff request arrive before that summary."
-		m.limit, m.markedAgainst = window, window
-	case m.estimated:
-		// Past the estimate with no summary: the estimate was wrong here, for good.
-		m.estimated = false
-		if m.marks.once("compact-larger") {
-			larger = "No summary came at " + size + " tokens, where relevio expected it, so the window of this conversation is larger and there is more room than the last reports said. From now on they are measured against the full " + full + " tokens, and Claude Code may summarize the conversation before those fill. If you were asked to close this session and did not yet, the user decides whether to close it or to go on."
-		}
-		what = larger
+		m.limit, m.markedAgainst, m.estimated = window, window, estimated
 	default:
 		// Already past it: Claude Code keeps a resumed conversation on its
 		// full window until it compacts, so the limit stays. The marks stay
@@ -255,12 +303,12 @@ func (m *meter) compactionNote(project string) {
 		what = "Its auto-compact window is " + size + " tokens (" + why + "), and this conversation is already past it (Claude Code keeps a resumed conversation on the full window until it compacts), so the percentages relevio reports stay on the " + full + "-token context window and Claude Code may summarize it at any moment."
 	}
 	if !m.marks.once("compact") {
-		if larger != "" {
-			m.note = "relevio: " + larger
+		if passed != "" {
+			m.note = "relevio: " + passed + what + " If you were asked to close this session and did not yet, the user decides whether to close it or to go on."
 		}
 		return
 	}
-	m.note = "relevio: automatic summaries (auto-compact) are ON in this session, set by " + c.source + ". " + what + " " + aboutSummaries(c, project)
+	m.note = "relevio: automatic summaries (auto-compact) are ON in this session, set by " + c.source + ". " + passed + what + " " + aboutSummaries(c, project)
 }
 
 // aboutSummaries is what to do about them. Only somebody who asked relevio to turn

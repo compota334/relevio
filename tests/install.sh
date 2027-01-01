@@ -55,6 +55,9 @@ export RELEVIO_HOME
 unset DISABLE_AUTO_COMPACT DISABLE_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW \
   CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_PROJECT_DIR \
   CLAUDE_CONTEXT_LIMIT CLAUDE_CONTEXT_WARN RELEVIO_DEBUG CLAUDE_CODE_SESSION_ID
+# Nor may it pass for the session of an agent that runs it, which cannot decide
+# the user's settings by itself.
+unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT AI_AGENT
 # Nor may how this computer is doing: a developer on battery would get one more line.
 export RELEVIO_COMPUTER=off
 # Nor may this machine's managed settings, nor the .claude/ of the directory
@@ -90,7 +93,7 @@ answer() { # usage: answer <model> <tokens in context> [content json] [isSidecha
   # Not a ${3:-default}: bash 3.2, macOS's own, keeps the backslash of a "\}".
   local content='{"type":"text","text":"ok"}'
   [ -z "${3:-}" ] || content="$3"
-  printf '{"parentUuid":"p1","isSidechain":%s,"type":"assistant","message":{"model":"%s","id":"msg_1","type":"message","role":"assistant","content":[%s],"usage":{"input_tokens":2,"cache_creation_input_tokens":1000,"cache_read_input_tokens":%s,"output_tokens":7}},"uuid":"u1"}\n' \
+  printf '{"parentUuid":"p1","isSidechain":%s,"version":"2.1.354","type":"assistant","message":{"model":"%s","id":"msg_1","type":"message","role":"assistant","content":[%s],"usage":{"input_tokens":2,"cache_creation_input_tokens":1000,"cache_read_input_tokens":%s,"output_tokens":7}},"uuid":"u1"}\n' \
     "${4:-false}" "$1" "$content" "$(( $2 - 1002 ))"
 }
 
@@ -1348,7 +1351,7 @@ d="$(fixture '# My project
 # but only because the title line proves it is relevio's.
 printf '# Session methodology (relevio v0.19.0)\n\nOld.\n' > "$d/relevio.md"
 out="$(cd "$d" && bash "$UNINSTALLER" 2>&1)"
-check "uninstall: with no setting changed there is nothing to ask" "$(contains "$out" 'Done.'):$(contains "$out" 'Still set')" "yes:yes"
+check "uninstall: with no setting changed there is nothing to ask" "$(contains "$out" 'Done.'):$(contains "$out" 'cleanupPeriodDays')" "yes:no"
 check "uninstall: legacy relevio.md gone" "$(yesno "$([ -f "$d/relevio.md" ]; echo $?)")" "no"
 check "uninstall: hooks gone" "$(yesno "$([ -d "$d/.claude/hooks" ]; echo $?)")" "no"
 check "uninstall: the user's CLAUDE.md survived" \
@@ -2233,7 +2236,7 @@ check "uninstall: with nobody to ask, it stops before it removes anything" \
   "$rc:$(contains "$out" 'restore-settings'):$(exists "$rs/.claude/scripts/relevio.sh")" "1:yes:yes"
 out="$(rset "$UNINSTALLER" --keep-settings)"
 check "uninstall: --keep-settings leaves them, and says what stays" \
-  "$(jq -c '.cleanupPeriodDays' "$cfg/settings.json"):$(contains "$out" "Still set in $cfg/settings.json: cleanupPeriodDays, autoCompactEnabled"):$(contains "$out" "$cfg/relevio.json"):$(exists "$rs/.claude/scripts")" "36500:yes:yes:no"
+  "$(jq -c '.cleanupPeriodDays' "$cfg/settings.json"):$(contains "$out" "  cleanupPeriodDays: 36500 (it was 90)"):$(contains "$out" "$cfg/relevio.json"):$(exists "$rs/.claude/scripts")" "36500:yes:yes:no"
 ( cd "$rs" && bash "$INSTALLER" >/dev/null 2>&1 )
 # What the installer of 0.33 and older wrote in the project goes with the rest.
 jq '.autoCompactEnabled = false | .precomputeCompactionEnabled = false | .idleCompaction = false' "$rs/.claude/settings.json" > "$rs/t" && mv "$rs/t" "$rs/.claude/settings.json"
@@ -2243,7 +2246,50 @@ check "uninstall: --restore-settings puts back exactly what was there" \
   "$(cmp -s "$cfg/settings.json" "$cfg/orig" && echo same):$(exists "$rs/.claude/settings.json")" "same:no"
 check "uninstall: ... and the downloaded program goes, which it says" \
   "$(exists "$XDG_CACHE_HOME/relevio"):$(contains "$out" "Removed: $XDG_CACHE_HOME/relevio")" "no:yes"
+check "uninstall: a second --restore-settings says that relevio is not there" \
+  "$(contains "$(rset "$UNINSTALLER" --restore-settings)" 'relevio is not installed in this project')" "yes"
+# Only one of the two was changed: nothing is said about the other, nor about 60 days of theirs.
+( cd "$rs" && bash "$INSTALLER" >/dev/null 2>&1 )
+printf '{"cleanupPeriodDays": 60}\n' > "$cfg/settings.json"; rm -f "$cfg/relevio.json"
+rset .claude/scripts/relevio-settings.sh no keep-conversations yes no-summaries >/dev/null
+git -C "$rs" config relevio.dev ana; echo x > "$rs/docs/STATE.md"
+out="$(rset "$UNINSTALLER" </dev/null)"
+check "uninstall: it warns only of what comes back" \
+  "$(contains "$out" 'deletes old'):$(contains "$out" 'with a summary again')" "no:yes"
+out="$(rset "$UNINSTALLER" --keep-settings)"
+check "uninstall: it lists only relevio's values, and what else stays" \
+  "$(contains "$out" 'cleanupPeriodDays'):$(contains "$out" '  autoCompactEnabled: false'):$(contains "$out" 'relevio.dev'):$(contains "$out" 'docs/STATE.md')" "no:yes:yes:yes"
 rm -rf "$cfg" "${rp%/.claude/*}" "$rs"
+# The project's own file: somebody else's hooks with the same names, in the same entry
+# as relevio's, and the mode of the file.
+hp="$(fixture '')"; mkdir -p "$hp/.claude"
+corp='{"hooks":{"SessionStart":[{"matcher":"*","hooks":[{"type":"command","command":"/opt/corp/session-start.sh"}]}],"Notification":[]}}'
+printf '%s\n' "$corp" > "$hp/.claude/settings.json"; chmod 640 "$hp/.claude/settings.json"
+( cd "$hp" && bash "$INSTALLER" --private >/dev/null 2>&1 )
+check "install: a hook of somebody else's with the same name does not pass for relevio's" \
+  "$(jq -r '[.hooks.SessionStart[].hooks[].command] | length' "$hp/.claude/settings.json")" "2"
+[ "$WINDOWS" = yes ] || check "install: ... and the file keeps its mode" "$(ls -l "$hp/.claude/settings.json" | cut -c1-10)" "-rw-r-----"
+jq '.hooks.Stop[0].hooks += [{"type":"command","command":"/opt/corp/mine.sh"}]' "$hp/.claude/settings.json" > "$hp/t" && cat "$hp/t" > "$hp/.claude/settings.json"
+echo note > "$hp/docs/handoff/2026-01-01_x.md"
+out="$( (cd "$hp" && bash "$UNINSTALLER") 2>&1 )"
+check "uninstall: ... and it takes out relevio's hooks and no other" \
+  "$(jq -c '[.hooks.SessionStart, .hooks.Notification, .hooks.PostToolUse, .hooks.SessionEnd, [.hooks.Stop[].hooks[].command]]' "$hp/.claude/settings.json")" \
+  '[[{"matcher":"*","hooks":[{"type":"command","command":"/opt/corp/session-start.sh"}]}],[],null,null,["/opt/corp/mine.sh"]]'
+[ "$WINDOWS" = yes ] || check "uninstall: ... and the file keeps its mode" "$(ls -l "$hp/.claude/settings.json" | cut -c1-10)" "-rw-r-----"
+check "uninstall: private handoffs that stay are still ignored, and it says so" \
+  "$(git -C "$hp" check-ignore docs/handoff/2026-01-01_x.md):$(git -C "$hp" check-ignore .claude/settings.json):$(contains "$out" 'KEPT: the docs/handoff/ line')" "docs/handoff/2026-01-01_x.md::yes"
+rm -rf "$hp/docs/handoff"; (cd "$hp" && bash "$UNINSTALLER" >/dev/null 2>&1)
+check "uninstall: ... until the folder is gone" "$(exists "$hp/.gitignore")" "no"
+for what in install uninstall; do
+  lp="$(fixture '')"; [ "$what" = install ] || ( cd "$lp" && bash "$INSTALLER" >/dev/null 2>&1 )
+  mkdir -p "$lp/.claude"; rm -f "$lp/.claude/settings.json"; echo '{}' > "$lp/real.json"; ln -s ../real.json "$lp/.claude/settings.json"
+  ( cd "$lp" && find . -path ./.git -prune -o -print | sort ) > "$lp.before"
+  out="$( (cd "$lp" && bash "$REPO/$what.sh") 2>&1 )"; rc=$?
+  check "$what: a linked settings file is refused, with nothing changed" \
+    "$rc:$(contains "$out" 'is a link'):$(cat "$lp/real.json"):$( ( cd "$lp" && find . -path ./.git -prune -o -print | sort ) | cmp -s - "$lp.before" && echo same)" "1:yes:{}:same"
+  rm -rf "$lp" "$lp.before"
+done
+rm -rf "$hp"
 
 # --- Case 12k: the commands treat other people's text as text ---------------
 # The kickoff and revisit prompts hand the agent commands built from handoff

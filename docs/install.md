@@ -158,6 +158,7 @@ that is simply wrong.
 | `.claude/hooks/session-end.sh` | SessionEnd hook: launches the archiving of the session that just ended, detached, and prints nothing. A no-op until the archive is set up. |
 | `.claude/hooks/turn-end.sh` | Stop hook: silent, except in a session you left working alone, which it keeps from going quiet until its time is up. |
 | `.claude/hooks/session-start.sh` | SessionStart hook: tells the agent the session cycle at the start of every session (open with `/kickoff`; a hook will speak when it needs something). It names no close-out threshold and teaches no close-out procedure: those travel inside the warning that triggers them, so the agent cannot anticipate them. What it does say is that ending a session is the user's call. A conversation reopened from the archive gets the revisit rules instead, one resumed after a restart carries on, and one that just auto-compacted is told to salvage what remains into a handoff. |
+| `.claude/hooks/.gitattributes`, `.claude/scripts/.gitattributes` | They keep the line endings that bash needs, so that the hooks work for somebody who clones the project on Windows. Your own lines in them are kept. |
 | `docs/handoff/` | Where handoffs live. They accumulate; the newest one is the next session's starting point. |
 | `.claude/scripts/relevio.sh` | Finds relevio's program for this system and runs it. Every other `.sh` file here is a door that goes through it. Downloads it once per version, and only runs it if its SHA-256 is the one in `relevio-checksums.txt`, which it checks again at each session start. |
 | `.claude/scripts/relevio-index.sh` | Builds the library index from the header of every handoff on every branch, inside `.git` (or in `docs/handoff/INDEX.md`, to see it on GitHub, after `git config relevio.publishIndex true`). Fails loud naming the file and field if a header is malformed. |
@@ -300,4 +301,7 @@ line proves it is relevio's). `docs/handoff/` is always KEPT: it is your
 project's history. So is `~/.relevio`, the encrypted archive and its keys,
 shared by every project: delete it yourself only if you want it gone. The downloaded program in
 `~/.cache/relevio` is removed, and a project that still uses relevio downloads it again. Your
-answers, in `~/.claude/relevio.json`, stay, and the uninstaller says so.
+answers, in `~/.claude/relevio.json`, stay, and so do `docs/STATE.md` (team mode) and relevio's keys in this
+clone's git configuration (`git config --local --remove-section relevio` takes them out). The
+uninstaller names each one. In a `--private` install the `docs/handoff/` line stays in `.gitignore`
+while the folder is there, so that your private handoffs are not committed by accident.

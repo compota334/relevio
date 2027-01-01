@@ -349,14 +349,21 @@ say yes to one and no to the other.
 - **Your answer** is kept in `relevio.json`, in the same folder, with what each setting had
   before. A no is not asked again. If you do not answer, nothing changes, and the question comes
   back only with the next thing relevio has to show you: another project, or an update.
-- **Nobody there, nothing asked:** a session that works alone, or `claude -p`, neither asks nor writes.
+- **Nobody there, nothing asked and nothing written.** Inside an agent's session relevio writes only if
+  a person opened it (the terminal, VS Code or the desktop app, by `CLAUDE_CODE_ENTRYPOINT`) and did not
+  leave it working alone, from whatever folder it runs. If that cannot be known, the answer is no. You can
+  always run the command yourself, in a terminal of your own.
+- **It says what is really so.** If a file with priority over yours says something else, it names that
+  file and does not say "done".
 - **If you change a value by hand later,** that is your decision: relevio leaves it, also when you undo the rest.
 - **Your company wins.** If its managed settings (`managed-settings.json`, `managed-settings.d/` or
   the admin console) decide one of them, relevio does not ask about it and says who decides.
 - **The file:** every other key is kept, with its order and the file's mode, and none of their
   values is printed. It is read again right before it is replaced, so that an edit made at the same
   time is not lost. One that is not valid JSON, is read-only or is a symbolic link (usually a dotfiles
-  manager's) is not written: relevio says what to write by hand.
+  manager's) is not written: relevio says what to write by hand. Two answers at once wait for each other.
+- **A project's settings are read only from an ordinary file** of up to 8 MB: a repository could put a
+  link there to something that never ends. Your own may be a link.
 - Only on Claude Code: never on ZCode or Codex.
 
 **To see it, change it or undo it,** say "what is relevio?", or run `relevio-settings.sh`, which is
@@ -365,12 +372,14 @@ with relevio's other scripts:
 | Command | What it does |
 |---|---|
 | `relevio-settings.sh` | How each one stands, what it was before, and how many conversations would be deleted if you undo it |
-| `relevio-settings.sh yes <name>` | Applies it |
+| `relevio-settings.sh yes <name>` | Applies it. Both answers fit in one command: `yes keep-conversations no no-summaries` |
 | `relevio-settings.sh no <name>` | Puts back exactly what was there, and does not ask again |
 | `relevio-settings.sh restore` | Puts back everything relevio changed, before you [uninstall](install.md#uninstall) it |
 
 **If you had relevio 0.33 or older,** it set these values without asking you. They stay, and relevio
-tells you once what is set and how to undo it. Those versions kept no record, so a `36500`, or the
+tells you once what is set and how to undo it, once for your settings and once in each project. A program of
+0.33 that is still in another project can set it again after your no: relevio then tells you that you said no
+and it is set. Those versions kept no record, so a `36500`, or the
 three `false` together, may also be yours, and what was there before is not known: undoing it goes back
 to Claude Code's default. (The notice of the session that wrote them said the earlier value, if you
 can still find that conversation.) The script installer wrote the three `false` in each project's
@@ -395,9 +404,13 @@ order as Claude Code:
 | on, with a size below the model's (`autoCompactWindow`, a `modelSettings` entry, `/autocompact 400k`, or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`) | that size, so every report and the handoff request arrive before the summary |
 | on, with the size on `auto` | 400K tokens on a larger model. It is an **estimate**, and the agent is told so: Anthropic sets the real size per model and account, relevio cannot read it, and since Claude Code v2.1.334 it is near 400K on most 1M models (the summary comes at about 367K) |
 
+A version of Claude Code older than the model is another case: it takes its window for 200K, and summarizes
+sooner. 2.1.316 does that with the models of the `opus-5-6` generation, and 2.1.354 knows them. With an older
+version than 2.1.354, or one that cannot be read, relevio measures those models against 200K first.
+
 Nothing stops for an estimate: its 95 and 99% warnings do not exist. If the conversation passes it
-with no summary, the window was larger: relevio says so, and measures against the whole window from
-then on. To avoid the estimate, give the size yourself, for example with `/autocompact 1M`. After a
+with no summary, the window was larger: relevio says so, and measures against the next size from
+then on, up to the whole window. To avoid the estimate, give the size yourself, for example with `/autocompact 1M`. After a
 summary the reports start again from the beginning.
 
 The agent is told once in each session that summaries are on. It tells you only if you had asked for
