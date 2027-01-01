@@ -15,14 +15,25 @@ const BAR = 12 // cells of a progress bar
 const ROOM = 1000
 const VIEW_KEYS = 'abcdefgh' // one letter for each view
 const MORE_KEY = 'm'
+const ASKS_KEY = 'n' // the questions that did not fit
+// An answer each, in this order, and none that the views or the two above have; not j or k, which scroll.
+const ANSWER_KEYS = '123456789iloqrstuvwxyz'
 const OLDER = 'relevio is not in this project, or it is older than its panel. Install or update it, and open a new session.'
 const FOLDED = 2 // sections of a small panel until the person asks for all
 const nothing: Shown = { panel: null, problem: '' }
 const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-1' })
 const view = atom({ plugin: 'relevio-panel', key: 'view' } as const, 0, { shape: 'view-1' })
 const full = atom({ plugin: 'relevio-panel', key: 'full' } as const, false, { shape: 'full-1' })
+const asks = atom({ plugin: 'relevio-panel', key: 'asks' } as const, false, { shape: 'asks-1' })
 const isWanted = atom({ plugin: 'relevio-panel', key: 'isWanted' } as const, false, { shape: 'wanted-1' })
 
+// The logo where nothing draws an SVG: all of it but the last letter, and the letter that takes the accent.
+const LOGO = [
+  ['          ▄            ▄', '    '],
+  ['▄ ▄▄  ▄▄  █  ▄▄  ▄   ▄ ▄', ' ▄▄ '],
+  ['█▀   █▄▄█ █ █▄▄█ ▀▄ ▄▀ █', '█  █'],
+  ['█    ▀▄▄▄ █ ▀▄▄▄  ▀▄▀  █', '▀▄▄▀'],
+] as const
 const SIGN: Record<State, string> = { done: '✓', active: '●', blocked: '!', todo: '○' }
 // The colors come with the data (panel.theme): relevio's program owns them. The accent is for what waits for the
 // person and for the answer that is recommended; what is painted carries its ground and its letter, so any terminal
@@ -138,6 +149,8 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Markdown } = $.ui.resolve(e)
+    // The terminal has no Svg.
+    const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
     const { panel, problem } = await read($, shown)
     if (!panel) return <Text color={problem === '' ? 'inactive' : 'error'}>{problem === '' ? '…' : problem}</Text>
 
@@ -156,7 +169,8 @@ export const register: Register = on => {
     // A filled chip on the terminal; elsewhere the surface's own button.
     const look = (isMain: boolean) => (isTerminal ? { plain: true as const } : { variant: isMain ? ('primary' as const) : ('secondary' as const) })
     // Where the layout takes no clicks, a key presses the button: it is written before the label, on the terminal.
-    let digit = 0
+    let used = 0
+    const hasAll = await read($, asks)
     const chip = (label: string, how: 'main' | 'tag' | 'dim', key = '') => {
       if (!isTerminal) return label
       const words = key === '' ? ` ${label} ` : ` ${key} ${label} `
@@ -179,34 +193,41 @@ export const register: Register = on => {
       switch (one.kind) {
         case 'text':
           return <Markdown text={one.text ?? ''} />
-        case 'questions':
+        case 'questions': {
+          const all = one.questions ?? []
+          const questions = hasAll ? all : all.slice(0, one.shown ?? all.length)
           return (
             <Box flexDirection="column">
-              {(one.questions ?? []).map((question, n) => (
+              {questions.map((question, n) => (
                 <Box flexDirection="column">
                   <Text weight="semibold">{question.text}</Text>
                   {question.detail !== '' && <Text dimColor>{question.detail}</Text>}
                   <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-                    {question.answers.map((one, i) => {
-                      // The nine digits go to the first nine answers of the view.
-                      const hotkey = ++digit <= 9 ? String(digit) : undefined
+                    {(question.answers ?? []).map((one, i) => {
+                      // No key for the one that leaves the answer to the person: closing the panel and writing is the same.
+                      const hotkey = one.writes.endsWith(' ') ? undefined : ANSWER_KEYS[used++]
                       return (
                         <Button
                           key={`${key}-${n}-${i}`}
-                          {...look(i === 0)}
+                          {...look(one.isAdvice)}
                           {...(hotkey ? { hotkey } : {})}
-                          onPress={() => answer($, `${question.text} ${one}`)}
+                          onPress={() => answer($, one.writes)}
                         >
-                          {chip(one, i === 0 ? 'main' : 'tag', hotkey)}
+                          {chip(one.label, one.isAdvice ? 'main' : 'tag', hotkey)}
                         </Button>
                       )
                     })}
                   </Box>
                 </Box>
               ))}
-              {one.more && <Text dimColor>{one.more}</Text>}
+              {one.more && (
+                <Button key={`${key}-more`} {...look(false)} hotkey={ASKS_KEY} onPress={() => update($, asks, was => !was)}>
+                  {chip(hasAll ? panel.seeLess : one.more, 'tag', ASKS_KEY)}
+                </Button>
+              )}
             </Box>
           )
+        }
         case 'path': {
           // A sign and a space each, and an arrow between two.
           const across = items.reduce((n, step) => n + cells(step.label) + 2, 0) + (items.length - 1) * 3
@@ -275,13 +296,14 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        {isTerminal && (
-          <Box flexDirection="row">
-            <Text>●━━</Text>
-            <Text color={accent}>▶● </Text>
-            <Text weight="semibold">relevio</Text>
-          </Box>
-        )}
+        {!isTerminal && panel.logo && Svg && <Svg source={panel.logo} alt="relevio" height={40} />}
+        {isTerminal &&
+          (isSmall ? [['relevi', 'o']] : LOGO).map(([most, last], n) => (
+            <Box key={`logo-${n}`} flexDirection="row" columnGap={isSmall ? 0 : 1}>
+              <Text weight="semibold">{most}</Text>
+              <Text weight="semibold" color={accent}>{last}</Text>
+            </Box>
+          ))}
         <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
           {panel.views.map((one, n) => {
             const label = one.waiting > 0 ? `${one.title} ${one.waiting}` : one.title

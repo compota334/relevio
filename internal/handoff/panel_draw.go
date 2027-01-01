@@ -31,10 +31,18 @@ func (p panelPiece) lines(wide int) []string {
 	case "text":
 		list = splitLines(p.Text)
 	case "questions":
-		for _, q := range p.Questions {
+		shown := p.Questions
+		if p.Shown > 0 {
+			shown = shown[:p.Shown]
+		}
+		for _, q := range shown {
 			list = append(list, q.Text)
-			if len(q.Answers) > 0 {
-				list = append(list, "  [ "+strings.Join(q.Answers, " ]  [ ")+" ]")
+			var answers []string
+			for _, one := range q.Answers {
+				answers = append(answers, "[ "+one.Label+" ]")
+			}
+			if len(answers) > 0 {
+				list = append(list, "  "+strings.Join(answers, "  "))
 			}
 			if q.Detail != "" {
 				list = append(list, "  "+q.Detail)

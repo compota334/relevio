@@ -22,8 +22,8 @@ what it has and in what order. Write it whole, and only like this, since a drawi
 The first line is the user's language, en or es: write your own words in it too.
 
 WHAT RELEVIO MEASURES, one to a line. You choose where it goes, and never write it yourself
-  {{waiting}}   the questions of docs/STATE.md, with a button for the answer you recommend, if it has up to 24
-                characters
+  {{waiting}}   the questions of docs/STATE.md, with buttons: the answer you recommend (its own words, up to 24
+                characters), the contrary when it begins with yes or no, and one for the user's own words
   {{working}}   the open sessions of this project and what each left running
   {{open}}      the open work of docs/STATE.md, or the branches that are not on the main one
   {{finished}}  the commits of the last day

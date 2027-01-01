@@ -15,21 +15,26 @@ THE THEME, the same for every card, so that relevio looks like one thing
   - The card paints its own ground, with rounded corners: it never depends on the color of the chat around it.
   - The card takes all the width the chat gives it: no width of its own and no greatest width, which leave an empty
     strip beside it. Its parts share that width, and fold into one column where it is narrow.
-  - The accent is for one kind of thing in each card: the answers you recommend to what waits for the user. The mark has
+  - The accent is for one kind of thing in each card: the answers you recommend to what waits for the user. The logo has
     it too. Everything else is text, soft text and lines: done is text with a check, the step that is going on is a tag,
     off is soft text. No other colors, no gradients, no shadows.
   - Write the color of every text and of every button in the style attribute of the element itself, and not in a class. A
     host gives buttons its own colors, and a button that takes them is text nobody can read on a dark ground.
-  - The mark goes at the top left of a card that opens a subject: a dot and a line with an arrow head in the text color, a
-    dot in the accent, then "relevio".
+  - The logo goes at the top left of a card that opens a subject, 26 pixels high, and the name is not written again beside
+    it. Paste it as it is, and never draw another. In the light theme change its two colors for the light text and accent:
+    {logo}
   - Two weights of letter, regular and medium, and no letter smaller than the captions of the chat around. Ids such as R-12
     and commits go in a fixed-width letter; names and titles do not.
 
 THE CARDS. Pick the one that fits what is being said; one card for one subject
   board       how the project stands, in the sections that the panel has, in its order. A question is its id, its words
-              and its answers as buttons: the first answer is the recommended one and takes the accent. A recommendation
-              too long for a button ("detail") stays as soft text under the question. "N more" is a button that asks you
-              for the rest. A path is steps in a row, a list is rows with a sign, a free text is a line. A measure gets a
+              and ALL its answers as buttons, each with the words of its "label", and it writes its "writes": a question
+              with only the recommended one makes the user agree. The one with "isAdvice" takes the accent, the others a
+              line around. A "detail" is soft text under the question. The data has every question: show the first
+              "shown" and draw the others folded, and "N more" opens them right there, in the card. It never
+              sends the user to ask you for them. With two questions or more, a press only marks the answer, which can
+              be changed, and the one whose "writes" ends in a space opens a line to write in. One button at the foot of
+              the section says how many are answered and puts them together in the message, a line each. A path is steps in a row, a list is rows with a sign, a free text is a line. A measure gets a
               bar only when it has a whole to be a part of (a percentage, 9 of 16): a temperature is a number alone. The
               age of the measure is a caption at the foot.
   menu        what the user can ask relevio for, as buttons in a few named groups. For "what can relevio do?" and for a
@@ -44,7 +49,8 @@ THE CARDS. Pick the one that fits what is being said; one card for one subject
 WHAT A BUTTON DOES
 A button puts words in the user's message box, and they send them: nothing runs from a press. So what it writes is an
 answer that stands alone, with what it answers ("R-18: yes", "Level 2, until 09:00"), while its label can be the short
-answer. The user can always answer in their own words instead. Never a button for
+answer. The user can always answer in their own words instead. The chat shows nothing by itself when one is pressed, and each
+press adds its words again to what the box has: the button says that it did, and that what is left is to send. Never a button for
 what asks for a secret or deletes something: say where the user types that themselves.
 
 IN A TERMINAL, AND WHERE NOTHING DRAWS

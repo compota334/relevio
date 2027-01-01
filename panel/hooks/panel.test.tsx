@@ -8,7 +8,10 @@ const some: Panel = {
     {
       title: 'Now', waiting: 1,
       sections: [
-        { title: 'Waiting', pieces: [{ kind: 'questions', questions: [{ text: 'Publish?', detail: '', answers: ['Yes', 'No'] }] }] },
+        { title: 'Waiting', pieces: [{ kind: 'questions', more: '1 more', shown: 1, questions: [
+          { text: 'R-1 Publish?', detail: '', answers: [{ label: 'Yes', writes: 'R-1: Yes', isAdvice: true }, { label: 'No', writes: 'R-1: No', isAdvice: false }, { label: 'In my own words', writes: 'R-1: ', isAdvice: false }] },
+          { text: 'R-2 Later?', detail: '', answers: [{ label: 'In my own words', writes: 'R-2: ', isAdvice: false }] },
+        ] }] },
         { title: 'Doing', pieces: [{ kind: 'text', text: 'One' }] },
         { title: 'Path', pieces: [{ kind: 'path', items: [{ state: 'done', label: 'a', detail: '', depth: 0 }, { state: 'active', label: 'b', detail: '', depth: 0 }] }] },
         { title: 'Bars', pieces: [{ kind: 'bars', bars: [{ label: 'tests', value: 1, max: 2 }] }] },
@@ -16,6 +19,7 @@ const some: Panel = {
     },
     { title: 'What is on', waiting: 0, sections: [{ title: 'Here', pieces: [{ kind: 'tree', more: '2 more', items: [{ state: 'done', label: 'copy', detail: 'on', depth: 0 }, { state: 'active', label: 'x', detail: '', depth: 1 }] }] }] },
   ],
+  logo: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
   theme: { ground: '#000', raised: '#111', line: '#222', text: '#fff', soft: '#999', accent: '#f90', onAccent: '#210', tag: '#333', onTag: '#fc8' },
   age: 'measured now', seeMore: 'See %d more', seeLess: 'See less',
 }
@@ -67,7 +71,13 @@ test('it draws what relevio measured on every surface, and an answer is written 
     const ui = await $.ui.mount(pane(surface, 30))
     expect(await ui.find({ type: 'Text', text: /Path/ })).toBeDefined()
     await ui.press({ key: '0-0-0-0-1' })
-    expect([seen.fill, seen.mode]).toEqual(['Publish? No', 'append'])
+    expect([seen.fill, seen.mode]).toEqual(['R-1: No', 'append'])
+    await ui.press({ key: '0-0-0-0-2' })
+    expect(seen.fill).toBe('R-1: ') // the person writes the rest
+    expect(await ui.find({ type: 'Text', text: /R-2 Later/ })).toBeUndefined()
+    await ui.press({ key: '0-0-0-more' })
+    expect(await ui.find({ type: 'Text', text: /R-2 Later/ })).toBeDefined()
+    await ui.press({ key: '0-0-0-more' })
     await ui.press({ key: 'view-1' })
     expect(await ui.find({ type: 'Text', text: /2 more/ })).toBeDefined()
     await ui.press({ key: 'view-0' })
@@ -86,7 +96,7 @@ test('an answer never sticks to what the person was writing', async ($, on) => {
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
   await $.command.run(asked)
   const ui = await $.ui.mount(pane('terminal', 30))
-  for (const [draft, want] of [['fix this', '\nPublish? Yes'], ['fix this\n', 'Publish? Yes'], ['', 'Publish? Yes']] as const) {
+  for (const [draft, want] of [['fix this', '\nR-1: Yes'], ['fix this\n', 'R-1: Yes'], ['', 'R-1: Yes']] as const) {
     seen.draft = draft
     await ui.press({ key: '0-0-0-0-0' })
     expect(seen.fill).toBe(want)

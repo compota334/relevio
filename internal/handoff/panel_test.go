@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -207,13 +208,13 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 	put(".git/relevio/sessions/s-1", "")
 	now := view()
 	asked := now.Sections[0].Pieces[0]
-	if now.Waiting != 7 || len(asked.Questions) != panelQuestions || asked.More != "2 more" {
+	if now.Waiting != 7 || len(asked.Questions) != 7 || asked.Shown != panelQuestions || asked.More != "2 more" {
 		t.Errorf("7 questions: it says %d, shows %d and %q", now.Waiting, len(asked.Questions), asked.More)
 	}
-	if q := asked.Questions[0]; q.Text != "R-2 ¿Público?" || len(q.Answers) != 1 || q.Answers[0] != "Sí" {
+	if q := asked.Questions[0]; q.Text != "R-2 ¿Público?" || !slices.Equal(q.Answers, []panelAnswer{{"Sí", "R-2: Sí", true}, {"No", "R-2: No", false}, {"In my own words", "R-2: ", false}}) {
 		t.Errorf("a question with a short advice: %+v", q)
 	}
-	if q := asked.Questions[1]; len(q.Answers) != 0 || !strings.HasPrefix(q.Detail, "I recommend: long") {
+	if q := asked.Questions[1]; !slices.Equal(q.Answers, []panelAnswer{{"What you recommend", "R-3: What you recommend", true}, {"In my own words", "R-3: ", false}}) || !strings.HasPrefix(q.Detail, "I recommend: long") {
 		t.Errorf("a question with a long advice: %+v", q)
 	}
 	for i, want := range map[int]panelItem{1: {"active", "session s-1", "in charge", 0}, 2: {"todo", "R-1 the work", "", 0}} {
@@ -223,6 +224,24 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 	}
 	if got := now.Sections[3].Pieces[0].Items[0]; got.Label != "a commit with ticks and a bell ?" || got.State != "done" {
 		t.Errorf("finished: %+v", got)
+	}
+
+	// A window left open after its session closed is not somebody working.
+	other := "11111111-2222-3333-4444-555555555555"
+	put(filepath.Join(dir, "cfg", "sessions", strconv.Itoa(os.Getpid())+".json"), `{"sessionId":"`+other+`"}`)
+	put(".git/relevio/sessions/"+other, "")
+	workers := func() int { return len(view().Sections[1].Pieces[0].Items) }
+	if got := workers(); got != 2 {
+		t.Errorf("another open session: %d rows", got)
+	}
+	put(folder+"/2026-01-02_closed.md", "Session: x\nResume: claude --resume "+other+"\n")
+	if got := workers(); got != 1 {
+		t.Errorf("a session that wrote its handoff: %d rows", got)
+	}
+	for advice, want := range map[string]string{"Sí, todo": "No", "yes": "No", "No: later": "Sí", "Nothing": "", "Si hay tiempo": "", "Blue": ""} {
+		if got := spanish.contrary(advice); got != want {
+			t.Errorf("the contrary of %q is %q, want %q", advice, got, want)
+		}
 	}
 
 	// What the agent writes: what waits goes first, and a refused one changes nothing.
@@ -389,6 +408,27 @@ func TestTheTitleComesFromTheEnd(t *testing.T) {
 		}
 		if got := titleOf(file); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// The pages and the README show files, and not what the program draws: both are one drawing. After a change of
+// text/logo.svg or of a color, RELEVIO_WRITE_LOGO=1 writes them.
+func TestTheLogoIsOneDrawing(t *testing.T) {
+	for name, theme := range map[string]panelTheme{"dark": darkTheme, "light": lightTheme} {
+		file := filepath.Join("..", "..", "docs", "assets", "logo-"+name+".svg")
+		want := theme.logo() + "\n"
+		if os.Getenv("RELEVIO_WRITE_LOGO") != "" {
+			if err := os.WriteFile(file, []byte(want), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := os.ReadFile(file)
+		if err != nil || strings.ReplaceAll(string(got), "\r\n", "\n") != want {
+			t.Errorf("%s is not the logo of the program (%v)", file, err)
+		}
+		if strings.Contains(want, "{") || !strings.Contains(theme.badge(), `rx="20" fill="`+theme.Ground) {
+			t.Errorf("%s: %s", name, theme.badge())
 		}
 	}
 }
