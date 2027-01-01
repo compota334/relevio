@@ -65,7 +65,7 @@ func warnRunning(id string) {
 // checkClosed is the last look of a session that closes, after its handoff: what it
 // started since the header was made, or its agents did, is seen only now.
 func checkClosed(out *bufio.Writer, id string) error {
-	const others = "Agents, clocks and background tasks that are not processes are seen only with the host's own tools: look there too."
+	const others = "Agents, clocks and background tasks that are not processes are seen only with the host's own tools, and containers and system services (docker ps, systemctl --user) only with theirs: if you started any, look there too."
 	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
 	if me != "" && me != id {
 		return base.Failf("%s is not this session, which is %s: nothing was checked", base.Printable(id), base.Printable(me))

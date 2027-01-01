@@ -15,6 +15,8 @@ block that is missing means there is nothing to say about it:
               cut it
   RUNNING     processes left running by a session of this project that is
               closed or already wrote its handoff (Linux only)
+  ALSO OPEN   other open sessions of this project that wrote no handoff: one
+              may lead, or have stopped halfway
   FORK        two real ways to go on, the recommended one first
   NOTICE      something is wrong: relevio out of date, no network, a handoff
               that cannot be read

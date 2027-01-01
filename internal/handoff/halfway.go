@@ -67,7 +67,12 @@ func (o *opening) stopped() ([]string, error) {
 			return nil, err
 		}
 		if h != nil {
-			h.open = live[id]
+			if h.open = live[id]; h.open {
+				if o.cut == nil {
+					o.cut = map[string]bool{}
+				}
+				o.cut[id] = true
+			}
 			found = append(found, *h)
 		}
 	}

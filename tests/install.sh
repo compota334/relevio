@@ -123,6 +123,9 @@ fixture() {
 # git hooks (a commit-author guard, for instance) cannot block the fixture.
 team_fixture() {
   local r o
+  # All of it in one second. Across two, the branch left open is newer than main, and the
+  # opening says so: a slow computer changed what the cases below see.
+  local now; now="$(date +%s) +0000"; export GIT_AUTHOR_DATE="$now" GIT_COMMITTER_DATE="$now"
   # fixture() already produces a repo with exactly the config wanted here
   # (main as the initial branch, neutered global hooks, a test identity), so a
   # new guard added there protects both kinds of fixture.
@@ -2794,7 +2797,7 @@ check "install: the header script is shipped" \
 # question"), so what must NOT appear is tested as much as what must.
 OPN="$REPO/scripts/relevio-open.sh"
 opn() { ( cd "$1" && shift && bash "$OPN" --offline "$@" 2>&1 ); }  # usage: opn <repo> [args]
-block() { awk -v b="$2" '$0 == b { on = 1; next } /^[A-Z]+$/ { on = 0 } on' <<<"$1"; }
+block() { awk -v b="$2" '$0 == b { on = 1; next } /^[A-Z]+( [A-Z]+)?$/ { on = 0 } on' <<<"$1"; }
 has_block() { grep -qx "$2" <<<"$1" && echo yes || echo no; }
 later() { local w="$(( $(date +%s) + $1 )) +0000"; GIT_AUTHOR_DATE="$w" GIT_COMMITTER_DATE="$w" git -C "$2" commit -qm "$3"; }  # usage: later <seconds from now> <repo> <message>
 # A handoff whose body names what is pending, with traps around it: "todo" is
@@ -3092,10 +3095,15 @@ if [ "$WINDOWS" = yes ]; then  # Git Bash counts processes its own way; the host
 fi
 printf '{"pid":%s,"sessionId":"%s"}' "$host_pid" "$SID" > "$cc/sessions/$host_pid.json"
 check "half way: a conversation somebody has open is not offered" "$(half_of)" ""
+also() { block "$(opq)" 'ALSO OPEN'; }
+check "also open: ... but it is named, with its branch: it may lead, or wait for an answer" \
+  "$(contains "$(also)" "$SID, last active .* ago, on pay"):$(contains "$(also)" 'its name: Payments page')" "yes:yes"
+check "also open: the session that asks is not another one" "$(CLAUDE_CODE_SESSION_ID="$SID" also)" ""
 # As Claude Code 2.1.354 writes it when it gives up, with what the host adds after.
 cp "$cc/projects/p/$SID.jsonl" "$cc/keep"
 cut_by() { cat "$cc/keep"; printf '{"type":"assistant","error":"%s","isApiErrorMessage":true,"message":{"model":"<synthetic>","content":[{"type":"text","text":"API Error"}]}}\n{"type":"last-prompt"}\n' "$1"; }
 cut_by server_error > "$cc/projects/p/$SID.jsonl"; out="$(half_of)"
+check "also open: one that an error cut is named once" "$(also)" ""
 check "half way: ... unless an error cut its last answer: then it is named, and not to be opened twice" \
   "$(contains "$out" 'its window is still open'):$(contains "$out" "$SID"):$(contains "$out" 'to go on where it stopped')" "yes:yes:no"
 printf '{"type":"user","message":"go on"}\n' >> "$cc/projects/p/$SID.jsonl"
@@ -3819,6 +3827,14 @@ hard_alone="$(printf '{"type":"assistant","message":{"model":"claude-opus-5","us
   printf '{"transcript_path":"%s","session_id":"s-1"}' "$d/t.jsonl" | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/context-warn.sh" | jq -r .hookSpecificOutput.additionalContext)"
 check "context-warn: working alone, the close passes the work on instead of giving commands to nobody" \
   "$(contains "$hard_alone" 'there must always be one in charge'):$(contains "$hard_alone" 'copy it in one click')" "yes:no"
+# A session that opens meanwhile may be one of its own: it reports to it, and not to nobody.
+began="$(printf '{"source":"startup","session_id":"s-kid","transcript_path":"/t/s-kid.jsonl"}' | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/session-start.sh" | jq -r .hookSpecificOutput.additionalContext)"
+kid_full="$(printf '{"type":"assistant","message":{"model":"claude-opus-5","usage":{"input_tokens":810000}}}\n' > "$d/k.jsonl"
+  printf '{"transcript_path":"%s","session_id":"s-kid"}' "$d/k.jsonl" | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/context-warn.sh" | jq -r .hookSpecificOutput.additionalContext)"
+check "session-start: one that opens while another works alone is told who may lead it" \
+  "$(contains "$began" 'THE USER MAY BE AWAY: session s-1'):$([ "$(printf '%s' "$began" | wc -c)" -le "$INJECT_BUDGET" ] && echo fits)" "yes:fits"
+check "context-warn: ... and when it is full it tells that one, and not a user who is away" "$(contains "$kid_full" 'Tell that session')" "yes"
+rm -f "$d/k.jsonl"
 # The next one says it leads, so that the one that leaves knows when to stop. Here
 # the other session is this very shell, which is alive.
 acc="$(mktemp -d)"; mkdir -p "$acc/sessions"; host_pid=$$

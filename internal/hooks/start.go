@@ -109,6 +109,12 @@ func (o *opening) restarted() string {
 	return " THE COMPUTER RESTARTED after the last message of this conversation, so nothing it had running survived: background commands, agents, timers, local servers, and maybe the files in temporary folders. If there was unfinished work, do not wait for any of them: check what is really there (git, the files, the remote) before you go on, start again only what is still needed, and tell the user in one line what was lost."
 }
 
+// underOne is for a session that another one, left alone, may have opened: it went quiet,
+// or gave its closing commands to a user who was not there.
+func underOne(by string) string {
+	return "THE USER MAY BE AWAY: session " + by + ", which works alone, was open when this one began. If what you were asked came from another session, that one leads, and nobody reads you here: tell it, with your host's tool for messages, each time you finish, need something or close, and never wait for the user. If it hands you the lead itself, run relevio-alone.sh on. If the user writes here, they are back: run relevio-alone.sh off."
+}
+
 // away reminds a session of the mode it is in: a new one of a project that always works
 // alone, or one that lost the detail to a compaction.
 const away = "THE USER IS AWAY and left you working alone: first run relevio-alone.sh status, which says how."
@@ -162,6 +168,8 @@ func (o *opening) core(first, where, subagent string) error {
 		s, err := look(o.project, o.session)
 		if err == nil && s.Working() {
 			leaving = away
+		} else if by := alone.OpenedBy(o.session); err == nil && by != "" {
+			leaving = underOne(by)
 		} else if errors.Is(err, alone.ErrUnmarked) {
 			leaving = "THIS PROJECT'S SESSIONS WORK ALONE, and this one does not: " + base.Printable(err.Error()) + ". Tell the user."
 		}

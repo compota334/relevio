@@ -4,6 +4,9 @@ Every version that is published has its entry.
 
 ## 0.34.0
 - new: relevio asks before it changes Claude Code's settings, remembers your answer, and puts back what was there if you change your mind or uninstall it. Say "what is relevio?".
+- new: One agent can pass the lead of the others to a new one by itself. Say "pass the lead to a new session".
+- new: An agent you ask for opens as a session in your list, where you can see it and stop it, and not hidden in the chat.
+- new: When you open a session, relevio names the others of the project that are open, and the ones that lost the connection.
 
 ## 0.33.0
 - new: relevio introduces itself in the chat, and after an update it says what changed. Ask "what is relevio?" at any time.

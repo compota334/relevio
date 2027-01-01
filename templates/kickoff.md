@@ -66,6 +66,10 @@ what git already knows.
      and follow it if the handoff says so; stop it if the handoff says it can be
      stopped, or if the user agrees. Never stop one you cannot identify. If it says
      that a window is still open, always ask first.
+   - `ALSO OPEN`: other sessions of the project that nobody closed. If one is working
+     on what you were asked, or leads the others and you were asked to lead, tell the
+     user before you start: there must not be two. One that has been still for long
+     may have stopped halfway: say so in one line. Otherwise say nothing.
    - `FORK`: two real ways to go on, the first with its own handoff under it.
      No `FORK`, no question about the branch.
    - `NOTICE`: something is wrong. One line each to the user.
@@ -105,7 +109,8 @@ what git already knows.
    answer it that you have the control. Then write to each session that the handoff
    names and see that it answers you. One that does not know you yet may be waiting
    for the other session to tell it: try again then, and tell the user if it still
-   does not answer.
+   does not answer. Their handoffs are on their own branches, and the opening shows
+   only yours: `relevio-index.sh` lists them all.
 
    Never switch branches without the user's yes, and never over uncommitted
    changes. If nobody is there to answer (an unattended run), work on the branch

@@ -14,7 +14,9 @@ needs nothing. For each one still running:
 2. Check it yourself, do not take its word: in its own folder,
    `git status --short` prints nothing and no commit is left unpushed; in yours,
    the files it named are there.
-3. Stop it.
+3. Stop it. If its folder is a worktree made for it and its work is already in your
+   branch, remove the folder: `git worktree remove <folder>`, never with `--force`.
+   If git refuses, leave it, and name it in the handoff.
 
 If other sessions that you lead go on working, keep the clock that watches them:
 it stops in "Passing the control", below, and not before (if you work alone,
@@ -234,22 +236,30 @@ lead. Do it yourself, in this order: nothing is left without somebody in
 charge, and the user has nothing to chase.
 
 1. In the handoff, under "Pending", name each session that goes on: its title,
-   its id, what it is doing and what it will deliver. Push it.
+   its id (the one that your host's tool for messages takes, which may not be the
+   one of `Resume`), its branch, what it is doing and what it will deliver. Push it.
 2. Open the new one, in the user's list, never as a subagent, with the kickoff
    command, the branch and the handoff. If the user prefers to open it, or your
-   host cannot, give them that first message, and find it in the list yourself.
+   host cannot, give them that first message, and find it in the list yourself. Name
+   it for what it leads, if your host lets you ("Leads: <topic>"), so that nobody
+   writes to another `/kickoff`. The dated name is only for the close.
    Write to it: it takes the control, and it answers when it has it.
 3. Until it answers, keep your clock and your name. Nobody else is looking. If it
    has not answered when the clock wakes you, look at it, and tell the user what
    it waits for.
 4. Then, for each session that goes on: tell it that it reports to the new one,
    by its id, each time it ends or needs something, since the host will not tell
-   the new one by itself. Then detach it from this one. If that is refused, ask
+   the new one by itself, and that it writes no more here: each message spends the
+   window that this session keeps free to answer the user. Then detach it from this one. If that is refused, ask
    it to detach itself. Detach the new one too, and tell it that the others know.
 5. Look at the list. If one is still under this one, tell the user which, and not
    to archive this session yet: it could take that one along. Then stop your clock
    and go on with the close. Do not give the user the `/kickoff` block: name the
    session that leads now, or there would be two.
+
+**If you are one of those that report to another**, and your work goes on in a new
+session: tell the one that leads which one replaces you, and tell the new one who
+leads, both by their id. Otherwise it goes on writing to you.
 
 The new one cannot put them under itself: only the user can, in the list, and it
 changes only how it looks.

@@ -308,6 +308,19 @@ func Opened(session string, start int64, states []string) error {
 	return nil
 }
 
+// OpenedBy is the session left alone that may have opened this one, while the user is still
+// away from it, or "".
+func OpenedBy(session string) string {
+	mine, err := readMark(session)
+	if err != nil || mine.kind != opened {
+		return ""
+	}
+	if by, err := readMark(mine.of); err != nil || by.kind != away {
+		return ""
+	}
+	return mine.of
+}
+
 // Marked says whether this session was left alone, in any repository.
 func Marked(session string) bool {
 	m, err := readMark(session)

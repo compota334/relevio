@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
 	"github.com/compota334/relevio/internal/welcome"
 )
@@ -32,6 +33,7 @@ type opening struct {
 	tops      map[string]string   // memo of checkoutOf
 	project   *projectState       // nil when it keeps none
 	resumes   []resume            // of every handoff, nil until asked for
+	cut       map[string]bool     // open sessions already named, because an error cut them
 }
 
 func (o *opening) line(format string, a ...any) { fmt.Fprintf(o.out, format+"\n", a...) }
@@ -115,6 +117,9 @@ func runOpen(out *bufio.Writer, args []string) error {
 		return err
 	}
 	if err := o.leftRunning(); err != nil {
+		return err
+	}
+	if err := o.alsoOpen(); err != nil {
 		return err
 	}
 	o.others()
@@ -245,6 +250,63 @@ func (o *opening) others() {
 	if lines := leading(o.state, os.Getenv("CLAUDE_CODE_SESSION_ID")); lines != "" {
 		o.notice("other open sessions of this project are working alone:\n%s\n    If the user is here, tell them: each one goes on as if they were away, and relevio-alone.sh stop ends them all. If you take over from one, it is about to end.", lines)
 	}
+}
+
+const openMax = 5
+
+// alsoOpen names the other open sessions of the project that nobody closed: one may lead
+// it, and a second leader would begin beside it, or have stopped halfway with nothing to
+// say so. The ones that work alone have their own notice.
+func (o *opening) alsoOpen() error {
+	me, claude := os.Getenv("CLAUDE_CODE_SESSION_ID"), base.ConfigDir()
+	var talks map[string]string
+	type one struct{ id, end, branch string }
+	var found []one
+	for id := range openSessions(claude) {
+		if id == me || o.cut[id] || !sessionID.MatchString(id) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(o.state, "sessions", id)); err != nil {
+			continue
+		}
+		if s, err := alone.Of(o.top, id); err != nil || s.Working() {
+			continue
+		}
+		c, err := o.closing(id)
+		if err != nil {
+			return err
+		}
+		if c.vouched != "" {
+			continue
+		}
+		if talks == nil {
+			talks = transcripts(claude)
+		}
+		tail, _ := tailOf(talks[id])
+		found = append(found, one{id, lastTime(tail), lastField(tail, "gitBranch")})
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	slices.SortFunc(found, func(a, b one) int { return strings.Compare(b.end+b.id, a.end+a.id) })
+	o.line("\nALSO OPEN\n  other sessions of this project, with their window open and no handoff. One may lead, or have stopped halfway:")
+	for _, s := range found[:min(openMax, len(found))] {
+		line := "  " + s.id
+		if at, err := time.Parse("2006-01-02T15:04:05", s.end); err == nil {
+			line += ", last active " + age(time.Since(at)) + " ago"
+		}
+		if s.branch != "" {
+			line += ", on " + base.Safe(s.branch)
+		}
+		o.line("%s", line)
+		if name := nameOf(talks[s.id]); name != "" {
+			o.line("%s", strings.TrimSuffix(base.Quoted("its name: "+name), "\n"))
+		}
+	}
+	if more := len(found) - openMax; more > 0 {
+		o.line("  ... and %d more", more)
+	}
+	return nil
 }
 
 func (o *opening) where() error {
