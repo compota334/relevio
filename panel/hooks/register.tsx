@@ -17,7 +17,13 @@ const full = atom({ plugin: 'relevio-panel', key: 'full' } as const, false, { sh
 const isWanted = atom({ plugin: 'relevio-panel', key: 'isWanted' } as const, false, { shape: 'wanted-1' })
 
 const SIGN: Record<State, string> = { done: '✓', active: '●', blocked: '!', todo: '○' }
-const COLOR = { done: 'success', active: 'claude', blocked: 'error', todo: 'inactive' } as const
+// relevio's dark theme, as "relevio-panel.sh draw" gives it. The accent is for what waits for the person and for
+// the answer that is recommended; what is painted carries its ground and its letter, so any terminal shows it.
+const ACCENT = '#F59E0B'
+const ON_ACCENT = '#2A1A00'
+const TAG = '#3B3527'
+const ON_TAG = '#FCD98A'
+const COLOR = { done: 'text', active: ACCENT, blocked: 'error', todo: 'inactive' } as const
 
 // Where relevio is: where its session start wrote down, inside .git, which no branch can
 // change; else in the project.
@@ -137,7 +143,7 @@ export const register: Register = on => {
     const look = (isMain: boolean) => (isTerminal ? { plain: true as const } : { variant: isMain ? ('primary' as const) : ('secondary' as const) })
     const chip = (label: string, isMain: boolean) =>
       isTerminal ? (
-        <Text backgroundColor={isMain ? 'suggestion' : 'promptBorder'} color="inverseText" weight="semibold">{` ${label} `}</Text>
+        <Text backgroundColor={isMain ? ACCENT : TAG} color={isMain ? ON_ACCENT : ON_TAG} weight="semibold">{` ${label} `}</Text>
       ) : (
         label
       )
@@ -230,8 +236,8 @@ export const register: Register = on => {
                   <Box flexDirection="row" columnGap={1}>
                     <Text>{bar.label}</Text>
                     <Box flexDirection="row">
-                      <Text color={bar.value >= bar.max ? 'success' : 'claude'}>{'━'.repeat(filled)}</Text>
-                      <Text dimColor>{'━'.repeat(BAR - filled)}</Text>
+                      <Text color={bar.value >= bar.max ? 'text' : ACCENT}>{'▰'.repeat(filled)}</Text>
+                      <Text dimColor>{'▱'.repeat(BAR - filled)}</Text>
                     </Box>
                     <Text dimColor>{`${bar.value}/${bar.max}`}</Text>
                   </Box>
@@ -244,6 +250,13 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
+        {isTerminal && (
+          <Box flexDirection="row">
+            <Text>●━━</Text>
+            <Text color={ACCENT}>▶● </Text>
+            <Text weight="semibold">relevio</Text>
+          </Box>
+        )}
         <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
           {panel.views.map((one, n) => {
             const label = one.waiting > 0 ? `${one.title} ${one.waiting}` : one.title
@@ -255,8 +268,13 @@ export const register: Register = on => {
           })}
         </Box>
         {sections.map((section, s) => {
-          const color = section.pieces.some(one => one.kind === 'questions') ? 'suggestion' : 'inactive'
-          const title = <Text color={color}>{isTerminal ? ` ${section.title} ` : section.title}</Text>
+          const isTheirs = section.pieces.some(one => one.kind === 'questions')
+          const color = isTheirs ? ACCENT : TAG
+          const title = isTerminal ? (
+            <Text backgroundColor={color} color={isTheirs ? ON_ACCENT : ON_TAG} weight="semibold">{` ${section.title} `}</Text>
+          ) : (
+            <Text color={isTheirs ? ACCENT : 'inactive'}>{section.title}</Text>
+          )
           return (
             <Box flexDirection="column">
               <Box flexDirection="column" borderStyle="round" borderColor={color} paddingX={1}>
