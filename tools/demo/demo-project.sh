@@ -70,3 +70,24 @@ Discounts are in. Four lines of 0.99 with 15% off give 3.36, and the invoice say
 None.
 P
 git add -A; git commit -qm "Handoff: cart discounts"
+bash .claude/scripts/relevio-panel.sh set >/dev/null <<'P'
+<!-- language: en -->
+
+## Waiting for you
+```questions
+- Release the discounts today? | After the test | Next week
+- Refuse a negative quantity? | Yes, with an error | Count it as zero
+- Show the discount on the invoice? | Yes | No
+```
+
+## Road to the release
+```path
+- [x] Discounts
+- [>] Fix the cent
+- [ ] Negative quantity
+- [ ] Release
+```
+
+## Finished since yesterday
+{{finished}}
+P

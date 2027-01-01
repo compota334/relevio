@@ -3,9 +3,9 @@
 
 render.py <in.cast> <outdir>
 
-The recording is cut at the first pause of IDLE_CUT seconds (the end of the
-agent's answer, before record.py types /exit). Shorter pauses are capped at
-MAXGAP so the GIF does not sit still. The screen is inside a window with relevio's
+Pauses are capped at MAXGAP so that the GIF does not sit still, except where
+record.py says that there is something to read. What the agent takes longer than
+WORK seconds to do goes faster. The screen is inside a window with relevio's
 colors and its logo, drawn from the same file as everywhere else, and at twice the
 size, so that the video is sharp. Used by make-gif.sh.
 """
@@ -15,7 +15,8 @@ from PIL import Image, ImageDraw, ImageFont
 from fontTools.ttLib import TTFont
 
 src, outdir = sys.argv[1], sys.argv[2]
-IDLE_CUT = 8
+WORK = 9.0      # seconds for each time the agent works
+HOLD = {"read": 4.5, "look": 2.2}  # seconds to read an answer, and to see what a key did
 FPS_MIN_STEP = 1 / 12
 MAXGAP = 0.9
 HOLD_END = 5.0
@@ -28,12 +29,15 @@ with open(src) as f:
     lines = f.read().splitlines()
 head = json.loads(lines[0])
 events = [json.loads(l) for l in lines[1:]]
-for i in range(len(events) - 1):
-    if events[i + 1][0] - events[i][0] >= IDLE_CUT:
-        events = events[:i + 1]
-        break
-else:
-    sys.exit("render.py: no %d-second pause marks the end of the answer" % IDLE_CUT)
+# How fast each event goes: 1, or more inside a long wait.
+speed, began = [1.0] * len(events), None
+for i, (t, kind, name) in enumerate(events):
+    if kind == "m" and name == "work":
+        began = i
+    elif kind == "m" and began is not None:
+        fast = max(1.0, (t - events[began][0]) / WORK)
+        speed[began:i] = [fast] * (i - began)
+        began = None
 W, H = head["width"], head["height"]
 
 font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", SIZE)
@@ -166,13 +170,34 @@ def color(c, default):
     return default
 
 
+# What is of the person who records, and not of the demo: where the clone is, and the lines about their account.
+PLACE = re.compile(r"(?:~|/)\S*/tools/demo/(?=shop-api)")
+OWN = re.compile(r"weekly limit|usage limit|You've got mail|of your .*limit")
+
+
+def tidy(screen):
+    """The rows as they are shown. The screen itself stays whole: what comes next is written over it."""
+    rows = []
+    for y in range(H):
+        row = [screen.buffer[y][x] for x in range(W)]
+        text = "".join(c.data[:1] or " " for c in row)
+        if OWN.search(text):
+            row = [c._replace(data=" ") for c in row]
+        m = PLACE.search(text)
+        if m:
+            row = row[:m.start()] + [row[m.start()]._replace(data=c) for c in "~/"] + row[m.end():]
+            row += [row[-1]._replace(data=" ")] * (W - len(row))
+        rows.append(row)
+    return rows
+
+
 def draw(screen):
+    rows = tidy(screen)
     img = FRAME.copy()
     d = ImageDraw.Draw(img)
     for y in range(H):
-        row = screen.buffer[y]
         for x in range(W):
-            ch = row[x]
+            ch = rows[y][x]
             fg, bg = color(ch.fg, FG), color(ch.bg, BG)
             if ch.reverse:
                 fg, bg = bg, fg
@@ -237,15 +262,22 @@ class DimScreen(pyte.Screen):
 screen = DimScreen(W, H)
 stream = pyte.Stream(screen)
 frames = []  # (file, duration)
-for i, (t, _, data) in enumerate(events):
-    stream.feed(data)
+pending = 0.0  # of the events that no picture was made for
+for i, (t, kind, data) in enumerate(events):
+    if kind == "o":
+        stream.feed(data)
     nxt = events[i + 1][0] if i + 1 < len(events) else None
-    if nxt is not None and nxt - t < FPS_MIN_STEP:
+    if kind == "m":
+        gap = HOLD.get(data, 0.0)
+    else:
+        gap = 0.0 if nxt is None else min((nxt - t) / speed[i], MAXGAP)
+    pending += HOLD_END if nxt is None else gap
+    if nxt is not None and pending < FPS_MIN_STEP:
         continue  # batch output that arrives together
-    gap = HOLD_END if nxt is None else min(nxt - t, MAXGAP)
     f = os.path.join(outdir, "f%05d.png" % len(frames))
     draw(screen).save(f)
-    frames.append((f, max(gap, FPS_MIN_STEP)))
+    frames.append((f, max(pending, FPS_MIN_STEP)))
+    pending = 0.0
 
 with open(os.path.join(outdir, "list.txt"), "w") as fl:
     for f, dur in frames:

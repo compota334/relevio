@@ -1,4 +1,4 @@
-<!-- Translated from README.md c0d107dafc4b. If they differ, the English one is right. -->
+<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Claude Code 的共享记忆**。每个会话结束时，智能体把做完了什么、还剩什么、为什么，写在你的仓库里。下一个会话从这里接着做：可以是你的会话、队友的会话，或另一个智能体的会话。当两个分支改动了同样的文件时，relevio 还会提醒你；它也会保存每一段对话，并提供只有你能打开的加密备份。
@@ -7,7 +7,7 @@
 
 [![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](../../LICENSE)
 
-![一个真实的 Claude Code 会话，以 /kickoff 开场：它读取上一个会话留下的记录，说明还有哪些事没做完，然后询问从哪里继续](../assets/demo.gif)
+![一段真实的 Claude Code 会话：Relevio 先介绍自己，/kickoff 读取上一个会话留下的笔记并修好第一项待办，面板再提出三个按一个键就能回答的问题](../assets/demo.gif)
 
 ## 为什么需要它
 

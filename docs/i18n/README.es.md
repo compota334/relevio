@@ -1,4 +1,4 @@
-<!-- Translated from README.md c0d107dafc4b. If they differ, the English one is right. -->
+<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Memoria compartida para Claude Code.** Al final de cada sesión, el agente escribe en tu repo
@@ -10,7 +10,7 @@ y conserva todas las conversaciones, con una copia cifrada que solo tú puedes a
 
 [![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](../../LICENSE)
 
-![Una sesión real de Claude Code que empieza con /kickoff: lee la nota de la sesión anterior, dice qué falta y pregunta por dónde seguir](../assets/demo.gif)
+![Una sesión real de Claude Code: Relevio se presenta, /kickoff lee la nota de la sesión anterior y arregla lo primero que falta, y el panel hace tres preguntas que se contestan con una tecla](../assets/demo.gif)
 
 ## Por qué
 

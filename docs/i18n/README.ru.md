@@ -1,4 +1,4 @@
-<!-- Translated from README.md c0d107dafc4b. If they differ, the English one is right. -->
+<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Общая память для Claude Code.** В конце каждой сессии агент записывает прямо в вашем
@@ -10,7 +10,7 @@
 
 [![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](../../LICENSE)
 
-![Настоящая сессия Claude Code начинается с /kickoff: агент читает записку предыдущей сессии, говорит, что осталось сделать, и спрашивает, с чего продолжить](../assets/demo.gif)
+![Настоящая сессия Claude Code: Relevio представляется, /kickoff читает заметку прошлой сессии и исправляет первый пункт из оставшихся, а панель задаёт три вопроса, на которые отвечают одной клавишей](../assets/demo.gif)
 
 ## Зачем
 

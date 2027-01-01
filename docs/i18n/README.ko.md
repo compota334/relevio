@@ -1,4 +1,4 @@
-<!-- Translated from README.md c0d107dafc4b. If they differ, the English one is right. -->
+<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Claude Code를 위한 공유 메모리.** 세션이 끝날 때마다 에이전트가 무엇을 끝냈고, 무엇이
@@ -10,7 +10,7 @@
 
 [![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](../../LICENSE)
 
-![/kickoff로 시작하는 실제 Claude Code 세션: 직전 세션이 남긴 기록을 읽고, 남은 작업을 말한 뒤, 어디서부터 이어 갈지 묻습니다](../assets/demo.gif)
+![실제 Claude Code 세션: Relevio가 자신을 소개하고, /kickoff가 이전 세션의 메모를 읽어 남은 일 중 첫 번째를 고치고, 패널이 키 하나로 답할 수 있는 질문 세 개를 합니다](../assets/demo.gif)
 
 ## Relevio가 필요한 이유
 

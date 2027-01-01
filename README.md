@@ -9,7 +9,7 @@ English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.p
 
 [![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](LICENSE)
 
-![A real Claude Code session that begins with /kickoff: it reads the note of the session before, says what is pending and asks where to go on](docs/assets/demo.gif)
+![A real Claude Code session: Relevio introduces itself, /kickoff reads the note of the session before and fixes the first pending item, and the panel asks three questions that are answered with a key](docs/assets/demo.gif)
 
 ## Why
 

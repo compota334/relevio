@@ -1,4 +1,4 @@
-<!-- Translated from README.md c0d107dafc4b. If they differ, the English one is right. -->
+<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Claude Codeの共有メモリ**。セッションが終わるたびに、エージェントが何をしたか、何が残っているか、それはなぜかを、あなたのリポジトリに書き残します。次のセッションはそこから始まります。開くのがあなたでも、チームの仲間でも、別のエージェントでも同じです。Relevioは、2つのブランチが同じファイルを変更すると警告もします。そして、すべての会話を残します。あなただけが開ける、暗号化したバックアップも作れます。
@@ -7,7 +7,7 @@
 
 [![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](../../LICENSE)
 
-![/kickoffで始まる実際のClaude Codeセッション。直前のセッションのメモを読み、何が残っているかを伝え、どこから続けるかを尋ねている](../assets/demo.gif)
+![実際のClaude Codeのセッション：Relevioが自己紹介し、/kickoffが前のセッションのメモを読んで最初の残作業を直し、パネルがキー1つで答えられる3つの質問をします](../assets/demo.gif)
 
 ## なぜ必要か
 

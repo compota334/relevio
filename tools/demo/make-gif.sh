@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Rebuild docs/assets/demo.gif (and demo.mp4, for the website) from a REAL
 # Claude Code session: demo-project.sh makes a small project whose last session
-# left a handoff, record.py opens claude there in a pseudo-terminal and types the
-# kickoff with a task, render.py draws each screen, ffmpeg turns the frames into a
+# left a handoff, record.py opens claude there in a pseudo-terminal and asks what
+# relevio is, does a kickoff with a task and answers in the panel, render.py draws each screen, ffmpeg turns the frames into a
 # GIF and the GIF into a video.
 #
 #   bash tools/demo/make-gif.sh
@@ -28,7 +28,11 @@ project="$here/shop-api" # made again every time, and left there: see above
 rm -rf "$project"
 trap 'rm -rf "$work"' EXIT
 bash "$here/demo-project.sh" "$repo" "$project"
-python3 "$here/record.py" "$project" "$work/demo.cast" "/kickoff do the first pending item. Reply in English, short"
+python3 "$here/record.py" "$project" "$repo/panel" "$work/demo.cast" \
+  "say: what is relevio?" \
+  "say: /kickoff do the first pending item. Reply in English, short" \
+  "say: /relevio-panel" "keys: 1 right y"
+[ -z "${KEEP_CAST:-}" ] || cp "$work/demo.cast" "$KEEP_CAST"
 "$venv/bin/python" "$here/render.py" "$work/demo.cast" "$work/frames"
 # 8 frames per second, 800 px wide and 64 colors keep the GIF small: the plugin
 # copies the whole repository on every install.

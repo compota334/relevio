@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
 """Record a real Claude Code session in a pseudo-terminal as asciicast v2.
 
-record.py <project dir> <out.cast> <prompt>
+record.py <project dir> <pane folder> <out.cast> <step> [<step> ...]
 
-Opens `claude --permission-mode auto` in <project dir>, types <prompt>, waits
-until the screen stops changing, then types /exit. Fails loud if a permission
-prompt shows up, since nobody is there to answer it. Used by make-gif.sh.
+Opens `claude --permission-mode auto` in <project dir>, with relevio's pane, and does
+each step. "say: ..." types a prompt and waits until the screen stops changing.
+"keys: ..." presses keys one by one, left and right among them. Fails loud if a
+permission prompt shows up, since nobody is there to answer it. Used by make-gif.sh.
+
+A marker ("m") goes where somebody who looks needs time to read, and one named "work"
+where the agent begins to: render.py holds the first and speeds up the second.
 """
 import fcntl
 import json
 import os
 import pty
 import select
+import signal
 import struct
 import sys
 import termios
 import time
 
-COLS, ROWS = 110, 34
+COLS, ROWS = 110, 42
 # Markers a Claude Code launched from inside another Claude session inherits;
 # with them the child turns transcript saving off and says so on screen.
 PARENT_MARKERS = ("CLAUDE_CODE_CHILD_SESSION", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID",
@@ -25,9 +30,12 @@ PARENT_MARKERS = ("CLAUDE_CODE_CHILD_SESSION", "CLAUDECODE", "CLAUDE_CODE_SESSIO
 # With a key in the environment the session is paid by use, and its first screen says so.
 KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
 
-if len(sys.argv) != 4:
-    sys.exit("usage: record.py <project dir> <out.cast> <prompt>")
-cwd, out, prompt = sys.argv[1:]
+if len(sys.argv) < 5:
+    sys.exit("usage: record.py <project dir> <pane folder> <out.cast> <step> [<step> ...]")
+cwd, pane, out, steps = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+for step in steps:
+    if step.split(": ")[0] not in ("say", "keys"):
+        sys.exit("record.py: a step begins with say or keys: " + step)
 
 pid, fd = pty.fork()
 if pid == 0:
@@ -36,7 +44,8 @@ if pid == 0:
         os.environ.pop(k, None)
     os.environ["TERM"] = "xterm-256color"
     os.environ["COLORTERM"] = "truecolor"
-    os.execvp("claude", ["claude", "--permission-mode", "auto"])
+    os.environ["CLAUDE_CODE_NO_FLICKER"] = "0"  # the pane goes over the message and not at the side
+    os.execvp("claude", ["claude", "--permission-mode", "auto", "--plugin-dir", pane])
 
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
 t0 = time.time()
@@ -93,23 +102,39 @@ def type_text(s, delay):
 
 
 wait_idle(3, 4, 40, "startup")
+# Words are apart by codes that move the cursor, so one of them is looked for.
+if b"Login" in tail or b"login" in tail:
+    sys.exit("record.py: Claude Code is not signed in. Sign in with: env -u ANTHROPIC_API_KEY claude auth login")
 # Trusting a folder is the user's answer, never this script's.
 if b"trust" in tail:
     save()
     sys.exit("record.py: Claude Code asks whether it may trust " + cwd + ". Open claude there once and answer it yourself, or record inside a folder you already trust.")
-command, _, rest = prompt.partition(" ")
-type_text(command + (" " if rest else ""), 0.09)
-wait_idle(0.8, 1, 5, "the command menu")
-type_text(rest, 0.05)
-os.write(fd, b"\r")
-wait_idle(10, 30, 420, "the answer")
-type_text("/exit", 0.09)
-wait_idle(0.8, 1, 5, "the command menu")
-os.write(fd, b"\r")
-wait_idle(2, 2, 15, "exit")
+
+
+def mark(name):
+    events.append([round(time.time() - t0, 4), "m", name])
+
+
+for step in steps:
+    kind, _, what = step.partition(": ")
+    if kind == "keys":
+        for key in what.split():
+            os.write(fd, {"left": b"\x1b[D", "right": b"\x1b[C"}.get(key, key.encode()))
+            wait_idle(1, 1, 10, "the key " + key)
+            mark("look")
+        continue
+    command, _, rest = what.partition(" ")
+    # A command goes fast: its menu names whatever else this computer has.
+    type_text(command + (" " if rest else ""), 0.01 if command.startswith("/") else 0.07)
+    if command.startswith("/"):
+        wait_idle(0.8, 1, 5, "the command menu")
+    type_text(rest, 0.04)
+    os.write(fd, b"\r")
+    mark("work")
+    is_pane = command == "/relevio-panel"
+    wait_idle(2 if is_pane else 9, 3 if is_pane else 12, 420, "the answer")
+    mark("read")
+# The demo ends here, with what it shows: how it closes is not part of it.
 save()
-try:
-    os.kill(pid, 15)
-except ProcessLookupError:
-    pass
-print("record.py: %d events, %.0f s -> %s" % (len(events), events[-1][0], out))
+os.kill(pid, signal.SIGTERM)
+print("record.py: %d events, %d s -> %s" % (len(events), events[-1][0], out))
