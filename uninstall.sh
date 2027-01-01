@@ -256,7 +256,7 @@ if [ -f .gitignore ] && PRIVATE="$(lines_of .gitignore "$GI_START")" && [ -n "$P
 fi
 [ -z "$GI_OURS" ] || must_write .gitignore
 SETTINGS=".claude/settings.json" CLEAN="" OWN_TMP=""
-trap 'rm -f "$CLEAN" "$CLEAN.new"; [ -z "$OWN_TMP" ] || rm -rf "$OWN_TMP"' EXIT
+trap 'rm -f "$CLEAN"; [ -z "$OWN_TMP" ] || rm -rf "$OWN_TMP"' EXIT
 # Drop relevio's hooks and only them: an entry can hold others. Then prune what that left
 # empty, and nothing that was empty already.
 without_hooks() {
@@ -336,12 +336,7 @@ else
 $CHANGED
        Nothing was removed. To go on and leave them as they are: --keep-settings"
   if [ -n "$CHANGED" ]; then
-    counts="it counts for all your projects"
-    case "$CHANGED" in *": in .claude/settings.json"*)
-      counts="it counts for all your projects, except what is in .claude/settings.json, which is this one's"
-      grep -qv ': in .claude/settings.json' <<<"$CHANGED" || counts="it counts for this project alone" ;;
-    esac
-    echo "relevio changed this in Claude Code's settings, and $counts:"
+    echo "relevio changed this in Claude Code's settings:"
     printf '%s\n' "$CHANGED" | sed 's/^/  /'
     echo "If you put it back:"
     case "$CHANGED" in *cleanupPeriodDays*)
@@ -377,13 +372,11 @@ for f in "$SETTINGS" .claude/settings.local.json; do
   [ -f "$f" ] && [ ! -L "$f" ] || continue
   # Again: putting the settings back can have changed this file too.
   without_hooks "$f" || fail "$f changed meanwhile, and cannot be read now. Fix it, and run this again."
-  if ! names_hooks "$f"; then
-    [ "$f" != "$SETTINGS" ] || [ "$(jq -c . "$f")" = "{}" ] || info "unchanged: $f (no relevio hooks registered)"
-  elif [ "$(cat "$CLEAN")" != "{}" ]; then
-    cp "$CLEAN" "$CLEAN.new"; replace_file "$f" "$CLEAN.new"
+  if [ "$(cat "$CLEAN")" = "{}" ]; then rm -f "$f"; info "removed: $f (nothing left in it)"
+  elif names_hooks "$f"; then
+    replace_file "$f" "$CLEAN"
     info "updated: $f (relevio hooks unregistered, rest preserved)"
-  fi
-  if [ "$(jq -c . "$CLEAN")" = "{}" ]; then rm -f "$f"; info "removed: $f (nothing left in it)"; fi
+  elif [ "$f" = "$SETTINGS" ]; then info "unchanged: $f (no relevio hooks registered)"; fi
 done
 
 # --- 2. Hooks and slash commands ---------------------------------------------
@@ -430,7 +423,7 @@ if [ -n "$GI_OURS" ] && [ ! -s .gitignore ]; then
 elif [ -n "$GI_OURS" ]; then
   info "updated: .gitignore (relevio's own lines removed: its .claude/ line no longer hides that folder)"
 fi
-if [ -n "$PRIVATE" ] && [ -n "$GI_SHARED" ] && [ ! -d docs/handoff ]; then
+if [ -n "$GI_SHARED" ] && [ ! -d docs/handoff ]; then
   info "KEPT: the docs/handoff/ line in .gitignore. This copy of the project has no handoffs, but
         another one can have private ones, and they would be seen there. Delete it once none has"
 fi

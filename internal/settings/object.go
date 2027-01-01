@@ -123,16 +123,16 @@ func (o Object) over(text []byte) []byte {
 		spans = append(spans, span{key.(string), lead, from, at() - len(value), at()})
 		was.Set(key.(string), value)
 	}
-	out := bytes.NewBuffer(bytes.Clone(text[:start]))
-	lead, rest, first := []byte("\n  "), text[start:], true
+	var out bytes.Buffer
+	out.Write(text[:start])
+	lead, rest := []byte("\n  "), text[start:]
 	if len(spans) > 0 {
 		lead, rest = spans[len(spans)-1].lead, text[spans[len(spans)-1].tail:]
 	}
 	add := func(lead []byte, parts ...[]byte) {
-		if !first {
+		if out.Len() > start { // not the first
 			out.WriteByte(',')
 		}
-		first = false
 		out.Write(lead)
 		for _, part := range parts {
 			out.Write(part)

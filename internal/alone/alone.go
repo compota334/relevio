@@ -112,7 +112,7 @@ func Start(dir, session string) (State, error) {
 	if err != nil || s.kept {
 		return s, err
 	}
-	state := filepath.Dir(filepath.Dir(s.file))
+	state := s.state()
 	if always, _ := base.Git(dir, "config", "--type=bool", "--get", Setting); always == "true" {
 		now := time.Now()
 		s.begin(state, now, now.Add(Default))
@@ -222,6 +222,9 @@ func read(state, session string) State {
 	return s
 }
 
+// state is the StateDir of the repository it is about.
+func (s State) state() string { return filepath.Dir(filepath.Dir(s.file)) }
+
 // Save writes the state down, and first, for a session left alone, its mark in the user's
 // folder: if that fails there is no mode either, and not a mode that nobody can see.
 func (s State) Save() error {
@@ -230,11 +233,12 @@ func (s State) Save() error {
 		if err != nil {
 			return err
 		}
-		if err := s.mark().put(); err != nil {
+		m := s.mark()
+		if err := m.put(); err != nil {
 			return err
 		}
 		// A session is alone in one repository: an 'off' would not reach the other one.
-		if old.kind == away && old.of != "" && old.of != base.Slash(filepath.Dir(filepath.Dir(s.file))) {
+		if old.kind == away && old.of != "" && old.of != m.of {
 			if there := read(old.of, s.Session); there.Left() {
 				if err := there.turnOff(); err != nil {
 					return err
@@ -351,15 +355,7 @@ func openedBeforeStop(state, session string) bool {
 
 // Others are the other sessions of the project that were left working alone and were
 // not turned off: first the ones with time left, and of those the one with most.
-func Others(dir, me string) ([]State, error) {
-	state, err := base.StateDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	return others(state, me), nil
-}
-
-func others(state, me string) []State {
+func Others(state, me string) []State {
 	var all []State
 	entries, _ := os.ReadDir(filepath.Join(state, "alone"))
 	for _, e := range entries {
@@ -417,7 +413,7 @@ func Stop(dir string) error {
 	if err := base.ReplaceWith(stopFile(state), 0o644, []byte(fmt.Sprintf("%d %d\n", count+1, time.Now().Unix()))); err != nil {
 		return err
 	}
-	for _, s := range others(state, "") {
+	for _, s := range Others(state, "") {
 		_ = s.mark().put() // only says that it ended sooner: without it, it counts for longer
 	}
 	// The ones they opened in other projects too, also once the user is back in the first.

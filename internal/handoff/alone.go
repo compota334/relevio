@@ -58,13 +58,10 @@ func runAlone(out *bufio.Writer, args []string) error {
 	if session == "" {
 		return base.Failf("this host does not say which session this is: give the id of relevio's \"SESSION ID\" line, as in relevio-alone.sh %s <session-id>", do)
 	}
-	recorded := isRecorded(session) || recordStart(session)
+	recorded := isRecorded(session, do == "on" || do == "off")
 	// The user can be back wherever the agent stands.
 	if do == "off" && !recorded && (alone.Marked(session) || outsideGit(".")) {
-		text := alone.Text("off")
-		if !alone.Marked(session) {
-			text = wasNotAlone
-		}
+		text := offText(alone.Marked(session))
 		if err := alone.Return(session); err != nil {
 			return base.Failf("the mode could not be written down: %v", err)
 		}
@@ -79,7 +76,6 @@ func runAlone(out *bufio.Writer, args []string) error {
 		here, _ := os.Getwd()
 		return base.Failf("relevio has no record of this session in the repository of %s, so the mode would be read and kept where nobody looks. Run it from the folder of this session's project. If this is that folder, the session began before relevio could record it: a new one can work alone.", base.Printable(here))
 	}
-	never := do == "off" && !s.Left() && !alone.Marked(session)
 	switch do {
 	case "close":
 		if s.Mode == alone.Off || s.Mode == alone.Stopped {
@@ -96,9 +92,12 @@ func runAlone(out *bufio.Writer, args []string) error {
 			return err
 		}
 	case "off":
+		text := offText(s.Left() || alone.Marked(session)) // before it is turned off
 		if err := s.TurnOff(); err != nil {
 			return base.Failf("the mode could not be written down: %v", err)
 		}
+		out.WriteString(text)
+		return stillAlone(out, session)
 	case "end":
 		if !s.Working() {
 			return base.Failf("this session is not working alone, so it has nothing to end here.")
@@ -126,12 +125,6 @@ func runAlone(out *bufio.Writer, args []string) error {
 		return inCharge(out, session)
 	case s.Mode == alone.Over, s.Mode == alone.Stopped:
 		out.WriteString(s.Text(s.Mode))
-	case never:
-		out.WriteString(wasNotAlone)
-		return stillAlone(out, session)
-	case do == "off":
-		out.WriteString(alone.Text("off"))
-		return stillAlone(out, session)
 	case s.Mode == alone.Ended:
 		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. Give it its closing name now, if the host lets you, and end your turn, with no clock and nothing running.\n")
 	default:
@@ -239,23 +232,19 @@ func stateMissing(session string) ([]string, error) {
 	return v.wrong, nil
 }
 
-// isRecorded says whether relevio saw the session start in this repository.
-func isRecorded(session string) bool {
+// isRecorded says whether relevio knows when this session of this repository began. learn
+// writes it down where that is missing and the transcript knows: the session began before
+// the repository did, or so long ago that its record was cleaned up.
+func isRecorded(session string, learn bool) bool {
 	state, err := base.StateDir(".")
 	if err != nil {
 		return false
 	}
-	_, err = os.Lstat(filepath.Join(state, "sessions", session))
-	return err == nil
-}
-
-const wasNotAlone = "relevio-alone: OFF for this session, which was not working alone. The user is here: go on with what you were doing for them.\n"
-
-// recordStart writes down when a session of this repository began, where that is missing and its
-// transcript knows: it began before the repository did, or so long ago that it was cleaned up.
-func recordStart(session string) bool {
-	state, err := base.StateDir(".")
-	if err != nil || !base.SessionID.MatchString(session) {
+	file := filepath.Join(state, "sessions", session)
+	if _, err := os.Lstat(file); err == nil {
+		return true
+	}
+	if !learn || !base.SessionID.MatchString(session) {
 		return false
 	}
 	dir, at := startedIn(session)
@@ -265,15 +254,25 @@ func recordStart(session string) bool {
 	if its, err := base.StateDir(dir); err != nil || its != state {
 		return false
 	}
-	return base.ReplaceWith(filepath.Join(state, "sessions", session), 0o666, []byte(fmt.Sprintln(at))) == nil
+	// As the session start writes it: the time, and the last commit there was then.
+	commit, _ := base.Git(".", "rev-list", "--max-count=1", fmt.Sprintf("--min-age=%d", at), "HEAD")
+	return base.ReplaceWith(file, 0o666, []byte(strings.TrimRight(fmt.Sprintf("%d %s", at, commit), " ")+"\n")) == nil
+}
+
+func offText(wasAlone bool) string {
+	if wasAlone {
+		return alone.Text("off")
+	}
+	return "relevio-alone: OFF for this session, which was not working alone. The user is here: go on with what you were doing for them.\n"
 }
 
 // stopAll is the way out that needs no agent: the user runs it in a terminal.
 func stopAll(out *bufio.Writer) error {
-	all, err := alone.Others(".", "")
+	state, err := base.StateDir(".")
 	if err != nil {
 		return err
 	}
+	all := alone.Others(state, "")
 	if err := alone.Stop("."); err != nil {
 		return base.Failf("the stop could not be written down, so nothing was stopped: %v. Close the windows of the sessions instead.", err)
 	}
@@ -302,19 +301,20 @@ func stopAll(out *bufio.Writer) error {
 // begins, that somebody else was already leading: there must be one, and only one.
 // With no session of its own (me is ""), it is the user who asks.
 func inCharge(out *bufio.Writer, me string) error {
-	lines, err := leading(".", me)
+	state, err := base.StateDir(".")
 	if err != nil {
 		return err
 	}
+	lines := leading(state, me)
 	switch {
-	case me == "" && len(lines) == 0:
+	case me == "" && lines == "":
 		out.WriteString("relevio-alone: no open session of this project works alone.\n")
 	case me == "":
-		fmt.Fprintf(out, "relevio-alone: open sessions of this project that work alone:\n%s\nTo stop them: relevio-alone.sh stop\n", strings.Join(lines, "\n"))
-	case len(lines) == 0:
+		fmt.Fprintf(out, "relevio-alone: open sessions of this project that work alone:\n%s\nTo stop them: relevio-alone.sh stop\n", lines)
+	case lines == "":
 		out.WriteString("\nIN CHARGE\n  nobody else: no other open session of this project works alone.\n")
 	default:
-		fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over, look for the session you started, opened after this one: when it is here it has begun, so stop your clock and end. One opened before is another matter: if it is not the one that handed over to you and is about to end, do not lead both: read its handoff and its branch first.\n", strings.Join(lines, "\n"))
+		fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over, look for the session you started, opened after this one: when it is here it has begun, so stop your clock and end. One opened before is another matter: if it is not the one that handed over to you and is about to end, do not lead both: read its handoff and its branch first.\n", lines)
 	}
 	return nil
 }
@@ -322,25 +322,21 @@ func inCharge(out *bufio.Writer, me string) error {
 // stillAlone is for when the user is back in one session and others go on without them: the
 // work of the night may be there, and its questions too.
 func stillAlone(out *bufio.Writer, me string) error {
-	if _, err := base.StateDir("."); err != nil {
+	state, err := base.StateDir(".")
+	if err != nil {
 		return nil // no project: there are no others of it
 	}
-	lines, err := leading(".", me)
-	if err == nil && len(lines) > 0 {
-		fmt.Fprintf(out, "\nSTILL WORKING ALONE, in this project, as if the user were away:\n%s\nTell the user first: what was done after this session, and its questions, are there and in the handoffs (relevio-open.sh names the last ones). Ask if they go on or stop: relevio-alone.sh stop ends them all.\n", strings.Join(lines, "\n"))
+	if lines := leading(state, me); lines != "" {
+		fmt.Fprintf(out, "\nSTILL WORKING ALONE, in this project, as if the user were away:\n%s\nTell the user first: what was done after this session, and its questions, are there and in the handoffs (relevio-open.sh names the last ones). Ask if they go on or stop: relevio-alone.sh stop ends them all.\n", lines)
 	}
-	return err
+	return nil
 }
 
 // leading has a line for each of the other open sessions of a project that work alone.
-func leading(dir, me string) ([]string, error) {
-	state, err := base.StateDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	all, err := alone.Others(dir, me)
-	if err != nil {
-		return nil, err
+func leading(state, me string) string {
+	all := alone.Others(state, me)
+	if len(all) == 0 {
+		return ""
 	}
 	mine := alone.Began(state, me)
 	open := openSessions(base.ConfigDir())
@@ -366,5 +362,5 @@ func leading(dir, me string) ([]string, error) {
 		lines = append(lines, line)
 	}
 	slices.Sort(lines)
-	return lines, nil
+	return strings.Join(lines, "\n")
 }

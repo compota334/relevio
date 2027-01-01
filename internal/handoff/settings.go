@@ -53,10 +53,10 @@ func runSettings(out *bufio.Writer, args []string) error {
 				continue
 			}
 			for _, line := range s.Set() {
-				fmt.Fprintf(out, "%s\n", line)
+				fmt.Fprintf(out, "%s, for all the user's projects\n", line)
 			}
 			if s.InProject() {
-				fmt.Fprintf(out, "%s: in %s, set by relevio 0.33 or older\n", s.Name, projectSettings)
+				fmt.Fprintf(out, "%s: in %s, only for this project, set by relevio 0.33 or older\n", s.Name, projectSettings)
 			}
 		}
 		if do == "" {

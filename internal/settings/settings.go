@@ -356,7 +356,7 @@ func (s State) Apply() error {
 	for _, c := range s.changed {
 		was[c.Key] = c
 	}
-	written, done := false, answer{}
+	var done answer
 	err := update(userFile(), func(o *Object) (bool, error) {
 		a, change := answer{Answer: Yes, On: today(), Told: s.kept.Told, Doing: true}, false
 		for _, key := range s.keys {
@@ -375,14 +375,14 @@ func (s State) Apply() error {
 			o.Set(key, json.RawMessage(s.to))
 		}
 		// Before the file: a power cut in between must not lose what was there.
-		written, done = true, a
+		done = a
 		return change, s.write(a)
 	})
 	if err == nil {
 		done.Doing = false
 		return s.write(done)
 	}
-	if written {
+	if done.Doing {
 		err = errors.Join(err, s.write(s.kept))
 	}
 	return err

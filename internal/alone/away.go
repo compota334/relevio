@@ -177,7 +177,7 @@ func lastBack(all map[string]mark) (last mark) {
 
 // mark is what the user's folder says of a session that was left alone.
 func (s State) mark() mark {
-	state := filepath.Dir(filepath.Dir(s.file))
+	state := s.state()
 	end := s.Until
 	if s.stopped {
 		_, at := stops(state)
@@ -257,7 +257,7 @@ func openers(all map[string]mark, session string, start int64, states []string, 
 	}
 	// A relevio from before the marks left an absence only in its repository.
 	for _, state := range states {
-		for _, s := range others(state, session) {
+		for _, s := range Others(state, session) {
 			if _, known := all[s.Session]; known {
 				continue
 			}

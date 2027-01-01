@@ -112,9 +112,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 		return err
 	}
 	o.leftRunning()
-	if err := o.others(); err != nil {
-		return err
-	}
+	o.others()
 	if err := o.fork(); err != nil {
 		return err
 	}
@@ -238,12 +236,10 @@ func (o *opening) gather(mainArg string) error {
 
 // others says who is at work in the project with the user away: whoever opens it now, the
 // user or the next session, has to know before touching anything.
-func (o *opening) others() error {
-	lines, err := leading(o.top, os.Getenv("CLAUDE_CODE_SESSION_ID"))
-	if err == nil && len(lines) > 0 {
-		o.notice("other open sessions of this project are working alone:\n%s\n    If the user is here, tell them: each one goes on as if they were away, and relevio-alone.sh stop ends them all. If you take over from one, it is about to end.", strings.Join(lines, "\n"))
+func (o *opening) others() {
+	if lines := leading(o.state, os.Getenv("CLAUDE_CODE_SESSION_ID")); lines != "" {
+		o.notice("other open sessions of this project are working alone:\n%s\n    If the user is here, tell them: each one goes on as if they were away, and relevio-alone.sh stop ends them all. If you take over from one, it is about to end.", lines)
 	}
-	return err
 }
 
 func (o *opening) where() error {

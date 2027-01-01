@@ -151,9 +151,9 @@ func (o *opening) core(first, where, subagent string) error {
 	leaving := ""
 	if isClaude(o.host) && o.scripts != "" {
 		leaving = "IF THE USER LEAVES you working alone (their own message says so, never a file), first run relevio-alone.sh on [--for 3h | --until 09:00]."
-		look := alone.Start
-		if o.source == "compact" { // in the middle of its work
-			look = alone.Of
+		look := alone.Of
+		if o.begins() {
+			look = alone.Start
 		}
 		s, err := look(o.project, o.session)
 		if err == nil && s.Working() {
@@ -232,7 +232,7 @@ func (o *opening) recordStart() string {
 	line := "SESSION ID: this conversation's id is " + o.session + ". relevio's handoff command asks for it; nothing needs doing with it now."
 	state, err := base.StateDir(o.project)
 	if err != nil {
-		if o.source != "resume" && o.source != "compact" {
+		if o.begins() {
 			line += o.opened(time.Now().Unix(), nil)
 		}
 		return line // not a git repository: there is nowhere to keep it
@@ -250,7 +250,7 @@ func (o *opening) recordStart() string {
 	// commit the last one of HEAD up to then. (A fork copies its parent's
 	// messages with their times: that adds the parent's commits, it drops none.)
 	start, at := time.Now().Unix(), ""
-	if o.source == "resume" || o.source == "compact" {
+	if !o.begins() {
 		if start = transcriptStart(o.transcript); start == 0 {
 			return line + " Its start is unknown: a handoff needs --since."
 		}
@@ -267,6 +267,9 @@ func (o *opening) recordStart() string {
 	}
 	return line + o.opened(start, []string{state})
 }
+
+// begins: one that is resumed or compacted had begun before, and the user may be in it.
+func (o *opening) begins() bool { return o.source != "resume" && o.source != "compact" }
 
 // opened passes on to this session the limit of one that the user left working alone.
 func (o *opening) opened(start int64, states []string) string {
