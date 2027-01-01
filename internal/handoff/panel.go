@@ -149,6 +149,7 @@ type panelWords struct {
 	Answered string              `json:"answered"`
 	Advised  string              `json:"advised"`
 	Less     string              `json:"less"`
+	Refused  string              `json:"refused"`
 	Keys     map[string]panelKey `json:"keys"`
 }
 
@@ -161,7 +162,7 @@ type panelKey struct {
 
 func wordsIn(in language) panelWords {
 	letters := map[language]string{english: "nbypvm", spanish: "satpvm"}[in]
-	w := panelWords{Which: in.say("Question %d of %d"), Answered: in.say("answered: %d"), Advised: in.say("recommended"), Less: in.say("See less"), Keys: map[string]panelKey{}}
+	w := panelWords{Which: in.say("Question %d of %d"), Answered: in.say("answered: %d"), Advised: in.say("recommended"), Less: in.say("See less"), Refused: in.say("The message box took nothing: answer first what Claude Code is asking. Your answers are still here."), Keys: map[string]panelKey{}}
 	for _, one := range []struct {
 		letter       int
 		name, spoken string
@@ -525,6 +526,7 @@ func (r *repo) buildPanel(content string, written time.Time) (*panel, error) {
 		}
 		sections[s].Pieces = pieces
 	}
+	sections = oneList(sections, in)
 	now := panelView{Title: in.say("Now"), Sections: sections}
 	asks := func(s panelSection) bool {
 		return slices.ContainsFunc(s.Pieces, func(p panelPiece) bool { return len(p.Questions) > 0 })
@@ -653,6 +655,55 @@ func idOf(row map[string]string) string {
 	return ""
 }
 
+// oneList joins all that waits for the user where the first of it is: two lists would answer to the same keys, and
+// one would forget what was marked in the other.
+func oneList(sections []panelSection, in language) []panelSection {
+	var first *panelPiece
+	seen := map[string]bool{}
+	var kept []panelSection
+	for _, s := range sections {
+		pieces := []panelPiece{}
+		for _, p := range s.Pieces {
+			if p.Kind != "questions" {
+				pieces = append(pieces, p)
+				continue
+			}
+			var fresh []panelQuestion
+			for _, q := range p.Questions {
+				if !seen[q.Text] {
+					seen[q.Text] = true
+					fresh = append(fresh, q)
+				}
+			}
+			if first != nil {
+				first.Questions = append(first.Questions, fresh...)
+				continue
+			}
+			p.Questions = fresh
+			first = &p
+			pieces = append(pieces, panelPiece{Kind: "questions"}) // its place, filled below
+		}
+		if s.Pieces = pieces; len(pieces) > 0 {
+			kept = append(kept, s)
+		}
+	}
+	if first == nil {
+		return kept
+	}
+	first.Shown, first.More = 0, ""
+	if more := len(first.Questions) - panelQuestions; more > 0 {
+		first.Shown, first.More = panelQuestions, in.say("%d more", more)
+	}
+	for _, s := range kept {
+		for i := range s.Pieces {
+			if s.Pieces[i].Kind == "questions" {
+				s.Pieces[i] = *first
+			}
+		}
+	}
+	return kept
+}
+
 // offer gives a question its buttons, and always one for the user's own words: with only what the agent
 // thought of, the user would have to agree with it. names is the question as the message has it.
 func (q *panelQuestion) offer(in language, names string, answers ...string) {
@@ -713,9 +764,6 @@ func (r *repo) asked(in language) (panelPiece, error) {
 	}
 	if len(p.Questions) == 0 {
 		return nothingIn(in.say("nothing waits for you")), nil
-	}
-	if more := len(p.Questions) - panelQuestions; more > 0 {
-		p.Shown, p.More = panelQuestions, in.say("%d more", more)
 	}
 	return p, nil
 }

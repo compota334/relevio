@@ -20,7 +20,8 @@ const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, 
 const view = atom({ plugin: 'relevio-panel', key: 'view' } as const, 0, { shape: 'view-1' })
 const full = atom({ plugin: 'relevio-panel', key: 'full' } as const, false, { shape: 'full-1' })
 const noPicks: Picks = {}
-const at = atom({ plugin: 'relevio-panel', key: 'at' } as const, 0, { shape: 'at-1' }) // the question that is shown
+const at = atom({ plugin: 'relevio-panel', key: 'at' } as const, '', { shape: 'at-2' }) // the text of the question that is shown: its place changes when another is settled
+const isRefused = atom({ plugin: 'relevio-panel', key: 'isRefused' } as const, false, { shape: 'refused-1' })
 const picks = atom({ plugin: 'relevio-panel', key: 'picks' } as const, noPicks, { shape: 'picks-2' })
 const isWanted = atom({ plugin: 'relevio-panel', key: 'isWanted' } as const, false, { shape: 'wanted-1' })
 
@@ -68,18 +69,30 @@ async function ask($: EngineInterface, ...args: string[]): Promise<string> {
 }
 
 // Added to what the person was writing, on a line of its own, and never sent.
-async function answer($: EngineInterface, text: string): Promise<void> {
+async function answer($: EngineInterface, text: string): Promise<boolean> {
   const { text: draft } = await $.prompt.read()
-  await $.prompt.fill({ text: `${draft === '' || draft.endsWith('\n') ? '' : '\n'}${text}`, mode: 'append' })
+  const { isFilled } = await $.prompt.fill({ text: `${draft === '' || draft.endsWith('\n') ? '' : '\n'}${text}`, mode: 'append' })
+  return isFilled
 }
 
 // The answers go together, a line each, and the panel closes: what is left is to read them and send. One that leaves
 // the answer to the person goes last, where the cursor is.
+let isPassing = false
 async function pass($: EngineInterface, answers: Answer[]): Promise<void> {
-  await answer($, [...answers.filter(one => !one.isOpen), ...answers.filter(one => one.isOpen)].map(one => one.writes).join('\n'))
-  await update($, picks, () => noPicks)
-  await update($, at, () => 0)
-  await $.ui.close({ id: PANE })
+  if (isPassing) return // a second press would write them twice
+  isPassing = true
+  try {
+    const text = [...answers.filter(one => !one.isOpen), ...answers.filter(one => one.isOpen)].map(one => one.writes).join('\n')
+    // The box takes nothing while a question of Claude Code is open: then the answers stay here.
+    const isWritten = await answer($, text)
+    await update($, isRefused, () => !isWritten)
+    if (!isWritten) return
+    await update($, picks, () => noPicks)
+    await update($, at, () => '')
+    await $.ui.close({ id: PANE })
+  } finally {
+    isPassing = false
+  }
 }
 
 // How many cells a text takes: two for a letter of Chinese or Japanese and for an emoji.
@@ -117,6 +130,7 @@ async function measure($: EngineInterface): Promise<void> {
 }
 
 const pickedOf = (question: Question, chosen: Picks) => question.answers.find(one => one.writes === chosen[question.text])
+const placeOf = (questions: Question[], text: string) => Math.max(0, questions.findIndex(one => one.text === text))
 const asksOf = (panel: Panel, tab: number) => panel.views[tab]?.sections.flatMap(one => one.pieces).find(one => one.kind === 'questions')?.questions ?? []
 
 // An arrow goes to the question beside, and to the view beside where there are none.
@@ -124,9 +138,9 @@ async function turn($: EngineInterface, by: 1 | -1): Promise<void> {
   const { panel } = await read($, shown)
   if (!panel) return
   const tab = Math.min(await read($, view), panel.views.length - 1)
-  const beside = (now: number, many: number) => (Math.min(now, many - 1) + by + many) % many
-  const many = asksOf(panel, tab).length
-  if (many > 1) await update($, at, now => beside(now, many))
+  const beside = (now: number, many: number) => (now + by + many) % many
+  const questions = asksOf(panel, tab)
+  if (questions.length > 1) await update($, at, now => questions[beside(placeOf(questions, now), questions.length)]!.text)
   else await update($, view, () => beside(tab, panel.views.length))
 }
 
@@ -199,6 +213,7 @@ export const register: Register = on => {
     const look = (isMain: boolean) => (isTerminal ? { plain: true as const } : { variant: isMain ? ('primary' as const) : ('secondary' as const) })
     const chosen = await read($, picks)
     const asked = await read($, at)
+    const wasRefused = await read($, isRefused)
     const { words } = panel
     const chip = (label: string, how: 'main' | 'tag' | 'dim') => {
       if (!isTerminal) return label
@@ -231,14 +246,14 @@ export const register: Register = on => {
         case 'questions': {
           // One at a time: with several on the screen, nobody could tell which one a number answers.
           const all = one.questions ?? []
-          const n = Math.min(asked, all.length - 1)
+          const n = placeOf(all, asked)
           const question = all[n]
           if (!question) return null
           const done = all.filter(other => pickedOf(other, chosen))
           const pick = async (writes: string) => {
             await update($, picks, was => ({ ...was, [question.text]: writes }))
             const next = [...all.slice(n + 1), ...all.slice(0, n)].find(other => !done.includes(other))
-            if (next) await update($, at, () => all.indexOf(next))
+            if (next) await update($, at, () => next.text)
           }
           const answers = done.flatMap(other => pickedOf(other, chosen) ?? [])
           // What the person already chose stays; a question with no advice stays without an answer.
@@ -271,6 +286,7 @@ export const register: Register = on => {
                 {answers.length > 0 && button(`${key}-pass`, words.keys.pass, 'main', () => pass($, answers), answers.length)}
                 {left > 0 && button(`${key}-all`, answers.length > 0 ? words.keys.rest : words.keys.all, answers.length > 0 ? 'tag' : 'main', () => pass($, everything), left)}
               </Box>
+              {wasRefused && <Text color="error">{words.refused}</Text>}
             </Box>
           )
         }

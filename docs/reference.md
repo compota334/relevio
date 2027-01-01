@@ -179,11 +179,12 @@ computer. While you are away no session shows it: it waits for you.
 ### The panel
 
 Say "show me the panel" and the agent runs `relevio-panel.sh` and shows it in the chat:
-what waits for you, the open sessions, the open work, the commits of the last day and how
-the computer is. All of it is looked up at that moment.
+what waits for you, the sessions at work, the open work, the commits of the last day and
+how the computer is. Where the chat can draw, as in the desktop app, it is a board with
+buttons. All of it is looked up at that moment.
 
 To have it beside the chat, install the pane, which is a plugin of its own and needs
-Claude Code 2.1.287 or later in the terminal:
+Claude Code 2.1.358 or later in the terminal:
 
 ```
 /plugin marketplace add compota334/relevio
@@ -192,8 +193,13 @@ Claude Code 2.1.287 or later in the terminal:
 
 Then type `/relevio-panel` in a new session. It has three views: now, what is on, and
 what's new. It looks again every 30 seconds and after the agent's tools, only once you
-opened it. A button writes its answer in your message box and does not send it. The pane
-is drawn at the side in Claude Code's full screen, and above your message elsewhere.
+opened it. The pane is drawn at the side in Claude Code's full screen, and above your
+message elsewhere.
+
+What waits for you comes one question at a time: a number answers the one you see, and the
+left and right arrows go to the others. One key puts your answers in the message box, and
+another one adds what the agent recommends for the rest. Nothing is sent: you read them
+there and press Enter. Each key is written beside its button, and Esc closes the pane.
 
 The agent can change what the panel shows and in what order, and add a path, a tree, bars
 or a few words of its own. Ask it to. It places what relevio measures but cannot write it,

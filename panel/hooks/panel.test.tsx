@@ -23,7 +23,7 @@ const some: Panel = {
   theme: { ground: '#000', raised: '#111', line: '#222', text: '#fff', soft: '#999', accent: '#f90', onAccent: '#210', tag: '#333', onTag: '#fc8' },
   age: 'measured now',
   words: {
-    which: 'Question %d of %d', answered: 'answered: %d', advised: 'recommended', less: 'See less',
+    which: 'Question %d of %d', answered: 'answered: %d', advised: 'recommended', less: 'See less', refused: 'The box is busy',
     keys: {
       next: { key: 'n', label: 'next' }, back: { key: 'b', label: 'back' }, all: { key: 'y', label: 'yes to all (%d)' }, rest: { key: 'y', label: 'the others (%d)' },
       pass: { key: 'p', label: 'put them (%d)' }, view: { key: 'v', label: 'another view' }, more: { key: 'm', label: 'See %d more' },
@@ -38,7 +38,7 @@ const result = (stdout: string, stderr = '', exitCode = 0) => ({ value: { stdout
 
 type On = Parameters<TestBody>[1]
 function engine(on: On, answers: { isPlaced?: boolean; files: string[]; run: (argv: readonly string[]) => ReturnType<typeof result> }) {
-  const seen = { closed: 0, fill: '', draft: '', mode: '' as string | undefined, runs: [] as string[], sessions: [] as (string | undefined)[], clock: mock.clock(on) }
+  const seen = { closed: 0, isBusy: false, fill: '', draft: '', mode: '' as string | undefined, runs: [] as string[], sessions: [] as (string | undefined)[], clock: mock.clock(on) }
   on('command.register', () => ({ value: { command: 'relevio-panel' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: '/p' }))
@@ -62,7 +62,7 @@ function engine(on: On, answers: { isPlaced?: boolean; files: string[]; run: (ar
   on('prompt.fill', (_, e) => {
     seen.fill = e.text
     seen.mode = e.mode
-    return { isFilled: true }
+    return { isFilled: !seen.isBusy }
   })
   return seen
 }
@@ -123,6 +123,27 @@ test('an answer never sticks to what the person was writing', async ($, on) => {
     await ui.press({ key: '0-0-0-all' })
     expect(seen.fill).toBe(want)
   }
+  await ui.unmount()
+})
+
+test('a question settled elsewhere does not move the one being read, and answers that were not taken stay', async ($, on) => {
+  let now = structuredClone(some)
+  const seen = engine(on, { files: inProject, run: () => result(JSON.stringify(now)) })
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
+  await $.command.run(asked)
+  const ui = await $.ui.mount(pane('terminal', 30))
+  await ui.press({ key: '0-0-0-next' })
+  now = structuredClone(some)
+  now.views[0]!.sections[0]!.pieces[0]!.questions!.unshift({ text: 'R-0 New?', detail: '', answers: [{ label: 'Yes', writes: 'R-0: Yes', isAdvice: true, isOpen: false }] })
+  await seen.clock.advance(30_000)
+  expect(await ui.find({ type: 'Text', text: /R-2 Later/ })).toBeDefined()
+  seen.isBusy = true
+  await ui.press({ key: '0-0-0-all' })
+  expect(seen.closed).toBe(0)
+  expect(await ui.find({ type: 'Text', text: /The box is busy/ })).toBeDefined()
+  seen.isBusy = false
+  await ui.press({ key: '0-0-0-all' })
+  expect([seen.closed, seen.fill]).toEqual([1, 'R-0: Yes\nR-1: Yes'])
   await ui.unmount()
 })
 

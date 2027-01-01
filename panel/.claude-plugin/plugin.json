@@ -6,5 +6,6 @@
   "homepage": "https://github.com/compota334/relevio",
   "repository": "https://github.com/compota334/relevio",
   "license": "MIT",
+  "engines": { "claude-code": ">=2.1.358" },
   "types": "./types/index.d.ts"
 }

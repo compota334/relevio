@@ -202,7 +202,7 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 	}
 
 	put(stateFile, stateOf(goodNow, "| R-1 | the work | me | - | c | - | - |\n",
-		"| R-2 | ¿Público? | Sí | - | - |\n| R-3 | How? | "+strings.Repeat("long ", 9)+" | - | - |\n"+strings.Repeat("| R-4 | More? | - | - | - |\n", 5), ""))
+		"| R-2 | ¿Público? | Sí | - | - |\n| R-3 | How? | "+strings.Repeat("long ", 9)+" | - | - |\n"+"| R-4 | More? | - | - | - |\n| R-5 | More? | - | - | - |\n| R-6 | More? | - | - | - |\n| R-7 | More? | - | - | - |\n| R-8 | More? | - | - | - |\n", ""))
 	git("add", "-A")
 	git("commit", "-qm", "a commit with `ticks` and a bell \a")
 	put(".git/relevio/sessions/s-1", "")
@@ -264,6 +264,11 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 	if got := view(); got.Title != "Ahora" || got.Sections[0].Title != "Dos" || got.Sections[1].Pieces[0].Text != "hola" {
 		t.Errorf("the agent's panel: %+v", got)
 	}
+	must(set("<!-- language: es -->\n## Uno\n```questions\n- Blue? | Yes\n- Blue? | Yes\n```\n## Dos\n{{waiting}}\n"))
+	if got := view(); got.Waiting != 8 || len(got.Sections) != 1 || got.Sections[0].Pieces[0].Shown != panelQuestions || got.Sections[0].Pieces[0].More != "3 más" {
+		t.Errorf("two lists of questions: %+v", got)
+	}
+	must(set("<!-- language: es -->\n## Uno\nhola\n## Dos\n{{waiting}}\n"))
 	for name, content := range map[string]string{"empty": " \n", "too long": "## A\n" + strings.Repeat("x", panelText+1), "hidden": "## A\na\u202eb\n", "huge": "## A\nb\n" + strings.Repeat("\n", 40<<10), "a tab": "## A\na\tb\n", "a return": "## A\na\rb\n", "a bell": "## A\na\ab\n"} {
 		if err := set(content); err == nil {
 			t.Errorf("%s: it was taken", name)
