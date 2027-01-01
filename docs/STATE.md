@@ -8,7 +8,7 @@ Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. 
 Goal: una 0.34.0 de seguridad y confianza antes de difundir o de sumar el panel. Publicada la 0.33.0
 In charge: 01-01-27 relevio idiomas confianza y seguridad (claude --resume cdfd6d43-8c38-4e81-b2d3-4947ceea9758)
 Read first: 2027-01-01_relevio-idiomas-confianza-y-seguridad.md
-Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5
+Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-confianza-y-seguridad.md@7d955cae6a7b
 
 ## Open work
 
