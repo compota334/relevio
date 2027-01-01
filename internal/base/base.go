@@ -12,7 +12,7 @@ import (
 )
 
 // Version is the one the VERSION file and every other stamp carry.
-const Version = "0.33.0"
+const Version = "0.34.0"
 
 var drive = regexp.MustCompile(`^[A-Za-z]:/`)
 

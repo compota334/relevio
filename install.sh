@@ -20,7 +20,7 @@ main() {
 # A project can name a program of its own there, and git would run it.
 git() { command git -c core.fsmonitor=false "$@"; }
 
-VERSION="0.33.0"
+VERSION="0.34.0"
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
 TEMPLATES=(context-warn.sh session-start.sh session-end.sh turn-end.sh handoff.md kickoff.md revisit.md)
 # Since v0.22 the library index is generated rather than hand-edited, so the
