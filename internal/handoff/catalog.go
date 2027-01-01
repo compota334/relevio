@@ -85,14 +85,17 @@ func (r *repo) read(p place) (string, error) {
 		if err != nil {
 			return "", base.Failf("%s could not be read: %v", base.Safe(p.path), err)
 		}
-		return string(b), nil
+		return strings.TrimPrefix(string(b), byteOrderMark), nil
 	}
 	got, err := r.objects.get(p.blob)
 	if err == nil && got.kind != "blob" {
 		err = base.Failf("git has no content for %s (object %s).", base.Safe(p.path), p.blob)
 	}
-	return string(got.data), err
+	return strings.TrimPrefix(string(got.data), byteOrderMark), err
 }
+
+// byteOrderMark is what some Windows editors put at the start of a file.
+const byteOrderMark = "\ufeff"
 
 // header reads the header of a handoff. A link has none: what git keeps is the name of
 // another file, and on disk it would take the agent to that one.
@@ -100,14 +103,21 @@ func (r *repo) header(p place, content string) (record, error) {
 	if r.linked[p.blob] {
 		return record{}, base.Failf("%s: is a symbolic link and not a file", base.Safe(p.path))
 	}
+	if r.unreadable(p) {
+		return record{}, base.Failf("%s: is too big for a handoff", base.Safe(p.path))
+	}
 	return parseHeader(p.path, content)
 }
 
+// unreadable says whether git keeps something here that relevio will not read.
+func (r *repo) unreadable(p place) bool { return r.linked[p.blob] || r.objects.seen[p.blob].tooBig }
+
+// biggest is the size of the largest file that relevio reads. Nothing it needs is near.
+const biggest = 8 << 20
+
 // readOwn reads a file of this checkout. Anybody who pushes can commit a link: one to a
-// secret would put it in front of the agent, and one to a device would never end. And
-// nothing relevio reads is this big.
+// secret would put it in front of the agent, and one to a device would never end.
 func (r *repo) readOwn(path string) ([]byte, error) {
-	const most = 8 << 20
 	if err := r.ownFolder(filepath.ToSlash(filepath.Dir(path))); err != nil {
 		return nil, err
 	}
@@ -117,7 +127,7 @@ func (r *repo) readOwn(path string) ([]byte, error) {
 		return nil, reason(err)
 	case !info.Mode().IsRegular():
 		return nil, errors.New("it is a link or a device, and not a file")
-	case info.Size() > most:
+	case info.Size() > biggest:
 		return nil, errors.New("it is too big")
 	}
 	b, err := os.ReadFile(r.file(path))

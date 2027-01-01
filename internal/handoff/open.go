@@ -66,7 +66,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 		case "-h", "--help":
 			return errHelp
 		default:
-			return base.Failf("unknown argument: %s (usage: relevio-open.sh [--main <ref>] [--offline], or --dismiss <session-id>)", args[0])
+			return base.Failf("unknown argument: %s (usage: relevio-open.sh [--main <ref>] [--offline], or --dismiss <session-id>)", base.Printable(args[0]))
 		}
 	}
 	r, err := openRepo()

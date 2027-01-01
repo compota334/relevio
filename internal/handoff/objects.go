@@ -19,6 +19,7 @@ import (
 type object struct {
 	id, kind string
 	data     []byte
+	tooBig   bool // a file over the limit: it was not kept
 }
 
 // objects reads any number of objects through one git process. Starting git once
@@ -92,6 +93,10 @@ func (o *objects) answer() (object, error) {
 	size, err := strconv.Atoi(f[2])
 	if err != nil {
 		return object{}, nil
+	}
+	if f[1] == "blob" && size > biggest {
+		_, err := io.CopyN(io.Discard, o.out, int64(size)+1)
+		return object{id: f[0], kind: f[1], tooBig: true}, err
 	}
 	data := make([]byte, size+1) // git ends each object with a line break
 	if _, err := io.ReadFull(o.out, data); err != nil {

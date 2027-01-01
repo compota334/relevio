@@ -1,6 +1,7 @@
 package base
 
 import (
+	"slices"
 	"testing"
 	"unicode"
 )
@@ -31,6 +32,16 @@ func TestTextThatIsHiddenIsRefused(t *testing.T) {
 		"a joiner after Arabic punctuation":      "،\u200c",
 		"a C1 control":                           "a\u0085b",
 		"a noncharacter":                         "a\ufffeb",
+		"a flag that does not exist":             "\U0001f3f4\U000e0061\U000e0062\U000e007f",
+		"half a flag":                            "\U0001f3f4\U000e0067\U000e0062",
+		"tags after a flag":                      "\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f\U000e0041",
+		"two selectors on an ideograph":          "葛\U000e0100\U000e0101",
+		"a selector no ideograph has":            "葛\U000e0120",
+		"a selector of ideographs on a letter":   "a\U000e0100",
+		"a selector of signs on an ideograph":    "葛\ufe01",
+		"a direction mark in an English line":    "run\u200f this",
+		"two direction marks":                    "שלום\u200f\u200e",
+		"a non-joiner between Latin and Latin":   "PDF\u200cs می",
 		"one with no meaning yet":                "a\U000e0fffb",
 	} {
 		if !Hides(text) {
@@ -61,10 +72,29 @@ func TestRealTextHidesNothing(t *testing.T) {
 		"می\u200cخواهم کتاب\u200cها را ببینم", "کتابِ\u200cمن", "ئه\u200cم کتێبه\u200c.",
 		"क्\u200dष और क्\u200cष", "র\u200d্যাব", "ශ්\u200dරී ලංකා", "അവന്\u200d വന്നു",
 		"👨\u200d💻 👩🏽\u200d🚀 🏳\ufe0f\u200d🌈 ❤\ufe0f\u200d🔥 🕵🏽\u200d♂\ufe0f", "⚠\ufe0f ✔\ufe0e ℹ\ufe0f ‼\ufe0f ↔\ufe0f ©\ufe0f", "1\ufe0f\u20e3 #\ufe0f\u20e3", "👍🏽",
+		"همه PDF\u200cها و ۱۲\u200cماهه، 12\u200cماهه، شاخه `main`\u200cها",
+		"הקובץ README.md\u200f נבדק", "הקובץ (README.md)\u200f.", "الملف README.md\u200e جاهز", "שלום\u200f!",
+		"\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f \U0001f3f4\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f\U0001f3f4\U000e0067\U000e0062\U000e0077\U000e006c\U000e0073\U000e007f",
+		"奈良県葛\U000e0100城市、辻\U000e0101さん", "你好，\ufe01世界。\ufe00",
 		"↗ → ✓ │ ├── ● ━▶", "\u0600\u0661",
 	} {
 		if Hides(text) || Printable(text) != text {
 			t.Errorf("refused: %+q", text)
 		}
+	}
+}
+
+func TestWhereTheHiddenTextIs(t *testing.T) {
+	var got []string
+	for _, f := range Hidden("inter\u00adnacional y a\"b\u202ec \U000e0041\U000e0042") {
+		got = append(got, f.String())
+	}
+	want := []string{
+		`character 6, after "inter": a soft hyphen (U+00AD)`,
+		`character 21, after "a'b": a right-to-left override (U+202E)`,
+		`character 24, after "a'b?c": 2 invisible characters in a row, the first one a tag, which is a letter that is not drawn (U+E0041)`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
 	}
 }

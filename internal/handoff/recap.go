@@ -47,7 +47,7 @@ func runRecap(out *bufio.Writer, args []string) error {
 		case "-h", "--help":
 			return errHelp
 		default:
-			return base.Failf("unknown argument: %s (usage: relevio-recap.sh [--since <date>] [--main <ref>] [--offline])", args[0])
+			return base.Failf("unknown argument: %s (usage: relevio-recap.sh [--since <date>] [--main <ref>] [--offline])", base.Printable(args[0]))
 		}
 	}
 	r, err := openRepo()

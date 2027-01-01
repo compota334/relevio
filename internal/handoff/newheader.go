@@ -38,7 +38,7 @@ func runHeader(out *bufio.Writer, args []string) error {
 		case a == "-h" || a == "--help":
 			return errHelp
 		case strings.HasPrefix(a, "-"):
-			return base.Failf("unknown argument: %s (usage: relevio-header.sh <session-id> [--since <date>])", a)
+			return base.Failf("unknown argument: %s (usage: relevio-header.sh <session-id> [--since <date>])", base.Printable(a))
 		case id != "":
 			return base.Failf("more than one session id given")
 		default:
@@ -69,6 +69,9 @@ func runHeader(out *bufio.Writer, args []string) error {
 	}
 	if r.here == "" {
 		return base.Failf("this checkout is on a detached HEAD, so there is no branch to record. A handoff names the branch its work lives on: switch to that branch first (the close-out detaches only AFTER the handoff is pushed).")
+	}
+	if list := base.Hidden(r.here); len(list) > 0 {
+		return base.Failf("the name of this branch, %s, has a character that nobody can see (%s), and no handoff with it could be read. Give the branch another name, with the user's OK: git branch -m <new-name>", base.Safe(r.here), list[0])
 	}
 	start, startedOn, err := r.sessionStart(id, noID, since)
 	if err != nil {

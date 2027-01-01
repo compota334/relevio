@@ -95,6 +95,12 @@ func parseState(content string) *projectState {
 	section, header, fence := "", false, false
 	seen := map[string]bool{}
 	for i, line := range splitLines(content) {
+		for _, f := range base.Hidden(line) {
+			bad(i, "%s. Nobody can see it, and it can hide text: delete from that word to the next one and type it again", f)
+		}
+		if hasControl(line) {
+			bad(i, "a control character, which can hide text: type the line again")
+		}
 		line = strings.TrimSpace(line)
 		if fenceLine.MatchString(line) {
 			fence = !fence
@@ -195,7 +201,7 @@ func (r *repo) stateContent() (content string, there bool, err error) {
 	if err != nil {
 		return "", false, base.Failf("%s could not be read: %v", stateFile, err)
 	}
-	return strings.TrimPrefix(string(b), "\ufeff"), true, nil
+	return strings.TrimPrefix(string(b), byteOrderMark), true, nil
 }
 
 // leads says whether the state names a session as the one in charge.
@@ -1000,6 +1006,9 @@ func (r *repo) stateOnMain() (string, error) {
 		return "", nil
 	}
 	got, err := r.objects.get(r.mainID + ":" + stateFile)
+	if got.tooBig {
+		return "", base.Failf("%s is too big on %s to be a state", stateFile, base.Safe(r.main))
+	}
 	if err != nil || got.kind != "blob" || !isState(string(got.data)) {
 		return "", err
 	}

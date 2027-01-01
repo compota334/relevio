@@ -28,7 +28,7 @@ func runTrace(out *bufio.Writer, args []string) error {
 		case a == "-h" || a == "--help":
 			return errHelp
 		case strings.HasPrefix(a, "-"):
-			return base.Failf("unknown argument: %s %s", a, traceUsage)
+			return base.Failf("unknown argument: %s %s", base.Printable(a), traceUsage)
 		default:
 			given = true
 			if a != "" {

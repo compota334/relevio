@@ -211,3 +211,76 @@ func TestANameIsNoPlaceForASentence(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestWhatIsSaidOfAStrayCharacter(t *testing.T) {
+	const name = "docs/handoff/2026-12-01_z.md"
+	_, put := trustProject(t)
+	put(name, "\ufeff"+aHandoff)
+	if got := output(runIndex); strings.Contains(got, "REFUSED") {
+		t.Errorf("the mark of an editor at the start: %s", got)
+	}
+	put(name, aHandoff+"inter\u00adnacional\nfrom\u200b a page\n")
+	got := output(runIndex)
+	for _, want := range []string{`line 14, character 6, after "inter": a soft hyphen`, `line 15, character 5, after "from": a zero-width space`, "What to do"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in %s", want, got)
+		}
+	}
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "It can be read, "+name) || strings.Contains(got, "must not be opened") {
+		t.Errorf("harmless: %s", got)
+	}
+	put(name, aHandoff+"a\u202eb\n")
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "must not be opened") {
+		t.Errorf("disguised: %s", got)
+	}
+}
+
+func TestABranchWithAHiddenNameStopsTheHeader(t *testing.T) {
+	git, _ := trustProject(t)
+	git("switch", "-qc", "a\u202eb")
+	git("config", "relevio.dev", "T")
+	if got := output(runHeader, "--no-session-id", "--since", "2026-12-01"); !strings.Contains(got, "a right-to-left override") || strings.Contains(got, "\u202e") {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestTheStateCannotHideText(t *testing.T) {
+	_, put := trustProject(t)
+	put(stateFile, stateOf("Updated: 2026-12-01\nProject: p\nGoal: g\u202eh\nIn charge: s-1\x07\nRead first: none\nTaken in: none\n", "", "", ""))
+	got := output(runState, "check")
+	if !strings.Contains(got, `after "g": a right-to-left override`) || !strings.Contains(got, "a control character") {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestAHugeHandoffInGitIsNotRead(t *testing.T) {
+	const name = "docs/handoff/2026-12-02_z.md"
+	git, put := trustProject(t)
+	put("docs/handoff/2026-12-01_a.md", strings.Replace(aHandoff, "Branch: main", "Branch: lane", 1))
+	git("switch", "-qc", "lane")
+	put(name, aHandoff+strings.Repeat("x", biggest))
+	git("add", "-A")
+	git("commit", "-qm", "b")
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "2026-12-02_z.md: is too big") || !strings.Contains(got, "file: docs/handoff/2026-12-01_a.md") {
+		t.Errorf("got %.2000s", got)
+	}
+	git("checkout", "-q", "--", name)
+	git("switch", "-q", "main")
+	if got := output(runIndex, "--stdout"); !strings.Contains(got, "2026-12-02_z.md (on branch lane): is too big") {
+		t.Errorf("got %.2000s", got)
+	}
+}
+
+func TestAnUnknownArgumentIsPrintedSafely(t *testing.T) {
+	for name, run := range map[string]func(*bufio.Writer, []string) error{
+		"open": runOpen, "index": runIndex, "trace": runTrace, "recap": runRecap, "header": runHeader, "migrate": runMigrate,
+		"state": runState, "welcome": runWelcome, "alone": runAlone,
+	} {
+		if got := output(run, "--x\u202e\x1b[2K"); strings.ContainsAny(got, "\u202e\x1b") || !strings.Contains(got, "REFUSED") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

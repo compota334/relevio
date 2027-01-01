@@ -513,12 +513,14 @@ It narrows what that text can do instead:
   variation selectors, fillers), and control characters are refused anywhere in
   a handoff, header or body: they can show a human reviewer one thing while the
   model reads another. Real text needs a few, one at a time and only in their
-  place: the selector of an emoji, the joiner between two emoji, and the joiners
-  after a letter of a script that uses them, such as Persian or Hindi. The
-  flags of England, Scotland and Wales and the rare variants of a Chinese
-  character are written with refused ones, so they are refused too.
+  place: the selector of an emoji, the joiner between two emoji, the tags of the
+  flags of England, Scotland and Wales, the joiners of scripts that use them,
+  such as Persian or Hindi, the direction marks beside right-to-left text, and
+  the variant of a Chinese or Japanese character or sign. The mark that some
+  Windows editors put at the start of a file is ignored. The refusal says the
+  line, the place, the name of each character and what to do.
 - **A link is not a handoff.** relevio reads `docs/STATE.md` and the handoffs only
-  when they are plain files in folders of the project. A symbolic link could
+  when they are plain files of up to 8 MB in folders of the project. A symbolic link could
   take the agent to a secret, so it is refused and named as such.
 - **Somebody else cannot close your session.** Session ids are public, in the
   handoffs. Only a handoff on this machine or on the main branch counts as the
@@ -531,7 +533,9 @@ It narrows what that text can do instead:
   signs, and the agent is told that they are only names.
 - **Errors never echo.** A malformed header is reported by file, line and
   field, never by repeating the offending value, so a planted line cannot
-  reach the agent in the voice of relevio's own tooling.
+  reach the agent in the voice of relevio's own tooling. The one exception is a
+  hidden character, which nobody could find otherwise: it is placed by the word
+  before it, one word, cut short, in quotes and made printable.
 - **Commands are rebuilt, not copied.** `/revisit` builds `claude --resume`
   from the session id alone; the version check in `relevio-open.sh` lets through
   only a bare `X.Y.Z` from the network.

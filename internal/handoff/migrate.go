@@ -23,7 +23,7 @@ func runMigrate(out *bufio.Writer, args []string) error {
 		case "-h", "--help":
 			return errHelp
 		default:
-			return base.Failf("unknown argument: %s (usage: relevio-migrate.sh [--dry-run])", a)
+			return base.Failf("unknown argument: %s (usage: relevio-migrate.sh [--dry-run])", base.Printable(a))
 		}
 	}
 	r, err := openRepo()

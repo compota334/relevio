@@ -68,7 +68,7 @@ func (o *opening) handoffsNaming(branch string, commits ...string) ([]place, err
 			if err != nil {
 				return nil, err
 			}
-			if namesBranch(content, branch) {
+			if namesBranch(content, branch) || o.unreadable(p) { // nobody knows whose that is: pick says so
 				named = append(named, p)
 			}
 		}
@@ -115,7 +115,7 @@ func (o *opening) pick(branch string, places []place) (choice, error) {
 	var c choice
 	var badPlace place
 	var badReason string
-	unsafe, tried := false, 0
+	unsafe, stray, tried := false, false, 0
 	seen := map[string]bool{}
 	for _, p := range places {
 		// The same file in several refs is one handoff, and the first copy that
@@ -134,7 +134,10 @@ func (o *opening) pick(branch string, places []place) (choice, error) {
 				badPlace, badReason = p, err.Error()
 				// The parser stops at the first error, so a broken line would mask
 				// text hidden further down.
-				unsafe = o.linked[p.blob] || !safeName.MatchString(p.name()) || base.Hides(content) || hasControl(strings.ReplaceAll(content, "\n", ""))
+				list := hiddenIn(content)
+				stray = len(list) > 0
+				unsafe = o.unreadable(p) || !safeName.MatchString(p.name()) || hasControl(strings.ReplaceAll(content, "\n", "")) ||
+					slices.ContainsFunc(list, func(f inLine) bool { return !f.Harmless() })
 			}
 			if tried++; !c.found() && tried >= damagedMax {
 				o.notice("the %d newest handoffs could not be read, so relevio stopped looking. If they are older than relevio v0.22, relevio-migrate.sh converts them all, with the user's OK.", damagedMax)
@@ -165,9 +168,12 @@ func (o *opening) pick(branch string, places []place) (choice, error) {
 		return c, nil
 	}
 	c.damaged = true
-	if unsafe {
-		o.notice("a newer handoff was refused and must not be opened until its owner looks at it, because it is a link, it hides text or its name is not safe: %s", badReason)
-	} else {
+	switch {
+	case unsafe:
+		o.notice("a newer handoff was refused and must not be opened until its owner looks at it: %s", badReason)
+	case stray:
+		o.notice("a newer handoff was left out for some stray characters, of the kind that comes with text copied from a web page or a PDF. It can be read, %s. Tell the user what to clean: %s", howToRead(badPlace), badReason)
+	default:
 		o.notice("a newer handoff has a damaged header (%s). Read it as plain text, %s, and tell the user which field is wrong.", badReason, howToRead(badPlace))
 	}
 	return c, nil
