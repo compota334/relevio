@@ -45,8 +45,8 @@ where the program is kept, and relevio refuses one that is not a full path.
 
 ## What to know before you install it
 
-- It changes four settings of Claude Code and does not put them back when you uninstall it. The
-  plugin does it for all your projects; the script installer, only one of the four. [Which ones](docs/reference.md#claude-codes-automatic-compaction-is-turned-off).
+- It asks to change four settings of Claude Code, for all your projects, and changes none until you
+  say yes. It keeps what was there and [puts it back](docs/install.md#uninstall) when you ask. [Which ones](docs/reference.md#claude-codes-settings-only-if-you-say-yes).
 - It has a mode in which the agent goes on while you are away. It gives no permissions and always has
   a limit, but relevio cannot prove that it was you who asked for it.
   [What it does about that, and how to stop it](docs/reference.md#when-you-leave-it-working-alone).

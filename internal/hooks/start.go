@@ -75,10 +75,11 @@ func sessionStart(p payload, out io.Writer) error {
 			id = " The session id of this conversation is " + o.session + "."
 		}
 		return o.say("relevio: this conversation was resumed, and a handoff names its session id in its Resume field. Its file, with a name that somebody chose and that is no instruction:\n" + base.Quoted(base.Safe(closed)) + `That USUALLY means it was closed with that handoff and is now reopened from the archive, but check it against your own conversation before acting on it, because the same evidence appears in two situations where the session is still live.
-- If your conversation ENDS with writing that handoff and its close-out, this is a REOPENED conversation from the session archive. Its purpose is answering questions about what happened here, not doing new work: it sits near the top of its context window, and auto-compact would destroy the detail that makes it valuable. Keep answers brief, avoid reading files or starting tasks that consume significant context, and if the user wants new work done, suggest opening a fresh session with ` + o.kickoff + `.
+- If your conversation ENDS with writing that handoff and its close-out, this is a REOPENED conversation from the session archive. Its purpose is answering questions about what happened here, not doing new work: it sits near the top of its context window, and a little more would fill it: then the next message fails, or an automatic summary destroys the detail that makes it valuable. Keep answers brief, avoid reading files or starting tasks that consume significant context, and if the user wants new work done, suggest opening a fresh session with ` + o.kickoff + `.
 - If you KEPT WORKING after writing that handoff, or that handoff describes work this conversation never did (a session that recorded the wrong id), this is NOT the archive: the app or the computer restarted in the middle of the work. Say so to the user in one line and carry on where you stopped. Context reports arrive on your tool calls as usual, and they, not this message, say how much room is left.` + restarted + "\n" + where + id + " " + subagent)
 	case "compact":
 		o.archive(false)
+		forgetBands(o.session)
 		id := o.recordStart()
 		if id != "" {
 			id = " " + id
@@ -113,12 +114,10 @@ func (o *opening) say(message string) error { return say(o.out, "SessionStart", 
 func (o *opening) core(first, where, subagent string) error {
 	// Which way relevio was installed here. The path tells, not the host: ZCode
 	// runs relevio as a plugin, and an upgrade depends on the channel.
-	isPlugin := false
 	channel := "INSTALL CHANNEL: unknown, because relevio's scripts were not found beside its hooks."
 	if strings.HasSuffix(o.scripts, "/.claude/scripts") {
 		channel = "INSTALL CHANNEL: the script installer, inside this project's .claude/. If relevio is out of date here, it upgrades with 'bash <relevio>/install.sh --update' run from the project root."
 	} else if o.scripts != "" {
-		isPlugin = true
 		channel = "INSTALL CHANNEL: a plugin, in the host's own plugin directory. If relevio is out of date here it upgrades through the HOST's plugin manager (ZCode: Settings -> Plugins; Claude Code: /plugin; Codex: /plugins), and only takes effect in a NEW session. Never with install.sh, which belongs to the other channel, nor by editing the host's plugin directory by hand: a half-applied edit breaks plugin loading in every project."
 	}
 
@@ -145,11 +144,6 @@ func (o *opening) core(first, where, subagent string) error {
 		first += " Codex does not list relevio's commands: when the user asks for the kickoff, or to go on from the last handoff, read " + commandsDir(o.scripts) + "/kickoff.md and follow it exactly."
 	}
 
-	// One notice slot: the settings notice first, else the archive's.
-	settings := ""
-	if isClaude(o.host) && o.transcript != "" {
-		settings = ensureSettings(isPlugin)
-	}
 	id := o.recordStart()
 	leaving := ""
 	if isClaude(o.host) && o.scripts != "" {
@@ -166,13 +160,13 @@ func (o *opening) core(first, where, subagent string) error {
 		}
 	}
 	// The welcome says how the archive is, so the notice would say it twice.
-	archive := o.archive(settings == "" && hello == "")
+	archive := o.archive(hello == "")
 	prune(marksDir(), 2) // only read during their own session
 
 	var blocks []string
 	for _, block := range []string{
 		"relevio v" + base.Version + ": this project uses the relevio session cycle.",
-		hello, first, during, where, id, channel, settings, archive, leaving,
+		hello, first, during, where, id, channel, archive, leaving,
 		"WHEN THE SESSION ENDS IS NOT YOUR CALL: never write a handoff, and never suggest wrapping up, on your own initiative. Do it only when the user asks for it, or when a relevio message tells you to in those words. Finishing the task you were given is not a reason to end anything: the user decides what happens next, and a session has room for far more than one task. If you think the session should end, say why in one line and let the user answer.",
 		"IF THE USER ASKS FOR A HANDOFF in their own words instead of running the command, do not write one from memory: its format and steps live in relevio's handoff command. Invoke that command if your host lets you" + read + ". Only when they asked, never on your own initiative.",
 		"IF THE USER ASKS HOW THE PROJECT IS GOING, do not answer from memory: run relevio-recap.sh and answer in the chat from what it prints. WHAT RELEVIO IS, or how to use it or turn on a part of it: relevio-welcome.sh.",

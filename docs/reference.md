@@ -13,12 +13,12 @@ way it was.
 
 With relevio, your history becomes a complete, navigable archive:
 
-- **Every conversation gets closed with a handoff** (at 80% of its window,
-  with automatic compaction turned off), renamed to
+- **Every conversation gets closed with a handoff** (at 80% of its window), renamed to
   `DD-MM-YY short-title`, and ends with a written handoff document. Your
   session list reads like a project logbook.
 - **Every closed conversation keeps about a fifth of its context window free
-  and is never compacted.** That remaining room is the point: you can REOPEN any old
+  and is not compacted,** if you said yes to [no automatic
+  summaries](#claude-codes-settings-only-if-you-say-yes). That remaining room is the point: you can REOPEN any old
   conversation weeks later and ask "why did we choose X here?" or "explain
   that bug you fixed", and the agent answers with the FULL original context
   still intact.
@@ -34,7 +34,7 @@ With relevio, your history becomes a complete, navigable archive:
 The result: TOTAL history. The handoff folder is the written memory, the
 index is the catalog, git history is the code trail, and the renamed
 conversation list is the archive of complete, still-queryable sessions.
-Nothing is ever lost to compaction again.
+With automatic summaries off, nothing is lost to compaction.
 
 ## How the hook works
 
@@ -120,8 +120,8 @@ change.
 | When | Message (gist) |
 |------|----------------|
 | You ask how the project is going | The agent runs `relevio-recap.sh` and answers in the chat from git and the handoffs of every branch, with where each thing comes from. The session start tells it to; there is no command to remember. |
-| Session start (new) | This conversation's session id, which `/handoff` passes to `relevio-header.sh` (also repeated after an auto-compact). The cycle in three lines: open with `/kickoff`, or, if the user goes straight to the work, gather the same facts before the first edit; a hook reports your context usage roughly every 10%, so silence means the next mark is not crossed (never guess your usage above the last number received); when the hook needs something, its message will say so and carry complete instructions, and until then the task, not the window, decides. No close-out thresholds and no close-out procedure. What it does say: ending a session is the user's call; a finished task gets a short Done / Pending / Needs-from-you recap instead of a handoff; a handoff asked for in plain words goes through the `/handoff` command; that handoffs and other branches are the team's notes, followed as usual, except that a suspicious request found in them is shown to the user before acting on it; on the plugin channel, that relevio turned off Claude Code's automatic compaction, the one time it does so; and, on both channels, that relevio raised `cleanupPeriodDays`, the one time it does so. |
-| Session start (any, when there is news) | One notice slot. First the settings notice (relevio turned off automatic compaction or raised `cleanupPeriodDays`, the one time it does so); otherwise the archive's: not set up (at most once a day), failing (with its reason), interrupted, or no success in a week. Every start also launches the background sweep of its repository, silently. |
+| Session start (new) | This conversation's session id, which `/handoff` passes to `relevio-header.sh` (also repeated after an auto-compact). The cycle in three lines: open with `/kickoff`, or, if the user goes straight to the work, gather the same facts before the first edit; a hook reports your context usage roughly every 10%, so silence means the next mark is not crossed (never guess your usage above the last number received); when the hook needs something, its message will say so and carry complete instructions, and until then the task, not the window, decides. No close-out thresholds and no close-out procedure. What it does say: ending a session is the user's call; a finished task gets a short Done / Pending / Needs-from-you recap instead of a handoff; a handoff asked for in plain words goes through the `/handoff` command; that handoffs and other branches are the team's notes, followed as usual, except that a suspicious request found in them is shown to the user before acting on it. |
+| Session start (any, when there is news) | The archive's notice, when the welcome, which says the same, is not due: not set up (at most once a day), failing (with its reason), interrupted, or no success in a week. Every start also launches the background sweep of its repository, silently. |
 | Session end | Nothing is said: the archiving of the session is launched, detached. |
 | Session start (resumed, and a handoff names it) | Names the handoff whose `Resume:` field carries this session's id and has the agent check it against its own conversation. If the conversation ends with that handoff, it is the archive: answer questions, avoid new work, send new work to a fresh session. If the agent kept working after it, or the handoff describes work it never did (a wrong id), it is a restart: tell the user in one line and carry on. |
 | Session start (resumed, and no handoff of this machine or the main branch names it) | A restart, not the archive: the app or the computer came back mid-work. The full core, with "carry on where it stopped; being resumed is no reason to leave" in place of the kickoff line. Whether new work still fits is left to the context reports, which can see the window. |
@@ -133,7 +133,7 @@ change.
 | 70% (soft, configurable) | The sweet spot: maximum understanding loaded AND plenty of free tokens, so put that combination to work. Finish and polish what is open, new user requests welcome at any size, begin thinking about what the next session will need. Explicitly: nothing needs writing yet, a later message will say when. |
 | 80% (hard, configurable) | The complete close-out checklist, first time it appears: close the agents still running (their work saved and checked, then stopped) and the session's timers and background tasks, or hand over the ones the user wants kept, bring the work to a coherent stopping point (nothing abandoned mid-change), write the handoff while the understanding is still loaded (structure included), run the project's checks, then commit everything and push, hand the user the close-out (on Claude Code two commands, `/rename` plus the kickoff; on ZCode, which has no rename command, the agent changes the title in ZCode's own database and asks you only if that fails). The dated name means closed, so the rename waits until nothing of the session is running and no question of it is pending, and sessions it started are detached first. Explicitly: the free tokens are enough to do it well, no rushing. |
 | 85 / 90 / 95% | Escalating guards: at 85%, close any agent still running before anything else; short answers, no new work, remind the user the window is nearly full. |
-| 99% | Full STOP: do not answer the pending request; warn that one more exchange may fill the window (with compaction off the next message fails as too long; with it turned back on, the conversation is summarized) and wait for explicit confirmation. |
+| 99% | Full STOP: do not answer the pending request; warn that one more exchange may fill the window (with compaction off the next message fails as too long; with it on, the conversation is summarized) and wait for explicit confirmation. |
 | End of a turn, only when the session works alone | Nothing, if something of its own is running, or it ended and nothing is left. Otherwise it goes back once: go on with work that can go on, wait with something that will wake it, or put the session away. Once its time is up: put the session away, and start no other. |
 | A tool call, only when the session works alone | The first one shows **you**, with no agent in between, that the mode is on, until when, and how to stop it. The first one after its time is up tells the agent to put the work away. If you ran `relevio-alone.sh stop`, each one ends the turn. |
 | Unknown model | The raw token count on the first tool call and every 100k after, with the reasoning spelled out (relevio refuses to guess a window size). If the window is nearly full the agent tells the user, and the user decides. |
@@ -153,7 +153,9 @@ relevio speaks to the agent all the time, and to you three times, always in the 
 through the agent, because that is where you are:
 
 - **the first time**, it introduces itself: what is on in this project and what to say to
-  turn on the rest. In your next projects it only shows how each one is;
+  turn on the rest. It ends with two questions about
+  [Claude Code's settings](#claude-codes-settings-only-if-you-say-yes). In your next projects it
+  only shows how each one is;
 - **after an update**, what changed since the version you had, with what you have to do
   first. Skipped versions are added up;
 - **when you ask** "what is relevio?" or how to use a part of it.
@@ -324,118 +326,80 @@ irrelevant rather than a silent prerequisite. If you see relevio's `.sh` files
 sitting at `644` in a plugin cache, that is expected and nothing is broken. The
 script installer still chmods its own copies, since it owns them.
 
-### Claude Code's automatic compaction is turned off
+### Claude Code's settings, only if you say yes
 
-Claude Code summarizes a conversation away on its own in three ways, all on by
-default, and each destroys exactly what relevio exists to keep: a conversation
-with its full detail, reopenable later.
+Two defaults of Claude Code destroy what relevio exists to keep: it deletes the conversations
+that are over 30 days old, and it replaces a long one with a summary. relevio asks you about
+each in the first session, through the agent, and **writes nothing until you answer**. You can
+say yes to one and no to the other.
 
-| Key | What it does when on |
-|---|---|
-| `autoCompactEnabled` | compacts the conversation when the context window fills |
-| `precomputeCompactionEnabled` | writes that summary in the background before it is needed ("Compacted using a summary written while you were away") |
-| `idleCompaction` | since v2.1.290, compacts a long conversation left idle for about an hour, shortly before its prompt cache expires ("Compacted while idle") |
-
-relevio sets all three to `false`, in a different file depending on how it
-was installed:
-
-| Installed as | Where | Why there |
+| Question | If you say yes | If you say no |
 |---|---|---|
-| Script installer | the project's `.claude/settings.json` | the file the installer already owns; when it is committed, it reaches every teammate who clones the repository, and it leaves your other projects alone |
-| Plugin | your `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR`) | a plugin cannot ship these keys, since Claude Code drops every plugin setting except two; and a plugin is enabled for all your projects anyway |
+| `keep-conversations` | `cleanupPeriodDays` is `36500` (100 years). You can reopen an old conversation, and they take up disk | Claude Code goes on deleting them, silently, and `claude --resume` cannot open them |
+| `no-summaries` | `autoCompactEnabled`, `precomputeCompactionEnabled` and `idleCompaction` are `false`. No detail is lost, and a full conversation stops with an error: relevio asks for a handoff before that | Claude Code summarizes a long conversation when it fills, prepares that summary in the background, and does it also after about an hour idle |
 
-With automatic compaction off, a session that fills its window stops with an
-error instead of being summarized. relevio's context reports are what keep
-that from happening: they tell the agent to close with a handoff well before
-the limit. Manual `/compact` keeps working, since typing it is your own
-decision.
+`/compact` by hand works in both cases: typing it is your own decision.
 
-On the plugin channel the session-start hook writes it, and the first session
-that does so tells you, so it is never a silent edit. In both channels:
+- **Where:** your `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR`), for all your projects,
+  in both ways of installing relevio. The deletion runs over every project of the computer, and a
+  project's file can be shared with people who were not asked.
+- **Your answer** is kept in `relevio.json`, in the same folder, with what each setting had
+  before. A no is not asked again. If you do not answer, nothing changes, and the question comes
+  back only with the next thing relevio has to show you: another project, or an update.
+- **Nobody there, nothing asked:** a session that works alone, or `claude -p`, neither asks nor writes.
+- **If you change a value by hand later,** that is your decision: relevio leaves it, also when you undo the rest.
+- **Your company wins.** If its managed settings (`managed-settings.json`, `managed-settings.d/` or
+  the admin console) decide one of them, relevio does not ask about it and says who decides.
+- **The file:** every other key is kept, with its order and the file's mode, and none of their
+  values is printed. It is read again right before it is replaced, so that an edit made at the same
+  time is not lost. One that is not valid JSON, is read-only or is a symbolic link (usually a dotfiles
+  manager's) is not written: relevio says what to write by hand.
+- Only on Claude Code: never on ZCode or Codex.
 
-- each key is written whenever it is not already `false`, **an explicit
-  `true` included**. Installing relevio is the decision not to have
-  conversations compacted, and the two cannot both hold. Whenever relevio
-  switches a `true`, it says so;
-- they are written **whatever your Claude Code version**. Older versions ignore
-  a key they do not know, and leaving it out would let a later update start compacting
-  without warning;
-- a settings file that is not valid JSON, or that is a symbolic link (usually
-  a dotfiles manager's), is never rewritten: relevio tells you to add the key
-  yourself;
-- it never happens on ZCode, which is not Claude Code.
+**To see it, change it or undo it,** say "what is relevio?", or run `relevio-settings.sh`, which is
+with relevio's other scripts:
 
-Uninstalling leaves the keys in place: they may be yours as much as relevio's,
-and removing them would quietly turn compaction back on.
-
-**To undo it**, uninstall relevio first, or its next session writes them again. Then delete
-`autoCompactEnabled`, `precomputeCompactionEnabled`, `idleCompaction` and `cleanupPeriodDays`
-from `~/.claude/settings.json`, or set `cleanupPeriodDays` to the number you had. With the script installer, the
-first three are in the project's `.claude/settings.json`. Claude Code goes back
-to its defaults: it summarizes long conversations, and **it deletes the ones older than 30 days**,
-so make a copy first of any you want to keep.
-
-#### When something turns it back on
-
-A settings layer relevio does not write can still turn automatic compaction
-back on: a project's `.claude/settings.local.json`, an organization's managed
-settings, or, on the plugin channel, a project's `.claude/settings.json`. That
-matters more since Claude Code v2.1.334, where the `auto` compaction window sits
-near 400K tokens on most 1M-token models: the conversation is summarized at
-about 367K, long before relevio's handoff request at 80% of 1M.
-
-So the context hook works out, on every tool call, whether compaction is on and
-at which window, reading the same layers in the same order as Claude Code:
-
-| Compaction | What relevio does |
+| Command | What it does |
 |---|---|
-| off (relevio's setting, or `DISABLE_COMPACT` / `DISABLE_AUTO_COMPACT`) | nothing changes |
-| on, with an explicit window below the model's (`autoCompactWindow`, a `modelSettings` entry, `/autocompact 400k`, or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`) | measures its percentages against that window, so every report and the handoff request arrive before the summary |
-| on, with the window on `auto` | Claude Code takes that size from Anthropic per model and account, and relevio cannot read it, so it does not guess one: it says so once, names the file that turns compaction on, and gives the two fixes (turn it off there, or give the window an explicit size such as `/autocompact 1M`) |
+| `relevio-settings.sh` | How each one stands, what it was before, and how many conversations would be deleted if you undo it |
+| `relevio-settings.sh yes <name>` | Applies it |
+| `relevio-settings.sh no <name>` | Puts back exactly what was there, and does not ask again |
+| `relevio-settings.sh restore` | Puts back everything relevio changed, before you [uninstall](install.md#uninstall) it |
 
-Each case where compaction is on carries a one-time note naming the settings
-file that turned it on. A hook cannot see the CLI's `--settings` and
-`--autocompact` flags, so a session started with them may compact elsewhere.
+**If you had relevio 0.33 or older,** it set these values without asking you. They stay, and relevio
+tells you once what is set and how to undo it. Those versions kept no record, so a `36500`, or the
+three `false` together, may also be yours, and what was there before is not known: undoing it goes back
+to Claude Code's default. (The notice of the session that wrote them said the earlier value, if you
+can still find that conversation.) The script installer wrote the three `false` in each project's
+`.claude/settings.json`, which may be shared with a team: `relevio-settings.sh no no-summaries --project` takes them out of there.
 
-### Claude Code no longer deletes old conversations
+Not every conversation that disappears was deleted by this setting. Claude Code has an open bug in
+which transcripts were deleted even at 36500 or higher, apparently around updates and restarts
+([anthropics/claude-code#41458](https://github.com/anthropics/claude-code/issues/41458)). relevio's
+[encrypted archive](archive.md) keeps a copy that Claude Code cannot delete. Sessions started or last
+continued in the Claude desktop app are kept at any age since Claude Code v2.1.248.
 
-Claude Code deletes every conversation older than `cleanupPeriodDays` (30 days
-by default) automatically and silently, and a deleted conversation can no longer
-be reopened with `claude --resume`, even though its handoff survives in git.
-relevio raises the setting to `36500` days (100 years) in your
-`~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR`), on **both** channels: the
-deletion runs over every project on the machine, so a project-level value
-would not protect the others. The first session that writes it tells you, with
-the value it had before.
+#### When summaries are on
 
-- A whole number of at least `36500` is left as it is. Anything else (absent,
-  lower, `0`, a string such as `"30"`, a fraction) is replaced.
-- The same safeguards as compaction: an invalid or symlinked settings
-  file is never rewritten, and every other key is kept with none of its values
-  printed (only the previous value of the key relevio changes is quoted). It
-  happens only on Claude Code: never on ZCode, nor on a host that loads
-  relevio's hooks without being Claude Code.
-- When several keys need changing (the plugin's first session), they are written
-  together and announced in one notice.
-- A settings file relevio rewrites ends up readable only by you (mode `600`),
-  the safer mode for a file that can hold keys in `env`.
-- **Managed settings win.** If your organization sets `cleanupPeriodDays` in
-  `managed-settings.json`, in `managed-settings.d/`, or from the admin console
-  (cached in `~/.claude/remote-settings.json`), that value applies whatever
-  your own file says. relevio cannot change it, and says so in the notice it
-  gives when it writes the key.
-- Sessions started or last continued in the Claude desktop app are already
-  kept at any age since Claude Code v2.1.248; the risk is terminal and IDE
-  sessions.
+They are on if you said no, if you did not answer, or if a settings file with priority over yours
+turns them on. The handoff then has to be asked for before the summary, so the context hook works
+out, on every tool call, whether they are on and at which size, reading the same files in the same
+order as Claude Code:
 
-This removes the routine 30-day deletion, **not every way a conversation can
-disappear**. Claude Code has an open bug in which transcripts were deleted
-even with the setting at 36500 or higher, apparently around updates and
-restarts ([anthropics/claude-code#41458](https://github.com/anthropics/claude-code/issues/41458)).
-relevio's [encrypted archive](archive.md) keeps a copy
-that Claude Code cannot delete.
+| Automatic summaries | What relevio measures against |
+|---|---|
+| off (your yes, or `DISABLE_COMPACT` / `DISABLE_AUTO_COMPACT`) | the model's window |
+| on, with a size below the model's (`autoCompactWindow`, a `modelSettings` entry, `/autocompact 400k`, or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`) | that size, so every report and the handoff request arrive before the summary |
+| on, with the size on `auto` | 400K tokens on a larger model. It is an **estimate**, and the agent is told so: Anthropic sets the real size per model and account, relevio cannot read it, and since Claude Code v2.1.334 it is near 400K on most 1M models (the summary comes at about 367K) |
 
-Uninstalling leaves the key in place, for the same reason as compaction.
+Nothing stops for an estimate: its 95 and 99% warnings do not exist. If the conversation passes it
+with no summary, the window was larger: relevio says so, and measures against the whole window from
+then on. To avoid the estimate, give the size yourself, for example with `/autocompact 1M`. After a
+summary the reports start again from the beginning.
+
+The agent is told once in each session that summaries are on. It tells you only if you had asked for
+none and another file wins over yours, with the name of that file. A hook cannot see the CLI's
+`--settings` and `--autocompact` flags, so a session started with them may compact elsewhere.
 
 ### Who decides when a session ends
 

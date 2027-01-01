@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-deletes-conversations.md 178139858e98. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-deletes-conversations.md 86c17428e01e. If they differ, the English one is right. -->
 ---
 title: "Claude Code 대화 30일 후 자동 삭제: 한 줄로 막는 법"
 published: false
@@ -56,7 +56,7 @@ du -sh ~/.claude/projects
 
 ## 손으로 관리하고 싶지 않다면
 
-저는 이런 식으로 세션을 계속 잃다가 무료 오픈 소스 Claude Code 플러그인 [relevio](https://compota334.github.io/relevio/ko/)를 만들었습니다. 첫 세션에서 `cleanupPeriodDays`를 36500으로 설정하고 세 가지 압축을 끈 뒤, 원래 값이 무엇이었는지 알려 줍니다. 또 에이전트가 세션을 끝낼 때마다 저장소에 날짜가 적힌 핸드오프(handoff, 인수인계) 메모를 남기게 해서 다음 세션이 그것부터 읽게 하며, 모든 대화의 암호화 사본을 `~/.claude` 바깥에 보관할 수도 있습니다. 이 사본을 복원하면 `claude --resume`으로 다시 열립니다.
+저는 이런 식으로 세션을 계속 잃다가 무료 오픈 소스 Claude Code 플러그인 [relevio](https://compota334.github.io/relevio/ko/)를 만들었습니다. 첫 세션에서 먼저 물어보고, 동의하면 `cleanupPeriodDays`를 36500으로 설정하고 세 가지 압축을 끕니다. 원래 값으로 되돌릴 수도 있습니다. 또 에이전트가 세션을 끝낼 때마다 저장소에 날짜가 적힌 핸드오프(handoff, 인수인계) 메모를 남기게 해서 다음 세션이 그것부터 읽게 하며, 모든 대화의 암호화 사본을 `~/.claude` 바깥에 보관할 수도 있습니다. 이 사본을 복원하면 `claude --resume`으로 다시 열립니다.
 
 할 수 없는 일도 있습니다. 조직이 관리 설정에 지정한 값을 덮어쓰거나, 아카이브를 설정하기 전에 삭제된 대화를 복구할 수는 없습니다.
 

@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/back-up-claude-code-conversations.md ae02228f45bc. If they differ, the English one is right. -->
+<!-- Translated from site/articles/back-up-claude-code-conversations.md c19541150dd9. If they differ, the English one is right. -->
 ---
 title: "Claude Codeの全会話を暗号化してバックアップする方法"
 published: false
@@ -67,7 +67,7 @@ age -d claude-chats-2026-12-31.tar.gz.age | tar -xzf - -C restored
 
 ## 自動で任せたい場合
 
-私は[relevio](https://compota334.github.io/relevio/ja/)という、Claude Code向けの無料プラグインを作っています。30日という期限は、これが代わりに引き上げます。さらに「暗号化コピーを設定して」と言えば、次のこともします。
+私は[relevio](https://compota334.github.io/relevio/ja/)という、Claude Code向けの無料プラグインを作っています。30日という期限は、あなたが同意すれば、これが代わりに引き上げます。さらに「暗号化コピーを設定して」と言えば、次のこともします。
 
 - すでにある会話から始めて、その後は新しい会話を、そのセッションが終わるたびに追加します。暗号化はageを使い、あなたのコンピューター上で行います。サブエージェントとツールの結果も含まれます。
 - 会話ごとに1つのファイルを保存するので、1つだけを取り戻すこともできます。

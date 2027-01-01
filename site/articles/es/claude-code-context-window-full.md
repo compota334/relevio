@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-context-window-full.md a52e6712028f. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-context-window-full.md d7802c929947. If they differ, the English one is right. -->
 ---
 title: "Claude Code: Prompt is too long (límite de contexto). Solución"
 published: false
@@ -61,7 +61,7 @@ Si además quieres que las conversaciones viejas se puedan reabrir con todo el d
 
 ## Si quieres que eso se haga solo
 
-Me cansé de hacer todo lo anterior a mano, así que creé [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito y de código abierto para Claude Code. Le dice al agente cuán llena está su ventana, en tokens usados y libres, en su primera llamada a una herramienta y luego más o menos cada 10%. Al 80% le entrega la lista de pasos para cerrar con un handoff fechado, avisa otra vez al 85, 90 y 95%, y al 99% detiene al agente hasta que confirmes. También desactiva las tres compactaciones automáticas de Claude Code y sube `cleanupPeriodDays`, y te dice qué valores tenían antes. `/relevio:kickoff` abre la sesión siguiente a partir del último handoff.
+Me cansé de hacer todo lo anterior a mano, así que creé [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito y de código abierto para Claude Code. Le dice al agente cuán llena está su ventana, en tokens usados y libres, en su primera llamada a una herramienta y luego más o menos cada 10%. Al 80% le entrega la lista de pasos para cerrar con un handoff fechado, avisa otra vez al 85, 90 y 95%, y al 99% detiene al agente hasta que confirmes. Si le dices que sí, también desactiva las tres compactaciones automáticas de Claude Code y sube `cleanupPeriodDays`, y puede devolver los valores que tenían antes. `/relevio:kickoff` abre la sesión siguiente a partir del último handoff.
 
 Lo que no hace: agrandar la ventana de contexto ni arreglar los errores de auto-compact de arriba. Solo se asegura de que la sesión termine a propósito y no por sorpresa.
 

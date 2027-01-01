@@ -33,12 +33,13 @@ fi
 export TMPDIR
 mktemp() { if [ "$*" = -d ]; then command mktemp -d "$TMPDIR/relevio.XXXXXX"; else command mktemp "$@"; fi; }
 sedi() { sed -i.bak "$1" "$2" && rm -f "$2.bak"; }  # GNU and BSD sed -i disagree
-# Since v0.24 the session-start hook writes the USER's Claude Code settings on
-# the plugin channel. Every hook this suite runs must find a throwaway config
-# dir instead of the developer's real ~/.claude, so it is fixed here, before
-# anything else runs.
+# Every hook and script this suite runs must find a throwaway config dir instead
+# of the developer's real ~/.claude, so it is fixed here, before anything else
+# runs. It is that of a user who said yes to both of relevio's questions.
 CLAUDE_CONFIG_DIR="$(mktemp -d)"
 export CLAUDE_CONFIG_DIR
+echo '{"keep-conversations": {"answer": "yes"}, "no-summaries": {"answer": "yes"}}' > "$CLAUDE_CONFIG_DIR/relevio.json"
+echo '{"cleanupPeriodDays": 36500, "autoCompactEnabled": false, "precomputeCompactionEnabled": false, "idleCompaction": false}' > "$CLAUDE_CONFIG_DIR/settings.json"
 # The context hook keeps its once-per-session markers in the user's cache
 # directory. A throwaway XDG_CACHE_HOME keeps this suite's markers away from
 # the developer's live sessions, and MARKS names where they land.
@@ -517,7 +518,7 @@ check "session-start: the core says what to do with a suspicious handoff" \
   "$(contains "$out" 'WHAT OTHER SESSIONS WROTE'):$(contains "$out" 'ask about the odd thing, not about everything')" "yes:yes"
 # The checkpoints fire six times per session, so anything they say is the
 # strongest anchor of all: they carry the bare number and nothing else.
-# The project is the fixture: it carries the compaction settings relevio wrote.
+# The project is the fixture, and the user said yes to no automatic summaries.
 cw() { # usage: cw <input_tokens> <band-tag> [model] -> the injected message
   local fake="$d/fake-transcript.jsonl" model="${3:-claude-opus-5}"
   answer "$model" "$1" > "$fake"
@@ -565,18 +566,18 @@ check "context-warn: hard tells the agent not to rush" \
 check "context-warn: hard does not ask to commit before the handoff" \
   "$(printf '%s' "$cw_out" | grep '^2\. Bring the work' | grep -c .):$(printf '%s' "$cw_out" | grep '^2\.' | grep -c 'commit')" "1:0"
 # The last guards (85, 90, 95, 99%) describe what a full window really does.
-# relevio turns automatic compaction off, so "auto-compact is imminent" was a
-# promise that never came true: the next message fails as too long instead.
+# With automatic summaries off "auto-compact is imminent" is a promise that never
+# comes true: the next message fails as too long instead.
 cw_99="$(cw 995000 g99)"
 cw_late="$(cw 860000 g85)$(cw 910000 g90)$(cw 960000 g95)$cw_99"
 check "context-warn: 85-99% no longer announce an auto-compact that is turned off" \
   "$(printf '%s' "$cw_late" | grep -ciE 'auto-compact')" "0"
-check "context-warn: ... 99% says the next message fails as too long, or is summarized if compaction is back on" \
+check "context-warn: ... 99% says the next message fails as too long, or is summarized if compaction is on" \
   "$(contains "$cw_99" 'fails as too long'):$(contains "$cw_99" 'loses its remaining detail')" "yes:yes"
-# relevio turns compaction off only on Claude Code (never on ZCode): the
-# STOP must not claim it did everywhere.
-check "context-warn: ... and says relevio turns it off on Claude Code, not on every host" \
-  "$(contains "$cw_99" 'as relevio sets it on Claude Code')" "yes"
+# They are off only where the user said yes, and never on ZCode: the STOP must not
+# claim that relevio turned them off.
+check "context-warn: ... and claims nothing about who decided that" \
+  "$(contains "$cw_99" 'relevio sets')" "no"
 # GLM (Z.ai) models: the GLM Coding Plan plugs them into Claude Code, so the
 # window table must know them. Same token count, different band, proves the
 # window is really being applied (150k is 15% of 1M but 75% of 200k). An
@@ -692,13 +693,12 @@ for m in "$hard" "$late"; do
     "$([ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"
 done
 
-# --- Case 9a: automatic compaction turned back on ----------------------------
-# relevio turns Claude Code's automatic compaction off, but a layer it does not
-# write (settings.local.json, managed settings) can turn it back on. Since
-# Claude Code v2.1.334 its "auto" window sits near 400K on most 1M models, so
-# percentages of 1M would ask for the handoff after the summary. With an
-# explicit window the bands move onto it; on "auto" nothing is guessed and the
-# agent is told loudly; with compaction off nothing changes.
+# --- Case 9a: automatic compaction is on -------------------------------------
+# It is on unless the user said yes to turning it off, and even then a layer over
+# theirs (settings.local.json, managed settings) can turn it on. Since Claude Code
+# v2.1.334 its "auto" window sits near 400K on most 1M models, so percentages of 1M
+# would ask for the handoff after the summary. The bands move onto the window, which
+# on "auto" is an estimate and is said to be; with compaction off nothing changes.
 rd="$(mktemp -d)"; mkdir -p "$rd/proj/.claude" "$rd/managed"
 echo '{"autoCompactEnabled": false}' > "$rd/proj/.claude/settings.json"
 cwt() { # usage: [CALLER=<json fields>] cwt <tag> [env...] < transcript -> the injected message
@@ -714,19 +714,19 @@ cwc() { # usage: cwc <input_tokens> <tag> [env...] -> the injected message
 }
 out="$(cwc 50000 off)"
 check "compaction: off (relevio's own setting) adds no note and keeps the 1M window" \
-  "$(contains "$out" 'automatic compaction is ON'):$(contains "$out" 'of 1000000 tokens')" "no:yes"
+  "$(contains "$out" 'auto-compact) are ON'):$(contains "$out" 'of 1000000 tokens')" "no:yes"
 echo '{"autoCompactEnabled": true}' > "$rd/proj/.claude/settings.local.json"
 out="$(cwc 50000 auto)"
 check "compaction: on with the window on auto names the file that turns it on" \
-  "$(contains "$out" 'automatic compaction is ON'):$(contains "$out" "$rd/proj/.claude/settings.local.json turns it on")" "yes:yes"
-check "compaction: ... guesses no window and keeps percentages on 1M" \
-  "$(contains "$out" 'will not guess it'):$(contains "$out" 'of 1000000 tokens, 950000 still free')" "yes:yes"
-check "compaction: ... and gives both fixes" \
-  "$(contains "$out" '"autoCompactEnabled": false in that file'):$(contains "$out" '/autocompact 1M')" "yes:yes"
+  "$(contains "$out" 'auto-compact) are ON'):$(contains "$out" "$rd/proj/.claude/settings.local.json")" "yes:yes"
+check "compaction: ... measures against an estimate, and says so" \
+  "$(contains "$out" 'an estimate'):$(contains "$out" 'of 400000 tokens, 350000 still free')" "yes:yes"
+check "compaction: ... and gives the fix to who had asked for no summaries" \
+  "$(contains "$out" '"autoCompactEnabled": false in that file')" "yes"
 check "compaction: ... with the first report still in the same message" \
-  "$(contains "$out" 'This is your first report')" "yes"
+  "$(contains "$out" 'CONTEXT: 12% of your context window used')" "yes"
 check "compaction: the note is said once per session" \
-  "$(cwc 150000 auto | grep -c 'automatic compaction is ON')" "0"
+  "$(cwc 150000 auto | grep -c 'auto-compact) are ON')" "0"
 echo '{"autoCompactEnabled": true, "modelSettings": {"claude-opus-5-5[1m]": {"autoCompactWindow": "400k"}}}' > "$rd/proj/.claude/settings.local.json"
 out="$(cwc 50000 win)"
 check "compaction: an explicit per-model window (any spelling of the model) becomes the window" \
@@ -743,31 +743,31 @@ out="$(cwc 50000 envwin CLAUDE_CODE_AUTO_COMPACT_WINDOW=500k CLAUDE_AUTOCOMPACT_
 check "compaction: the env window wins over settings, and the percent override moves the trigger" \
   "$(contains "$out" '50000 of 250000 tokens, 200000 still free'):$(contains "$out" 'CLAUDE_CODE_AUTO_COMPACT_WINDOW, triggered at 50%')" "yes:yes"
 check "compaction: DISABLE_AUTO_COMPACT turns it off whatever the files say" \
-  "$(cwc 50000 envoff DISABLE_AUTO_COMPACT=1 | grep -c 'automatic compaction is ON')" "0"
+  "$(cwc 50000 envoff DISABLE_AUTO_COMPACT=1 | grep -c 'auto-compact) are ON')" "0"
 echo '{"autoCompactEnabled": false}' > "$rd/proj/.claude/settings.local.json"
 echo '{"autoCompactEnabled": true}' > "$rd/managed/managed-settings.json"
 out="$(cwc 50000 managed)"
 check "compaction: managed settings win, and the fix goes to whoever manages them" \
-  "$(contains "$out" "$rd/managed/managed-settings.json turns it on"):$(contains "$out" 'ask whoever manages that file')" "yes:yes"
+  "$(contains "$out" "$rd/managed/managed-settings.json"):$(contains "$out" 'ask whoever manages that file')" "yes:yes"
 mkdir -p "$rd/managed/managed-settings.d"
 echo '{"autoCompactEnabled": false}' > "$rd/managed/managed-settings.d/50-off.json"
 check "compaction: a managed drop-in wins over managed-settings.json" \
-  "$(cwc 50000 dropin | grep -c 'automatic compaction is ON')" "0"
+  "$(cwc 50000 dropin | grep -c 'auto-compact) are ON')" "0"
 rm -rf "$rd/managed/managed-settings.json" "$rd/managed/managed-settings.d"
 echo '{"autoCompactEnabled": true}' > "$rd/proj/.claude/settings.local.json"
 out="$(cwc 50000 badwarn CLAUDE_CONTEXT_WARN=bad)"
 check "compaction: the note survives an exit that says something else" \
-  "$(contains "$out" 'automatic compaction is ON'):$(contains "$out" 'CLAUDE_CONTEXT_WARN is invalid')" "yes:yes"
+  "$(contains "$out" 'auto-compact) are ON'):$(contains "$out" 'CLAUDE_CONTEXT_WARN is invalid')" "yes:yes"
 check "compaction: ... and survives an exit that says nothing" \
-  "$(cwc 50000 quiet CLAUDE_CONTEXT_WARN=bad >/dev/null; rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-rdquiet-compact; cwc 50000 quiet CLAUDE_CONTEXT_WARN=bad | grep -c 'automatic compaction is ON')" "1"
+  "$(cwc 50000 quiet CLAUDE_CONTEXT_WARN=bad >/dev/null; rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-rdquiet-compact; cwc 50000 quiet CLAUDE_CONTEXT_WARN=bad | grep -c 'auto-compact) are ON')" "1"
 echo 'not json' > "$rd/proj/.claude/settings.local.json"
 check "compaction: a settings file that is not JSON is skipped, not read as on or off" \
-  "$(cwc 50000 badjson | grep -c 'automatic compaction is ON')" "0"
+  "$(cwc 50000 badjson | grep -c 'auto-compact) are ON')" "0"
 echo '{"autoCompactEnabled": false}' > "$rd/proj/.claude/settings.local.json"
 cwc 50000 late >/dev/null
 echo '{"autoCompactEnabled": true}' > "$rd/proj/.claude/settings.local.json"
 check "compaction: turned on mid-session with no band to carry it, the note still arrives" \
-  "$(cwc 55000 late | grep -c 'automatic compaction is ON')" "1"
+  "$(cwc 55000 late | grep -c 'auto-compact) are ON')" "1"
 rm -f "$rd/proj/.claude/settings.local.json"
 rm -f "$MARKS"/claude-ctx-warn-relevio-test-$$-*
 
@@ -889,7 +889,7 @@ check "subagent: a raw count is not spent on it either" \
   "$(CALLER="$sub" cwt subraw < "$rd/novel"):$(contains "$(cwt subraw < "$rd/novel")" '213381 tokens')" ":yes"
 echo '{"autoCompactEnabled": true}' > "$rd/proj/.claude/settings.local.json"
 check "subagent: nor the note about automatic compaction" \
-  "$(CALLER="$sub" cwt subcomp < "$rd/at80"):$(contains "$(cwt subcomp < "$rd/at80")" 'automatic compaction is ON')" ":yes"
+  "$(CALLER="$sub" cwt subcomp < "$rd/at80"):$(contains "$(cwt subcomp < "$rd/at80")" 'auto-compact) are ON')" ":yes"
 rm -f "$rd/proj/.claude/settings.local.json"
 check "subagent: nor the notice of an invalid setting" \
   "$(CALLER="$sub" cwt subconf CLAUDE_CONTEXT_WARN=bad < "$rd/at80"):$(contains "$(cwt subconf CLAUDE_CONTEXT_WARN=bad < "$rd/at80")" 'CLAUDE_CONTEXT_WARN is invalid')" ":yes"
@@ -1348,8 +1348,7 @@ d="$(fixture '# My project
 # but only because the title line proves it is relevio's.
 printf '# Session methodology (relevio v0.19.0)\n\nOld.\n' > "$d/relevio.md"
 out="$(cd "$d" && bash "$UNINSTALLER" 2>&1)"
-check "uninstall: the compaction keys are kept, and the user is told" \
-  "$(jq -c '[.autoCompactEnabled, .precomputeCompactionEnabled, .idleCompaction]' "$d/.claude/settings.json"):$(contains "$out" 'compaction settings')" "[false,false,false]:yes"
+check "uninstall: with no setting changed there is nothing to ask" "$(contains "$out" 'Done.'):$(contains "$out" 'Still set')" "yes:yes"
 check "uninstall: legacy relevio.md gone" "$(yesno "$([ -f "$d/relevio.md" ]; echo $?)")" "no"
 check "uninstall: hooks gone" "$(yesno "$([ -d "$d/.claude/hooks" ]; echo $?)")" "no"
 check "uninstall: the user's CLAUDE.md survived" \
@@ -2191,253 +2190,60 @@ for f in commands/kickoff.md templates/kickoff.md; do
     "$(contains "$(cat "$REPO/$f")" 'INSTALL CHANNEL'):$(contains "$(cat "$REPO/$f")" 'do not update it yourself')" "yes:yes"
 done
 
-# --- Case 12i: Claude Code's idle compaction --------------------------------
-# Claude Code compacts a conversation left idle for about an hour (the
-# idleCompaction setting, on by default from v2.1.290), which destroys the
-# full, reopenable conversation relevio exists to keep. A plugin cannot ship
-# the key, so on the plugin channel the session-start hook writes it into the
-# user's settings; the script installer writes it into the project's.
-pl="$(mktemp -d)"; mkdir -p "$pl/hooks" "$pl/scripts"
-cp "$REPO"/hooks/*.sh "$pl/hooks/"; cp "$REPO"/scripts/*.sh "$pl/scripts/"
-idle() {  # $1 = config dir, $2 = source, $3 = model -> the injected message
-  printf '{"source":"%s","transcript_path":"/tmp/x.jsonl","model":"%s"}' "$2" "${3:-claude-opus-5}" \
-    | env -u CLAUDE_PLUGIN_ROOT CLAUDE_CONFIG_DIR="$1" bash "$pl/hooks/session-start.sh" \
-    | jq -r '.hookSpecificOutput.additionalContext // ""'
-}
-cfg="$(mktemp -d)"
-out="$(idle "$cfg" startup)"
-check "idle: a plugin install with no settings file gets one with the key off" \
-  "$(jq -c '.idleCompaction' "$cfg/settings.json" 2>/dev/null)" "false"
-check "idle: ... and the agent is told to say so, so it is never a silent edit" \
-  "$(contains "$out" '"idleCompaction": false in')" "yes"
-check "idle: ... together with the other two automatic compaction paths" \
-  "$(jq -c '[.autoCompactEnabled, .precomputeCompactionEnabled]' "$cfg/settings.json" 2>/dev/null)" "[false,false]"
-check "idle: ... all three named in the announcement" \
-  "$(contains "$out" '"autoCompactEnabled": false and "precomputeCompactionEnabled": false and "idleCompaction": false')" "yes"
-check "idle: ... once: the next session says nothing about it" \
-  "$(contains "$(idle "$cfg" startup)" 'SETTINGS')" "no"
-rm -rf "$cfg"
-# An explicit autoCompactEnabled true (a /config toggle) is switched too.
-cfg="$(mktemp -d)"; printf '{"autoCompactEnabled": true}\n' > "$cfg/settings.json"
-out="$(idle "$cfg" startup)"
-check "idle: an explicit autoCompactEnabled true is switched to false" \
-  "$(jq -c '.autoCompactEnabled' "$cfg/settings.json")" "false"
-check "idle: ... and the announcement says it was true" \
-  "$(contains "$out" '"autoCompactEnabled": false (it was true)')" "yes"
-rm -rf "$cfg"
-# An existing file keeps everything else, and its values are never printed:
-# a settings file can hold secrets in env.
-cfg="$(mktemp -d)"
-printf '{\n  "permissions": {"allow": ["Bash(ls)"]},\n  "env": {"SOME_TOKEN": "secret-value-xyz"}\n}\n' > "$cfg/settings.json"
-before="$(jq -S 'del(.idleCompaction, .autoCompactEnabled, .precomputeCompactionEnabled, .cleanupPeriodDays)' "$cfg/settings.json")"
-out="$(idle "$cfg" startup)"
-check "idle: an existing settings file gets the key added" \
-  "$(jq -c '.idleCompaction' "$cfg/settings.json")" "false"
-check "idle: ... with every other setting preserved" \
-  "$(yesno "$([ "$before" = "$(jq -S 'del(.idleCompaction, .autoCompactEnabled, .precomputeCompactionEnabled, .cleanupPeriodDays)' "$cfg/settings.json")" ]; echo $?)")" "yes"
-check "idle: ... and none of its values printed" \
-  "$(contains "$out" 'secret-value-xyz')" "no"
-rm -rf "$cfg"
-# An explicit true is switched too: installing relevio IS the decision not to
-# have conversations compacted, and the two cannot both hold. Saying so in the
-# announcement is what keeps overriding it from being a silent edit.
-cfg="$(mktemp -d)"; printf '{"idleCompaction": true}\n' > "$cfg/settings.json"
-out="$(idle "$cfg" startup)"
-check "idle: an explicit true is switched to false" "$(jq -c '.idleCompaction' "$cfg/settings.json")" "false"
-check "idle: ... and the announcement says it was true" \
-  "$(contains "$out" '"idleCompaction": false (it was true)')" "yes"
-check "idle: ... once: the next session says nothing" \
-  "$(contains "$(idle "$cfg" startup)" 'SETTINGS')" "no"
-rm -rf "$cfg"
-# A file that is not a JSON object is never rewritten, and the user is told.
-cfg="$(mktemp -d)"; printf '{ "broken": \n' > "$cfg/settings.json"; cp "$cfg/settings.json" "$cfg/orig"
-out="$(idle "$cfg" startup)"
-check "idle: an invalid settings file is not touched" \
-  "$(cmp -s "$cfg/settings.json" "$cfg/orig" && echo same)" "same"
-check "idle: ... and the user is told why the key is not there" \
-  "$(contains "$out" 'not a valid JSON object')" "yes"
-rm -rf "$cfg"
-# A symlinked settings file usually belongs to a dotfiles manager.
-cfg="$(mktemp -d)"; printf '{}\n' > "$cfg/real.json"; ln -s "$cfg/real.json" "$cfg/settings.json"
-out="$(idle "$cfg" startup)"
-check "idle: a symlinked settings file stays a symlink" \
-  "$(yesno "$([ -L "$cfg/settings.json" ]; echo $?)")" "yes"
-check "idle: ... its target is not rewritten either" "$(cat "$cfg/real.json")" "{}"
-check "idle: ... and the user is asked to add the key themselves" \
-  "$(contains "$out" 'is a symbolic link')" "yes"
-rm -rf "$cfg"
-# Only from a session that will announce it: a compact message is minimal and
-# would make it a silent edit.
-cfg="$(mktemp -d)"; idle "$cfg" compact >/dev/null
-check "idle: an auto-compact session does not write it silently" \
-  "$(yesno "$([ -e "$cfg/settings.json" ]; echo $?)")" "no"
-rm -rf "$cfg"
-# ZCode is not Claude Code, and a script install sets it in the project instead.
-cfg="$(mktemp -d)"
-printf '{"source":"startup","transcript_path":"/tmp/zcode-claude-hook-x/t.jsonl","model":"builtin:zai/GLM-5.3"}' \
-  | env -u CLAUDE_PLUGIN_ROOT CLAUDE_CONFIG_DIR="$cfg" bash "$pl/hooks/session-start.sh" >/dev/null
-check "idle: ZCode never writes Claude Code's settings" \
-  "$(yesno "$([ -e "$cfg/settings.json" ]; echo $?)")" "no"
-sc="$(mktemp -d)"; mkdir -p "$sc/.claude/hooks" "$sc/.claude/scripts"
-cp "$REPO"/templates/*.sh "$sc/.claude/hooks/"; cp "$REPO"/scripts/*.sh "$sc/.claude/scripts/"
-printf '{"source":"startup","transcript_path":"/tmp/x.jsonl","model":"claude-opus-5"}' \
-  | env -u CLAUDE_PLUGIN_ROOT CLAUDE_CONFIG_DIR="$cfg" bash "$sc/.claude/hooks/session-start.sh" >/dev/null
-# (it does write the user's retention setting: see Case 12n)
-check "idle: a script install does not turn it off in the user's settings" \
-  "$(jq -c 'has("idleCompaction")' "$cfg/settings.json" 2>/dev/null)" "false"
-rm -rf "$cfg" "$sc" "$pl"
-# The script installer: project scope, idempotent, an explicit true respected.
-d13="$(fixture '')"
-( cd "$d13" && bash "$INSTALLER" >/dev/null 2>&1 )
-check "install: the project's settings turn idle compaction off" \
-  "$(jq -c '.idleCompaction' "$d13/.claude/settings.json")" "false"
-check "install: ... and every other automatic compaction path" \
-  "$(jq -c '[.autoCompactEnabled, .precomputeCompactionEnabled]' "$d13/.claude/settings.json")" "[false,false]"
-cp "$d13/.claude/settings.json" "$d13/s1"
-( cd "$d13" && bash "$INSTALLER" --update >/dev/null 2>&1 )
-check "install: ... and a second run changes nothing" \
-  "$(cmp -s "$d13/s1" "$d13/.claude/settings.json" && echo same)" "same"
-jq '.idleCompaction = true' "$d13/.claude/settings.json" > "$d13/t" && mv "$d13/t" "$d13/.claude/settings.json"
-out="$( (cd "$d13" && bash "$INSTALLER" --update) 2>&1 )"
-check "install: a true in the project is switched to false" \
-  "$(jq -c '.idleCompaction' "$d13/.claude/settings.json")" "false"
-check "install: ... saying what it was and why it changed" \
-  "$(contains "$out" 'idleCompaction was true, now false')" "yes"
-jq '.autoCompactEnabled = true' "$d13/.claude/settings.json" > "$d13/t" && mv "$d13/t" "$d13/.claude/settings.json"
-out="$( (cd "$d13" && bash "$INSTALLER" --update) 2>&1 )"
-check "install: an autoCompactEnabled true in the project is switched to false" \
-  "$(jq -c '.autoCompactEnabled' "$d13/.claude/settings.json")" "false"
-check "install: ... saying what it was" \
-  "$(contains "$out" 'autoCompactEnabled was true, now false')" "yes"
-rm -rf "$d13"
-
-# The compaction keys are listed in three standalone scripts that share no
-# library (install.sh and uninstall.sh run on their own), so they are kept in
-# step here: a key added to one and missed in another would be a silent gap.
-keys_of() { grep -o '"[A-Za-z]*Compact[A-Za-z]*"' | sort -u | tr '\n' ' '; }
-hook_keys="$(grep '^var noCompaction' "$REPO/internal/hooks/settings.go" | keys_of)"
-check "compaction keys: the installer turns off the same keys as the hook" \
-  "$(grep -F '][] as $k' "$REPO/install.sh" | keys_of)" "$hook_keys"
-check "compaction keys: the uninstaller reports the same keys as the hook" \
-  "$(grep -F 'has("' "$REPO/uninstall.sh" | keys_of)" "$hook_keys"
-
-# --- Case 12n: Claude Code's retention sweep --------------------------------
-# Claude Code silently deletes every transcript older than cleanupPeriodDays
-# (30 by default), and a deleted conversation cannot be resumed. The sweep is
-# global, so on BOTH channels the session-start hook raises the key to 36500 in
-# the user's settings, once, and says so.
+# --- Case 12i: Claude Code's settings are the user's ------------------------
+# relevio wants conversations neither deleted after 30 days nor summarized on their
+# own. Both are the user's settings, so a session start writes nothing: the agent
+# asks, and relevio-settings.sh writes what they said yes to.
 # As deep as a host really installs a plugin: the messages repeat this path, and
 # their size is measured.
 rp="$(mktemp -d)/.claude/plugins/cache/compota334-plugins/relevio/0.00.0"; mkdir -p "$rp/hooks" "$rp/scripts"
 cp "$REPO"/hooks/*.sh "$rp/hooks/"; cp "$REPO"/scripts/*.sh "$rp/scripts/"
-rs="$(mktemp -d)"; mkdir -p "$rs/.claude/hooks" "$rs/.claude/scripts"
-cp "$REPO"/templates/*.sh "$rs/.claude/hooks/"; cp "$REPO"/scripts/*.sh "$rs/.claude/scripts/"
-rman="$(mktemp -d)"  # an empty managed-settings directory unless a test fills it
-ret() {  # $1 config dir, $2 hook (plugin|script), $3 source, $4 model -> message
+rs="$(fixture '')"
+( cd "$rs" && bash "$INSTALLER" >/dev/null 2>&1 )
+check "settings: the installer writes its hooks in the project's file, and nothing else" \
+  "$(jq -c 'keys' "$rs/.claude/settings.json")" '["hooks"]'
+ret() {  # $1 config dir, $2 hook (plugin|script), $3 source -> message
   local h="$rp/hooks/session-start.sh"; [ "$2" = script ] && h="$rs/.claude/hooks/session-start.sh"
-  printf '{"source":"%s","session_id":"12ab0000-0000-4000-8000-000000000012","transcript_path":"/tmp/x.jsonl","model":"%s"}' "$3" "${4:-claude-opus-5}" \
-    | env -u CLAUDE_PLUGIN_ROOT CLAUDE_CONFIG_DIR="$1" RELEVIO_MANAGED_DIR="$rman" bash "$h" \
+  printf '{"source":"%s","session_id":"12ab0000-0000-4000-8000-000000000012","transcript_path":"/tmp/x.jsonl","model":"claude-opus-5"}' "$3" \
+    | env -u CLAUDE_PLUGIN_ROOT CLAUDE_CONFIG_DIR="$1" CLAUDE_PROJECT_DIR="$rs" bash "$h" \
     | jq -r '.hookSpecificOutput.additionalContext // ""'
 }
 for chan in plugin script; do
-  cfg="$(mktemp -d)"
-  out="$(ret "$cfg" "$chan" startup)"
-  check "retention ($chan): no settings file gets one with 36500 days" \
-    "$(jq -c '.cleanupPeriodDays' "$cfg/settings.json" 2>/dev/null)" "36500"
-  check "retention ($chan): ... and the agent is told, with the default it replaced" \
-    "$(contains "$out" 'SETTINGS CHANGED'):$(contains "$out" 'it was unset: 30 days')" "yes:yes"
-  check "retention ($chan): ... once: the next session says nothing about it" \
-    "$(contains "$(ret "$cfg" "$chan" startup)" 'SETTINGS')" "no"
-  rm -rf "$cfg"
+  for src in startup resume compact; do
+    cfg="$(mktemp -d)"; printf '{"autoCompactEnabled": true, "cleanupPeriodDays": 30}' > "$cfg/settings.json"; cp "$cfg/settings.json" "$cfg/orig"
+    n=$(ret "$cfg" "$chan" "$src" | wc -c | tr -d ' ')
+    check "settings ($chan, $src): a session start changes nothing of the user's" \
+      "$(cmp -s "$cfg/settings.json" "$cfg/orig" && echo same):$(ls "$cfg" | tr '\n' ' ')" "same:orig settings.json "
+    check "settings ($chan, $src): ... and its message fits the budget ($n <= $INJECT_BUDGET)" \
+      "$([ "$n" -gt 0 ] && [ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"
+    rm -rf "$cfg"
+  done
 done
-# An existing value is replaced unless it is an integer of at least 36500.
-# Other keys are kept and no value is printed: settings can hold secrets.
-for v in 30 '"30"' 0 36499 36500.5 null; do
-  cfg="$(mktemp -d)"
-  printf '{"cleanupPeriodDays": %s, "env": {"SOME_TOKEN": "secret-value-xyz"}}\n' "$v" > "$cfg/settings.json"
-  out="$(ret "$cfg" script startup)"
-  check "retention: $v is raised to 36500, keeping the other keys" \
-    "$(jq -c '[.cleanupPeriodDays, .env.SOME_TOKEN]' "$cfg/settings.json")" '[36500,"secret-value-xyz"]'
-  check "retention: ... the announcement names what it was, and no secret" \
-    "$(contains "$out" "(it was $(printf '%s' "$v" | LC_ALL=C tr -c 'A-Za-z0-9.-' '?'))"):$(contains "$out" 'secret-value-xyz')" "yes:no"
-  rm -rf "$cfg"
-done
-for v in 36500 99999; do
-  cfg="$(mktemp -d)"; printf '{"cleanupPeriodDays": %s}\n' "$v" > "$cfg/settings.json"; cp "$cfg/settings.json" "$cfg/orig"
-  out="$(ret "$cfg" script startup)"
-  check "retention: $v is kept as it is, and nothing is said" \
-    "$(cmp -s "$cfg/settings.json" "$cfg/orig" && echo same):$(contains "$out" 'SETTINGS')" "same:no"
-  rm -rf "$cfg"
-done
-# A file that is not a JSON object, or a symlink, is never rewritten, and the
-# agent is told so every session until it is fixed.
-cfg="$(mktemp -d)"; printf '{ "broken": \n' > "$cfg/settings.json"; cp "$cfg/settings.json" "$cfg/orig"
-out="$(ret "$cfg" script startup)"
-check "retention: an invalid settings file is not touched, and the user is told" \
-  "$(cmp -s "$cfg/settings.json" "$cfg/orig" && echo same):$(contains "$out" 'SETTINGS NOT CHANGED')" "same:yes"
-rm -rf "$cfg"
-cfg="$(mktemp -d)"; printf '{}\n' > "$cfg/real.json"; ln -s "$cfg/real.json" "$cfg/settings.json"
-out="$(ret "$cfg" script startup)"
-check "retention: a symlinked settings file stays a symlink with its target intact" \
-  "$(yesno "$([ -L "$cfg/settings.json" ]; echo $?)"):$(cat "$cfg/real.json")" "yes:{}"
-check "retention: ... and the user is asked to set it themselves" \
-  "$(contains "$out" 'is a symbolic link'):$(contains "$out" '"cleanupPeriodDays": 36500')" "yes:yes"
-rm -rf "$cfg"
-# Never silently: not from an auto-compact message, never on ZCode.
-cfg="$(mktemp -d)"; ret "$cfg" script compact >/dev/null
-check "retention: an auto-compact session does not write it silently" \
-  "$(yesno "$([ -e "$cfg/settings.json" ]; echo $?)")" "no"
-ret "$cfg" plugin startup builtin:zai/GLM-5.3 >/dev/null
-check "retention: ZCode never writes Claude Code's settings" \
-  "$(yesno "$([ -e "$cfg/settings.json" ]; echo $?)")" "no"
-rm -rf "$cfg"
-# Managed settings win over the user's file: the announcement says so, for
-# each place an organization's value can come from.
-for src in managed-settings.json managed-settings.d/50-retention.json remote-settings.json; do
-  cfg="$(mktemp -d)"
-  case "$src" in remote-*) mf="$cfg/$src" ;; *) mf="$rman/$src" ;; esac
-  mkdir -p "$(dirname "$mf")"; printf '{"cleanupPeriodDays": 14}\n' > "$mf"
-  out="$(ret "$cfg" plugin startup)"
-  check "retention: a value set in $src is named as the one that wins" \
-    "$(contains "$out" "Managed settings in $mf set it to 14 and win")" "yes"
-  rm -rf "$cfg" "$rman/managed-settings.json" "$rman/managed-settings.d"
-done
-# Two managed sources that disagree: the one Claude Code applies is named,
-# the drop-in over managed-settings.json (the same order context-warn uses).
-cfg="$(mktemp -d)"; mkdir -p "$rman/managed-settings.d"
-printf '{"cleanupPeriodDays": 14}\n' > "$rman/managed-settings.json"
-printf '{"cleanupPeriodDays": 21}\n' > "$rman/managed-settings.d/50-retention.json"
-check "retention: of two managed values, the drop-in that wins is the one named" \
-  "$(contains "$(ret "$cfg" plugin startup)" "Managed settings in $rman/managed-settings.d/50-retention.json set it to 21 and win")" "yes"
-rm -rf "$cfg" "$rman/managed-settings.json" "$rman/managed-settings.d"
-cfg="$(mktemp -d)"
-check "retention: with no managed value, none is mentioned" \
-  "$(contains "$(ret "$cfg" plugin startup)" 'Managed settings in')" "no"
-rm -rf "$cfg"
-# A host that sends no transcript is not Claude Code (Devin loads .claude/
-# hooks too): its settings are never written.
-cfg="$(mktemp -d)"
-printf '{"source":"startup"}' | env -u CLAUDE_PLUGIN_ROOT CLAUDE_CONFIG_DIR="$cfg" bash "$rs/.claude/hooks/session-start.sh" >/dev/null
-check "retention: a host that sends no transcript never gets Claude Code's settings" \
-  "$(yesno "$([ -e "$cfg/settings.json" ]; echo $?)")" "no"
-rm -rf "$cfg"
-# The worst case: a plugin's first session that is a RESUME with no start record
-# and no readable start, announcing both settings and a managed value.
-cfg="$(mktemp -d)"; printf '{"cleanupPeriodDays": 14}\n' > "$rman/managed-settings.json"
-dw="$(fixture '')"
-n=$(printf '{"source":"resume","session_id":"12ab0000-0000-4000-8000-0000000000ff","transcript_path":"%s/none.jsonl","model":"claude-opus-5"}' "$dw" \
-  | env -u CLAUDE_PLUGIN_ROOT CLAUDE_CONFIG_DIR="$cfg" RELEVIO_MANAGED_DIR="$rman" CLAUDE_PROJECT_DIR="$dw" bash "$rp/hooks/session-start.sh" \
-  | jq -r '.hookSpecificOutput.additionalContext' | wc -c)
-check "retention: a resumed first session with every notice fits the budget ($n <= $INJECT_BUDGET)" \
-  "$([ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"
-rm -rf "$cfg" "$dw" "$rman/managed-settings.json"
-# The worst case: a plugin's first session announces both settings at once,
-# with a managed value named too.
-cfg="$(mktemp -d)"; printf '{"cleanupPeriodDays": 14}\n' > "$rman/managed-settings.json"
-n=$(printf '%s' "$(ret "$cfg" plugin startup)" | wc -c)
-check "retention: a first session announcing both settings fits the budget ($n <= $INJECT_BUDGET)" \
-  "$([ "$n" -le "$INJECT_BUDGET" ] && echo yes || echo no)" "yes"
-rm -rf "$cfg" "${rp%/.claude/*}" "$rs" "$rman"
+cfg="$(mktemp -d)"; printf '{\n  "env": {\n    "SOME_TOKEN": "secret-value-xyz"\n  },\n  "cleanupPeriodDays": 90\n}\n' > "$cfg/settings.json"; cp "$cfg/settings.json" "$cfg/orig"
+chmod 644 "$cfg/settings.json"
+rset() { ( cd "$rs" && CLAUDE_CONFIG_DIR="$cfg" bash "$@" 2>&1 ); }
+out="$(rset .claude/scripts/relevio-settings.sh yes keep-conversations no-summaries; rset .claude/scripts/relevio-settings.sh)"
+check "settings: a yes is applied, and no other value is printed" \
+  "$(jq -c '[.cleanupPeriodDays, .autoCompactEnabled, .precomputeCompactionEnabled, .idleCompaction, .env.SOME_TOKEN]' "$cfg/settings.json"):$(contains "$out" 'secret-value-xyz')" \
+  '[36500,false,false,false,"secret-value-xyz"]:no'
+[ "$WINDOWS" = yes ] || check "settings: ... and the file keeps its mode" "$(ls -l "$cfg/settings.json" | cut -c1-10)" "-rw-r--r--"
+# The uninstaller asks the same, before it takes away what could put them back.
+out="$(rset "$UNINSTALLER" </dev/null)"; rc=$?
+check "uninstall: with nobody to ask, it stops before it removes anything" \
+  "$rc:$(contains "$out" 'restore-settings'):$(exists "$rs/.claude/scripts/relevio.sh")" "1:yes:yes"
+out="$(rset "$UNINSTALLER" --keep-settings)"
+check "uninstall: --keep-settings leaves them, and says what stays" \
+  "$(jq -c '.cleanupPeriodDays' "$cfg/settings.json"):$(contains "$out" "Still set in $cfg/settings.json: cleanupPeriodDays, autoCompactEnabled"):$(contains "$out" "$cfg/relevio.json"):$(exists "$rs/.claude/scripts")" "36500:yes:yes:no"
+( cd "$rs" && bash "$INSTALLER" >/dev/null 2>&1 )
+# What the installer of 0.33 and older wrote in the project goes with the rest.
+jq '.autoCompactEnabled = false | .precomputeCompactionEnabled = false | .idleCompaction = false' "$rs/.claude/settings.json" > "$rs/t" && mv "$rs/t" "$rs/.claude/settings.json"
+mkdir -p "$XDG_CACHE_HOME/relevio/bin"; : > "$XDG_CACHE_HOME/relevio/bin/x"
+out="$(rset "$UNINSTALLER" --restore-settings)"
+check "uninstall: --restore-settings puts back exactly what was there" \
+  "$(cmp -s "$cfg/settings.json" "$cfg/orig" && echo same):$(exists "$rs/.claude/settings.json")" "same:no"
+check "uninstall: ... and the downloaded program goes, which it says" \
+  "$(exists "$XDG_CACHE_HOME/relevio"):$(contains "$out" "Removed: $XDG_CACHE_HOME/relevio")" "no:yes"
+rm -rf "$cfg" "${rp%/.claude/*}" "$rs"
 
 # --- Case 12k: the commands treat other people's text as text ---------------
 # The kickoff and revisit prompts hand the agent commands built from handoff
@@ -3502,7 +3308,7 @@ done
 
 # --- Case 17: the session archive at session start --------------------------
 # A background archiving run cannot speak, so the session-start hook speaks
-# for it, in the one notice slot after the settings notice; and every start
+# for it, unless the welcome is due, which says the same; and every start
 # sweeps the repository's sessions in the background.
 an="$(mktemp -d)"; anh="$an/home"; anc="$an/cc"; anx="$an/cache"
 mkdir -p "$anc"; printf '{"cleanupPeriodDays": 36500}\n' > "$anc/settings.json"
@@ -3532,11 +3338,6 @@ check "archive notice: never on ZCode" \
   "$(contains "$(ans startup /tmp/zcode-claude-hook-x/t.jsonl builtin:zai/GLM-5.3)" 'ARCHIVE')" "no"
 check "archive notice: never on a host that sends no transcript" "$(contains "$(ans startup '')" 'ARCHIVE')" "no"
 rm -rf "$anx"
-printf '{"cleanupPeriodDays": 30}\n' > "$anc/settings.json"
-out="$(ans startup)"
-check "archive notice: the settings notice takes the slot first" \
-  "$(contains "$out" 'SETTINGS CHANGED'):$(contains "$out" 'ARCHIVE')" "yes:no"
-check "archive notice: ... and the archive's comes at the next start" "$(contains "$(ans startup)" 'ARCHIVE NOT SET UP')" "yes"
 # Once set up: failing, interrupted and stale runs are reported, a healthy one is not.
 mkdir -p "$anh/keys"; echo "age1x" > "$anh/keys/recipients.txt"
 printf 'state fail\nat %s\npid 1\nscope repo\ncounts archived 0 skipped 0 deferred 0 failed 1\nmessage encrypting session x failed (tar 0, gzip 0, age 1)\n' "$(date +%s)" > "$anh/status"

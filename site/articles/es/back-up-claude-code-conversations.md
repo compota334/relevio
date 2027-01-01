@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/back-up-claude-code-conversations.md ae02228f45bc. If they differ, the English one is right. -->
+<!-- Translated from site/articles/back-up-claude-code-conversations.md c19541150dd9. If they differ, the English one is right. -->
 ---
 title: "Copia de seguridad cifrada de tus conversaciones de Claude Code"
 published: false
@@ -67,7 +67,7 @@ Borra `restored` cuando termines. Prueba todo esto una vez antes de necesitarlo.
 
 ## Si prefieres que lo hagan por ti
 
-Yo desarrollo [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito para Claude Code. Sube esos 30 días por ti. Si dices "configura la copia cifrada", además:
+Yo desarrollo [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito para Claude Code. Si le dices que sí, sube esos 30 días por ti. Si dices "configura la copia cifrada", además:
 
 - empieza con las conversaciones que ya tienes y agrega cada nueva cuando termina su sesión, con age, en tu computadora, incluidos los subagentes y los resultados de las herramientas;
 - guarda un archivo por cada conversación, así puedes recuperar solo una;

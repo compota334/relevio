@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-deletes-conversations.md 178139858e98. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-deletes-conversations.md 86c17428e01e. If they differ, the English one is right. -->
 ---
 title: "Claude Codeの会話が30日で消える？1行で直す方法"
 published: false
@@ -56,7 +56,7 @@ du -sh ~/.claude/projects
 
 ## 手作業で管理したくない場合
 
-私はこうして何度もセッションを失ったので、[relevio](https://compota334.github.io/relevio/ja/)を作りました。無料でオープンソースの、Claude Codeプラグインです。最初のセッションで`cleanupPeriodDays`を36500に設定し、3つのコンパクトをオフにして、変更前の値を伝えます。また、各セッションの終わりに、エージェントが日付入りの引き継ぎメモをリポジトリに残し、次のセッションはまずそれを読みます。さらに、すべての会話の暗号化コピーを`~/.claude`の外に保存することもでき、復元すれば`claude --resume`でまた開けます。
+私はこうして何度もセッションを失ったので、[relevio](https://compota334.github.io/relevio/ja/)を作りました。無料でオープンソースの、Claude Codeプラグインです。最初のセッションであなたに尋ね、同意すれば`cleanupPeriodDays`を36500に設定し、3つのコンパクトをオフにします。変更前の値に戻すこともできます。また、各セッションの終わりに、エージェントが日付入りの引き継ぎメモをリポジトリに残し、次のセッションはまずそれを読みます。さらに、すべての会話の暗号化コピーを`~/.claude`の外に保存することもでき、復元すれば`claude --resume`でまた開けます。
 
 できないこともあります。組織がmanaged settingsで指定した値を上書きすることと、アーカイブを設定する前に削除された会話を取り戻すことです。
 

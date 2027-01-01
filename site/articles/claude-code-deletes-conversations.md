@@ -55,7 +55,7 @@ A transcript you kept is only useful if it still has the detail. When a conversa
 
 ## If you'd rather not manage this by hand
 
-I kept losing sessions this way, so I built [relevio](https://compota334.github.io/relevio/), a free, open source Claude Code plugin. On the first session it sets `cleanupPeriodDays` to 36500 and turns off the three compactions, and tells you what the old values were. It also has the agent end each session with a dated handoff note in your repo that the next session reads first, and it can keep an encrypted copy of every conversation outside `~/.claude` that you can restore so `claude --resume` opens it again.
+I kept losing sessions this way, so I built [relevio](https://compota334.github.io/relevio/), a free, open source Claude Code plugin. On the first session it asks you, and if you say yes it sets `cleanupPeriodDays` to 36500 and turns off the three compactions. It can put the old values back. It also has the agent end each session with a dated handoff note in your repo that the next session reads first, and it can keep an encrypted copy of every conversation outside `~/.claude` that you can restore so `claude --resume` opens it again.
 
 What it can't do: override a value your organization sets in managed settings, or recover a conversation that was deleted before you set up the archive.
 

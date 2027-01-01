@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md ae691b441823. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
 ---
 title: "Claude Code 자동 압축(auto-compact) 끄는 법: 설정 3개"
 published: false
@@ -51,7 +51,7 @@ canonical_url: https://compota334.github.io/relevio/ko/articles/claude-code-disa
 
 ## 설정까지 맡기고 싶다면
 
-위의 절차가 기본 동작이 되도록 무료 오픈 소스 Claude Code 플러그인 [relevio](https://compota334.github.io/relevio/ko/)를 만들었습니다. 세 키를 `false`로 설정하고 `cleanupPeriodDays`를 늘리면서 원래 값이 무엇이었는지 알려 줍니다. 약 10%마다 에이전트에게 컨텍스트 사용량을 토큰 단위로 알리고, 80%가 되면 핸드오프로 마무리하기 위한 체크리스트를 건넵니다. `/relevio:handoff`는 핸드오프를 작성하고, `/relevio:kickoff`는 최신 핸드오프에서 다음 세션을 시작합니다. 모든 대화의 사본을 `~/.claude` 바깥에 보관하는 암호화 아카이브도 선택해서 쓸 수 있습니다.
+위의 절차가 기본 동작이 되도록 무료 오픈 소스 Claude Code 플러그인 [relevio](https://compota334.github.io/relevio/ko/)를 만들었습니다. 사용자가 동의하면 세 키를 `false`로 설정하고 `cleanupPeriodDays`를 늘리며, 원래 값으로 되돌릴 수도 있습니다. 약 10%마다 에이전트에게 컨텍스트 사용량을 토큰 단위로 알리고, 80%가 되면 핸드오프로 마무리하기 위한 체크리스트를 건넵니다. `/relevio:handoff`는 핸드오프를 작성하고, `/relevio:kickoff`는 최신 핸드오프에서 다음 세션을 시작합니다. 모든 대화의 사본을 `~/.claude` 바깥에 보관하는 암호화 아카이브도 선택해서 쓸 수 있습니다.
 
 ```
 /plugin marketplace add compota334/relevio

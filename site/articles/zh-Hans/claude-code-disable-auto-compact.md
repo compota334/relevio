@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md ae691b441823. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
 ---
 title: "如何关闭 Claude Code 自动压缩 auto-compact（三项设置都要关）"
 published: false
@@ -51,7 +51,7 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/claude-code
 
 ## 如果想让工具帮你配好
 
-我写了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费、开源的 Claude Code 插件，让上面这些步骤成为默认做法。它把三个键设为 `false` 并调大 `cleanupPeriodDays`，同时告诉你原来的值。它大约每 10% 以 token 数向智能体报告一次上下文用量，到 80% 时给它用交接文档收尾的检查清单。`/relevio:handoff` 写一份交接文档，`/relevio:kickoff` 从最新的那份开启下一个会话。另外还有可选的加密备份，在 `~/.claude` 之外为每个对话保留一份副本。
+我写了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费、开源的 Claude Code 插件，让上面这些步骤成为默认做法。你同意后，它把三个键设为 `false` 并调大 `cleanupPeriodDays`，也可以恢复原来的值。它大约每 10% 以 token 数向智能体报告一次上下文用量，到 80% 时给它用交接文档收尾的检查清单。`/relevio:handoff` 写一份交接文档，`/relevio:kickoff` 从最新的那份开启下一个会话。另外还有可选的加密备份，在 `~/.claude` 之外为每个对话保留一份副本。
 
 ```
 /plugin marketplace add compota334/relevio

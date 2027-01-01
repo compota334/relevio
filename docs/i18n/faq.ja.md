@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md 0878694caaf8. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md daa0c4ee1834. If they differ, the English one is right. -->
 # よくある質問
 
 このページは[relevio](README.ja.md)のドキュメントの一部です。Webサイトにもこの内容がそのまま使われます。
@@ -7,7 +7,7 @@
 
 ### Claude Codeが古い会話を削除するのはなぜですか？
 
-Claude Codeは、`cleanupPeriodDays`より古い会話をすべて削除します。デフォルトは30日で、何の通知もなく、マシン上のすべてのプロジェクトが対象です。削除されると、`claude --resume`では開けません。この値は`~/.claude/settings.json`で自分で大きくできます（例：`"cleanupPeriodDays": 36500`、100年）。relevioはこれを代わりに設定し、変更前の値も伝えます。Claude Codeには未解決のバグがあり、それでも一部の会話が削除されることがあります。そのためrelevioは、会話ごとにコピーを残す[暗号化アーカイブ](../archive.md)も用意しています。
+Claude Codeは、`cleanupPeriodDays`より古い会話をすべて削除します。デフォルトは30日で、何の通知もなく、マシン上のすべてのプロジェクトが対象です。削除されると、`claude --resume`では開けません。この値は`~/.claude/settings.json`で自分で大きくできます（例：`"cleanupPeriodDays": 36500`、100年）。relevioは、あなたが同意すればこれを代わりに設定し、変更前の値に戻すこともできます。Claude Codeには未解決のバグがあり、それでも一部の会話が削除されることがあります。そのためrelevioは、会話ごとにコピーを残す[暗号化アーカイブ](../archive.md)も用意しています。
 
 ### Claude Codeの会話をバックアップするには？
 
@@ -15,7 +15,7 @@ relevioを使っているなら、「暗号化コピーを設定して」と言�
 
 ### Claude Codeの自動コンパクト（auto-compact）をオフにするには？
 
-Claude Codeの自動コンパクトは3種類あります。`autoCompactEnabled`（ウィンドウがいっぱいになったとき）、`precomputeCompactionEnabled`、`idleCompaction`（長い会話を1時間ほど放置したとき）です。設定で3つとも`false`にするとオフになります。relevioはこれを代わりに設定します（[詳細](../reference.md#claude-codes-automatic-compaction-is-turned-off)）。コンパクトをオフにしておけば、古い会話も細部まですべて残り、数週間後でも開き直せます。別の設定ファイルがコンパクトをオンに戻している場合（Claude Code v2.1.334以降、ほとんどの1Mモデルでは400Kトークン付近で要約されます）、relevioはどのファイルが原因かを示し、要約より先に届くように警告を早めます（[詳細](../reference.md#when-something-turns-it-back-on)）。
+Claude Codeの自動コンパクトは3種類あります。`autoCompactEnabled`（ウィンドウがいっぱいになったとき）、`precomputeCompactionEnabled`、`idleCompaction`（長い会話を1時間ほど放置したとき）です。設定で3つとも`false`にするとオフになります。relevioは、あなたが同意すればこれを代わりに設定します（[詳細](../reference.md#claude-codes-settings-only-if-you-say-yes)）。コンパクトをオフにしておけば、古い会話も細部まですべて残り、数週間後でも開き直せます。コンパクトがオンの場合（Claude Code v2.1.334以降、ほとんどの1Mモデルでは400Kトークン付近で要約されます）、relevioは要約より先に届くように警告を早めます（[詳細](../reference.md#when-summaries-are-on)）。
 
 ### コンテキストウィンドウがいっぱいになるとどうなりますか？
 

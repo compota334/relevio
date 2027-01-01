@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-deletes-conversations.md 178139858e98. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-deletes-conversations.md 86c17428e01e. If they differ, the English one is right. -->
 ---
 title: "O Claude Code apaga conversas após 30 dias: a correção de uma linha"
 published: false
@@ -56,7 +56,7 @@ Uma transcrição que você guardou só é útil se ainda tiver os detalhes. Qua
 
 ## Se você prefere não cuidar disso à mão
 
-Eu vivia perdendo sessões assim, então criei o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito e de código aberto para o Claude Code. Na primeira sessão, ele define `cleanupPeriodDays` como 36500, desativa as três compactações e informa quais eram os valores antigos. Ele também faz o agente encerrar cada sessão com um handoff (uma anotação datada de passagem de bastão) no seu repositório, que a próxima sessão lê primeiro, e pode guardar fora de `~/.claude` uma cópia criptografada de cada conversa, que você pode restaurar para o `claude --resume` abri-la de novo.
+Eu vivia perdendo sessões assim, então criei o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito e de código aberto para o Claude Code. Na primeira sessão, ele pergunta a você e, se você disser que sim, define `cleanupPeriodDays` como 36500 e desativa as três compactações. Ele pode devolver os valores antigos. Ele também faz o agente encerrar cada sessão com um handoff (uma anotação datada de passagem de bastão) no seu repositório, que a próxima sessão lê primeiro, e pode guardar fora de `~/.claude` uma cópia criptografada de cada conversa, que você pode restaurar para o `claude --resume` abri-la de novo.
 
 O que ele não consegue fazer: passar por cima de um valor que a sua organização define nas configurações gerenciadas, ou recuperar uma conversa apagada antes de você configurar o histórico.
 

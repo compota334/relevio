@@ -66,7 +66,7 @@ Delete `restored` when you finish. Try all of this once before you need it. A ba
 
 ## If you want it done for you
 
-I build [relevio](https://compota334.github.io/relevio/), a free plugin for Claude Code. It raises the 30 days for you. If you say "set up the encrypted copy", it also:
+I build [relevio](https://compota334.github.io/relevio/), a free plugin for Claude Code. If you say yes, it raises the 30 days for you. If you say "set up the encrypted copy", it also:
 
 - begins with the conversations you already have, and adds each new one when its session ends, with age, on your computer, with subagents and tool results included;
 - keeps one file for each conversation, so you can bring back only one;

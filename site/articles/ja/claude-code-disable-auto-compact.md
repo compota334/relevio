@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md ae691b441823. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
 ---
 title: "Claude Codeの自動コンパクトをオフにする3つの設定"
 published: false
@@ -51,7 +51,7 @@ canonical_url: https://compota334.github.io/relevio/ja/articles/claude-code-disa
 
 ## この設定を任せたい場合
 
-上の手順がデフォルトになるように、私は[relevio](https://compota334.github.io/relevio/ja/)を書きました。無料でオープンソースの、Claude Codeプラグインです。3つのキーを`false`にして`cleanupPeriodDays`を引き上げ、変更前の値を伝えます。コンテキストの使用量を約10%ごとにトークン数でエージェントに知らせ、80%になると、引き継ぎメモで締めるためのチェックリストを渡します。`/relevio:handoff`で引き継ぎメモを書き、`/relevio:kickoff`で最新のメモから次のセッションを始めます。すべての会話のコピーを`~/.claude`の外に保存する、オプションの暗号化アーカイブもあります。
+上の手順がデフォルトになるように、私は[relevio](https://compota334.github.io/relevio/ja/)を書きました。無料でオープンソースの、Claude Codeプラグインです。あなたが同意すれば、3つのキーを`false`にして`cleanupPeriodDays`を引き上げます。変更前の値に戻すこともできます。コンテキストの使用量を約10%ごとにトークン数でエージェントに知らせ、80%になると、引き継ぎメモで締めるためのチェックリストを渡します。`/relevio:handoff`で引き継ぎメモを書き、`/relevio:kickoff`で最新のメモから次のセッションを始めます。すべての会話のコピーを`~/.claude`の外に保存する、オプションの暗号化アーカイブもあります。
 
 ```
 /plugin marketplace add compota334/relevio

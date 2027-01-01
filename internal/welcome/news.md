@@ -2,6 +2,9 @@ What changed for the person who uses relevio, newest first. "act" asks them for 
 "new" is good to know. One line each, in plain words: what they can do now, not how it works.
 Every version that is published has its entry.
 
+## 0.34.0
+- new: relevio asks before it changes Claude Code's settings, remembers your answer, and puts back what was there if you change your mind or uninstall it. Say "what is relevio?".
+
 ## 0.33.0
 - new: relevio introduces itself in the chat, and after an update it says what changed. Ask "what is relevio?" at any time.
 - new: Team mode, for several agents in one project: one file says where it stands, who leads and what waits for you, and relevio checks it. Say "turn on team mode".

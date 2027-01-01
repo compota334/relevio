@@ -21,6 +21,7 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	for name, value := range map[string]string{
 		"XDG_CACHE_HOME": filepath.Join(dir, "cache"), "RELEVIO_HOME": filepath.Join(dir, "archive"),
 		"CLAUDE_CONFIG_DIR": filepath.Join(dir, "cfg"), "CLAUDE_CODE_SESSION_ID": "s-1", "GIT_CONFIG_GLOBAL": os.DevNull,
+		"HOME": dir, "USERPROFILE": dir, "RELEVIO_MANAGED_DIR": filepath.Join(dir, "managed"), "DISABLE_COMPACT": "", "DISABLE_AUTO_COMPACT": "", "CLAUDE_CODE_ENTRYPOINT": "",
 	} {
 		t.Setenv(name, value)
 	}
@@ -62,10 +63,89 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	t.Chdir(project)
 
 	first := show("--due")
+	has(first, "TWO QUESTIONS", "deletes the terminal's after 30 days", "relevio-settings.sh yes|no")
 	has(first, "Your work goes from one session to the next", "✅ Handing over", "○  Encrypted copy   off: nothing is encrypted yet", "relevio-state.sh init", "○  Working alone", "○  Team mode")
 	has(show("--due"), "Say nothing about it")
 	if again := show(); again != first {
 		t.Errorf("asked for, it is not the same: %s", again)
+	}
+
+	// Claude Code's settings are the user's to decide, and a no is not asked again.
+	user := filepath.Join(dir, "cfg", "settings.json")
+	set := func(args ...string) (string, error) {
+		var b bytes.Buffer
+		out := bufio.NewWriter(&b)
+		err := runSettings(out, args)
+		out.Flush()
+		return b.String(), err
+	}
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "sdk-cli")
+	if _, err := set("yes", "keep-conversations"); err == nil || strings.Contains(show(), "QUESTION") {
+		t.Error("a session with nobody there decides for the user")
+	}
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "")
+	git("config", "relevio.alone", "true")
+	if _, err := set("no", "keep-conversations"); err == nil || strings.Contains(show(), "QUESTION") {
+		t.Error("a session that works alone decides for the user")
+	}
+	git("config", "--unset", "relevio.alone")
+	// The session keeps the mode that it began with, until the user is back.
+	mode := func(content string) {
+		if err := os.WriteFile(filepath.Join(project, ".git", "relevio", "alone", os.Getenv("CLAUDE_CODE_SESSION_ID")), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mode("on 1 2\n")
+	if _, err := set("no", "keep-conversations"); err == nil {
+		t.Error("a session whose time working alone is over decides for the user")
+	}
+	mode("off 1 2\n")
+	if _, err := os.Stat(user); err == nil {
+		t.Error("the settings were written before the user said yes")
+	}
+	if _, err := set("no", "no-summaries"); err != nil {
+		t.Fatal(err)
+	}
+	has(show(), "ONE QUESTION", "Keep your conversations?", "○  Summaries", "Claude Code summarizes a long conversation on its own")
+	if _, err := set("yes", "keep-conversations"); err != nil {
+		t.Fatal(err)
+	}
+	if got := show(); strings.Contains(got, "QUESTION") || !strings.Contains(got, "✅ Conversations") {
+		t.Errorf("it asks again: %s", got)
+	}
+	put(filepath.Join(dir, "cfg", "projects", "p", "a.jsonl"), "")
+	old := time.Now().Add(-60 * 24 * time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "cfg", "projects", "p", "a.jsonl"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	got, err := set()
+	if err != nil {
+		t.Fatal(err)
+	}
+	has(got, "the user said no", "cleanupPeriodDays: 36500 (it was not set)", "1 conversations are over 30 days old")
+	if got, err = set("restore"); err != nil || !strings.Contains(got, "1 on this computer are older") || strings.Contains(got, "no-summaries") {
+		t.Errorf("%v: %s", err, got)
+	}
+
+	// What an older relevio set is told once, and never as a question.
+	if err := os.Remove(filepath.Join(dir, "cfg", "relevio.json")); err != nil {
+		t.Fatal(err)
+	}
+	put(user, `{"cleanupPeriodDays":36500}`)
+	put(".claude/settings.json", `{"autoCompactEnabled":false,"precomputeCompactionEnabled":false,"idleCompaction":false}`)
+	old33 := show()
+	has(old33, "ALREADY SET IN CLAUDE CODE", "Your conversations are kept", "No automatic summaries")
+	if again := show(); strings.Contains(old33+again, "QUESTION") || strings.Contains(again, "ALREADY SET") {
+		t.Errorf("it is told twice, or asked as if it were new: %s", again)
+	}
+	if got, err = set("no", "no-summaries"); err != nil || !strings.Contains(got, "relevio-settings.sh no no-summaries --project") {
+		t.Errorf("%v: %s", err, got)
+	}
+	if got, err = set("no", "no-summaries", "--project"); err != nil || !strings.Contains(got, "taken out of this project's") {
+		t.Errorf("%v: %s", err, got)
+	}
+	if err := os.RemoveAll(".claude"); err != nil {
+		t.Fatal(err)
 	}
 
 	// Team mode is recommended where several work at once, and only there.

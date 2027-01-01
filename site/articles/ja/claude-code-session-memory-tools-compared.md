@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md f5010aa0ff7f. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md e57fb7d211f4. If they differ, the English one is right. -->
 ---
 title: "Claude Codeのセッション間メモリ：8ツールを比較"
 published: false
@@ -87,7 +87,7 @@ handoverは、セッションごとに1ファイルではなく、`.claude/hando
 
 私が作ったものなので、そのつもりで読んでください（[README](https://github.com/compota334/relevio)）。どのセッションも、書かれた引き継ぎメモで終わります。セッションごとに日付入りのファイルが`docs/handoff/`に1つでき、gitにコミットされます。ヘッダー（日付、ブランチ、コミット範囲、触れた領域、`claude --resume`コマンド）は、モデルが書くのではなくgitから算出します。生成される索引はコミットの対象外で、すべてのブランチの引き継ぎメモが一覧になります。
 
-Claude Codeのデフォルトも2つ変えます。会話が30日後に削除されないように`cleanupPeriodDays`を36500に設定し、3つの自動コンパクトをオフにします。コンテキストの使用量は約10%ごとにトークン数でエージェントに伝え、80%で締めのチェックリストを渡します。オプションのアーカイブは、すべての会話をageで暗号化したコピーを`~/.relevio/`に保存します。
+あなたが同意すれば、Claude Codeのデフォルトも2つ変えます。会話が30日後に削除されないように`cleanupPeriodDays`を36500に設定し、3つの自動コンパクトをオフにします。コンテキストの使用量は約10%ごとにトークン数でエージェントに伝え、80%で締めのチェックリストを渡します。オプションのアーカイブは、すべての会話をageで暗号化したコピーを`~/.relevio/`に保存します。
 
 始めるときは、`/relevio:kickoff`が自分のブランチの最新の引き継ぎメモを読み、そこから続けます。どのブランチを続けるかを尋ねるのは、直近の作業が別のブランチに残っている場合だけです。チームでは、ブランチごとに独立したレーンになります（[チーム向け](https://github.com/compota334/relevio/blob/main/docs/teams.md)）。Linux、macOS、Windowsで動き、gitリポジトリが必要です。Claude Codeのほか、ZCodeで使え、Codexには実験的に対応しています。MIT。
 
@@ -96,7 +96,7 @@ Claude Codeのデフォルトも2つ変えます。会話が30日後に削除さ
 - 過去のセッションを検索したい場合。relevioには、意味検索も全文検索もありません。`/relevio:revisit`は、引き継ぎメモの索引からセッションを探します。claude-memには、キーワード検索と意味検索があります。
 - ひとりでに書かれるメモリがほしい場合。relevioが引き継ぎメモを書くのは、セッションの終わりだけです。あなたが頼むか、80%の警告がエージェントに促します。自動メモリ、claude-mem、claude-rememberは、作業しながら記録します。
 - gitリポジトリで作業していない場合。relevioの引き継ぎメモはgitの中にあります。
-- 長いセッションをそのまま自動で続けたい場合。relevioはコンパクトを意図的にオフにするので、ウィンドウがいっぱいになったセッションは、要約されずに停止します（[理由](https://compota334.github.io/relevio/ja/articles/claude-code-disable-auto-compact/)）。
+- 長いセッションをそのまま自動で続けたい場合。relevioはコンパクトをオフにすることを勧めていて、オフにすると、ウィンドウがいっぱいになったセッションは、要約されずに停止します（[理由](https://compota334.github.io/relevio/ja/articles/claude-code-disable-auto-compact/)）。
 - Claude CodeとZCode以外に、CursorやOpenCodeなどのエージェントを使う場合。relevioのCodex対応は実験的です。Linux上の本物のCodexを模擬モデルで動かして試しただけで、日常の作業ではまだ使っていません。暗号化アーカイブは、Codexの会話を保存しません。claude-memは、Codex、Cursor、OpenCodeなどに対応しています。
 
 ## 組み合わせて使う

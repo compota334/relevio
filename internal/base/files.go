@@ -17,6 +17,34 @@ func Beside(file string) string { return file + ".tmp." + strconv.Itoa(os.Getpid
 // Replace writes a file whole or not at all. It reaches the disk before it takes
 // the name: a power cut must not leave an empty file in the place of a good one.
 func Replace(file string, mode fs.FileMode, write func(io.Writer) error) error {
+	return replace(file, mode, write, func() error { return nil })
+}
+
+// ErrChanged is what ReplaceIf says when it left the file as it was.
+var ErrChanged = errors.New("the file changed meanwhile")
+
+// ReplaceIf replaces a file that others write too, in a folder that may not be there
+// yet: same is asked at the very end, and a no leaves it alone. The file gets exactly
+// that mode, whatever the umask.
+func ReplaceIf(file string, mode fs.FileMode, content []byte, same func() bool) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return replace(file, mode, func(w io.Writer) error {
+		_, err := w.Write(content)
+		return err
+	}, func() error {
+		if err := os.Chmod(Beside(file), mode); err != nil {
+			return err
+		}
+		if !same() {
+			return ErrChanged
+		}
+		return nil
+	})
+}
+
+func replace(file string, mode fs.FileMode, write func(io.Writer) error, ready func() error) error {
 	tmp := Beside(file)
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 	if err != nil {
@@ -27,6 +55,9 @@ func Replace(file string, mode fs.FileMode, write func(io.Writer) error) error {
 	}
 	if closed := f.Close(); err == nil {
 		err = closed
+	}
+	if err == nil {
+		err = ready()
 	}
 	if err == nil {
 		err = Rename(tmp, file)

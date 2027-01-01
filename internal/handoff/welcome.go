@@ -45,6 +45,11 @@ func runWelcome(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	decide, err := r.toDecide()
+	if err != nil {
+		facts.todo = append(facts.todo, err.Error())
+	}
+	facts.lines = append(facts.lines, decide.lines...)
 	fmt.Fprintf(out, `SHOW THE USER what is between the lines, now, as your own message:
 - In their language, with the same layout, signs and order, inside a block of code so that it keeps its shape. Translate also what
   they can say, and nothing else changes: do not add, explain or promise.
@@ -79,7 +84,7 @@ func runWelcome(out *bufio.Writer, args []string) error {
 				fmt.Fprintf(out, "  ... and %d more, of older versions\n", more)
 			}
 		}
-		if len(facts.todo) == 0 {
+		if len(facts.todo)+len(decide.ask) == 0 {
 			out.WriteString("\n  The update asks nothing of you.\n")
 		}
 		fmt.Fprintf(out, "\n  RIGHT NOW\n%s\n", facts.archive)
@@ -91,14 +96,23 @@ func runWelcome(out *bufio.Writer, args []string) error {
 		facts.write(out)
 		out.WriteString("\n  TRY SAYING\n  \"how are we doing?\"  ·  \"find the conversation about ...\"\n")
 	}
+	decide.write(out, r.top)
 	out.WriteString("----------------------------------------------------------------------\n")
-	out.WriteString(strings.ReplaceAll(text("welcome-routes.txt"), "{scripts}", base.ScriptsDir()))
-	if !due {
-		return nil // asked for, so what is due still is
+	if len(decide.ask) > 0 {
+		out.WriteString(strings.ReplaceAll(text("welcome-ask.txt"), "{scripts}", base.ScriptsDir()))
 	}
+	out.WriteString(strings.ReplaceAll(text("welcome-routes.txt"), "{scripts}", base.ScriptsDir()))
 	// Only what got out counts as shown.
 	if err := out.Flush(); err != nil {
 		return err
+	}
+	for _, s := range decide.old {
+		if err := s.Told(); err != nil {
+			return err
+		}
+	}
+	if !due {
+		return nil // asked for, so what is due still is
 	}
 	if err := welcome.Shown(r.top); err != nil {
 		return base.Failf("relevio could not write down that this was shown, so it may come up again: %v", err)

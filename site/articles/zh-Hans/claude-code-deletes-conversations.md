@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-deletes-conversations.md 178139858e98. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-deletes-conversations.md 86c17428e01e. If they differ, the English one is right. -->
 ---
 title: "Claude Code 30 天后自动删除对话记录：改一行设置就能阻止"
 published: false
@@ -56,7 +56,7 @@ du -sh ~/.claude/projects
 
 ## 不想手动打理的话
 
-我总是这样丢失会话，于是做了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费、开源的 Claude Code 插件。它在第一个会话里把 `cleanupPeriodDays` 设为 36500，关闭三种压缩，并告诉你原来的值。它还让智能体在每个会话结束时在你的仓库里留一份带日期的交接文档，下一个会话会先读它；另外，它可以把每个对话加密另存一份到 `~/.claude` 之外，恢复之后 `claude --resume` 就能重新打开。
+我总是这样丢失会话，于是做了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费、开源的 Claude Code 插件。它在第一个会话里会先问你；你同意后，它才把 `cleanupPeriodDays` 设为 36500 并关闭三种压缩，也可以恢复原来的值。它还让智能体在每个会话结束时在你的仓库里留一份带日期的交接文档，下一个会话会先读它；另外，它可以把每个对话加密另存一份到 `~/.claude` 之外，恢复之后 `claude --resume` 就能重新打开。
 
 它做不到的事：覆盖你所在组织在托管设置里指定的值，或找回在你设置加密备份之前就已删除的对话。
 

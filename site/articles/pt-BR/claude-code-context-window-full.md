@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-context-window-full.md a52e6712028f. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-context-window-full.md d7802c929947. If they differ, the English one is right. -->
 ---
 title: "Claude Code: limite de contexto atingido (Prompt is too long), como resolver"
 published: false
@@ -61,7 +61,7 @@ Se você também quer que as conversas antigas continuem podendo ser reabertas c
 
 ## Se você quer que façam isso por você
 
-Cansei de fazer tudo isso à mão, então criei o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito e de código aberto para o Claude Code. Ele informa ao agente o quanto a janela está cheia, em tokens usados e livres, na primeira chamada de ferramenta e depois a cada 10%, mais ou menos. Em 80%, entrega ao agente a lista de passos para encerrar com um handoff datado, avisa de novo em 85, 90 e 95%, e em 99% para o agente até você confirmar. Ele também desativa as três compactações automáticas do Claude Code e aumenta o `cleanupPeriodDays`, informando os valores que eles tinham antes. `/relevio:kickoff` abre a próxima sessão a partir do handoff mais recente.
+Cansei de fazer tudo isso à mão, então criei o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito e de código aberto para o Claude Code. Ele informa ao agente o quanto a janela está cheia, em tokens usados e livres, na primeira chamada de ferramenta e depois a cada 10%, mais ou menos. Em 80%, entrega ao agente a lista de passos para encerrar com um handoff datado, avisa de novo em 85, 90 e 95%, e em 99% para o agente até você confirmar. Se você disser que sim, ele também desativa as três compactações automáticas do Claude Code e aumenta o `cleanupPeriodDays`, e pode devolver os valores que eles tinham antes. `/relevio:kickoff` abre a próxima sessão a partir do handoff mais recente.
 
 O que ele não faz: aumentar a janela de contexto ou corrigir os bugs de auto-compact acima. Ele só garante que a sessão termine de propósito, e não de surpresa.
 

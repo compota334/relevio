@@ -9,7 +9,13 @@
 #
 # Usage (from your project root):
 #   curl -fsSL https://raw.githubusercontent.com/compota334/relevio/main/uninstall.sh | bash
-#   bash /path/to/relevio/uninstall.sh
+#   bash /path/to/relevio/uninstall.sh [--restore-settings|--keep-settings]
+#
+# What relevio changed in Claude Code's settings, after you said yes, counts for
+# all your projects: with no option you are asked in the terminal, and where nobody
+# can be asked nothing is removed until one of the two is given.
+#   --restore-settings  put back what was there before
+#   --keep-settings     leave them as they are
 set -euo pipefail
 
 MARK_START="<!-- relevio:start -->"
@@ -20,9 +26,55 @@ GI_END="# <<< relevio private mode <<<"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "  $*"; }
 
+SETTINGS_TOO=""
+for arg in "$@"; do
+  case "$arg" in
+    --restore-settings) SETTINGS_TOO=restore ;;
+    --keep-settings) SETTINGS_TOO=keep ;;
+    *) fail "unknown argument: $arg (--restore-settings or --keep-settings)" ;;
+  esac
+done
+
 echo "relevio uninstaller"
 echo "Target project: $(pwd)"
 echo
+
+# --- 0. Claude Code's settings, while the program that can restore them is here ---
+ASKER=.claude/scripts/relevio-settings.sh
+CHANGED=""
+if [ -f "$ASKER" ] && [ "$SETTINGS_TOO" != keep ]; then
+  CHANGED="$(bash "$ASKER" changed 2>&1)" || fail "relevio could not look at what it changed in Claude Code's settings:
+$CHANGED
+       Nothing was removed. To go on and leave them as they are: --keep-settings"
+  if [ -n "$CHANGED" ]; then
+    echo "relevio changed this in Claude Code's settings, and it counts for all your projects:"
+    printf '%s\n' "$CHANGED" | sed 's/^/  /'
+    echo "Put back, Claude Code deletes old conversations again (30 days, unless you had another"
+    echo "number) and summarizes long ones. Copy ~/.claude/projects first if you want to keep them."
+    if [ -z "$SETTINGS_TOO" ]; then
+      # Under "curl | bash" the standard input is this script, so the answer comes
+      # from the terminal itself.
+      if [ -t 1 ] && { : < /dev/tty; } 2>/dev/null; then
+        printf 'Put back what was there before? [y/n] '
+        read -r reply < /dev/tty || reply=""
+        case "$reply" in
+          [Yy]*) SETTINGS_TOO=restore ;;
+          [Nn]*) SETTINGS_TOO=keep ;;
+          *) fail "that is neither yes nor no. Nothing was removed." ;;
+        esac
+      else
+        fail "nobody can be asked here. Nothing was removed. Run it again with --restore-settings
+       to put back what was there before, or with --keep-settings to leave it."
+      fi
+    fi
+  fi
+  if [ -n "$CHANGED" ] && [ "$SETTINGS_TOO" = restore ]; then
+    bash "$ASKER" restore || fail "the settings were not put back. Nothing was removed."
+  fi
+elif [ "$SETTINGS_TOO" = restore ]; then
+  fail "this project has no $ASKER: relevio 0.33 and older cannot put the settings
+       back. Nothing was removed. Update first (install.sh --update), then uninstall."
+fi
 
 # --- 1. Hooks and slash commands ---------------------------------------------
 for f in .claude/hooks/context-warn.sh .claude/hooks/session-start.sh .claude/hooks/session-end.sh .claude/hooks/turn-end.sh \
@@ -131,11 +183,28 @@ if [ -d "${RELEVIO_HOME:-$HOME/.relevio}" ]; then
   echo "Kept: ${RELEVIO_HOME:-$HOME/.relevio} (your encrypted conversation archive and its keys, shared by"
   echo "every project). Delete it yourself only if you want it gone."
 fi
-# The compaction keys are left where they are, deliberately: they may be the
-# user's as much as relevio's, and removing them would quietly turn Claude
-# Code's automatic compaction back on. Saying so beats a silent leftover.
-if [ -f .claude/settings.json ] && jq -e 'has("autoCompactEnabled") or has("precomputeCompactionEnabled") or has("idleCompaction")' .claude/settings.json >/dev/null 2>&1; then
-  echo "The compaction settings (autoCompactEnabled, precomputeCompactionEnabled,"
-  echo "idleCompaction) in .claude/settings.json were also KEPT: remove them yourself"
-  echo "if you want Claude Code to compact conversations on its own again."
+# The program is a download, shared by every project of this computer: one that
+# still uses relevio gets it again by itself.
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/relevio"
+if [ -d "$CACHE" ]; then
+  if rm -rf "$CACHE" 2>/dev/null; then
+    echo "Removed: $CACHE (relevio's downloaded program and its session marks). A project"
+    echo "that still uses relevio downloads the program again."
+  else
+    echo "NOT removed: $CACHE, because something is using it. Close Claude Code and delete it."
+  fi
 fi
+CONFIG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+if [ -f "$CONFIG/relevio.json" ]; then
+  echo "Kept: $CONFIG/relevio.json (your answers about Claude Code's settings, shared by every"
+  echo "project). Delete it once no project of yours uses relevio."
+fi
+# What is still set is said and not taken away in silence: that would turn Claude
+# Code's deletion and its summaries back on.
+for f in .claude/settings.json "$CONFIG/settings.json"; do
+  [ "$SETTINGS_TOO" != restore ] || break
+  [ -f "$f" ] || continue
+  left="$(jq -r '. as $o | ["cleanupPeriodDays", "autoCompactEnabled", "precomputeCompactionEnabled", "idleCompaction"]
+    | map(select(. as $k | $o | has($k))) | join(", ")' "$f" 2>/dev/null)" || continue
+  [ -z "$left" ] || echo "Still set in $f: $left. Delete those lines for Claude Code's own values."
+done

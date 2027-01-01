@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d1c784fd47e9. If they differ, the English one is right. -->
+<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d141cad0a356. If they differ, the English one is right. -->
 ---
 title: "削除されたClaude Codeの会話を復元する方法"
 published: false
@@ -99,7 +99,7 @@ cd ~/work/my-repo && claude --resume <session-id>
 
 利害関係の開示：私はこうして会話を失った経験から、[relevio](https://compota334.github.io/relevio/ja/)を作りました。無料の、MITライセンスのClaude Codeプラグインです。この問題に対しては、2つのことをします。
 
-ユーザー設定の`cleanupPeriodDays`を36500にして、変更前の値を伝えます。
+あなたが同意すれば、ユーザー設定の`cleanupPeriodDays`を36500にします。変更前の値に戻すこともできます。
 
 また、すべての会話を、`~/.claude`の外の`~/.relevio/`に[age](https://age-encryption.org)で暗号化して保存する、オプションのアーカイブも用意しています。各セッションは終了時にアーカイブされ、取りこぼしがあれば、セッション開始のたびに拾い上げます。`restore <id>`は、何かを移動する前にすべてのファイルを検査し、上の手順のルールに従い、実行すべき`cd ... && claude --resume <id>`の行を表示します（[アーカイブのしくみ](https://github.com/compota334/relevio/blob/main/docs/archive.md)）。
 

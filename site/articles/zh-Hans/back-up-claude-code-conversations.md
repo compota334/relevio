@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/back-up-claude-code-conversations.md ae02228f45bc. If they differ, the English one is right. -->
+<!-- Translated from site/articles/back-up-claude-code-conversations.md c19541150dd9. If they differ, the English one is right. -->
 ---
 title: "如何加密备份全部 Claude Code 对话记录（聊天记录备份与恢复）"
 published: false
@@ -67,7 +67,7 @@ age -d claude-chats-2026-12-31.tar.gz.age | tar -xzf - -C restored
 
 ## 如果想让工具代劳
 
-我做了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费的 Claude Code 插件。它会替你把 30 天的期限调长。你只要说一句“设置加密副本”，它还会：
+我做了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费的 Claude Code 插件。你同意后，它会替你把 30 天的期限调长。你只要说一句“设置加密副本”，它还会：
 
 - 先备份你已有的对话，之后每个会话结束时加入新对话，使用 age，在你的电脑上完成，子智能体和工具结果也包括在内；
 - 每个对话单独存一个文件，因此可以只取回其中一个；

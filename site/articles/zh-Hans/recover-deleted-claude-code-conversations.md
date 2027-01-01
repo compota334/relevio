@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d1c784fd47e9. If they differ, the English one is right. -->
+<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d141cad0a356. If they differ, the English one is right. -->
 ---
 title: "如何恢复已删除的 Claude Code 对话记录（历史会话找回）"
 published: false
@@ -99,7 +99,7 @@ cd ~/work/my-repo && claude --resume <session-id>
 
 利益声明：我这样丢过对话之后，做了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费、采用 MIT 许可证的 Claude Code 插件。针对这个问题，它做两件事。
 
-它在你的用户设置里把 `cleanupPeriodDays` 设为 36500，并告诉你原来的值。
+你同意后，它在你的用户设置里把 `cleanupPeriodDays` 设为 36500，也可以恢复原来的值。
 
 它还提供一个可选的加密备份，把每个对话用 [age](https://age-encryption.org) 加密后存到 `~/.claude` 之外的 `~/.relevio/`。每个会话在结束时备份，每个会话开始时还会扫一遍，补上遗漏的。`restore <id>` 在移动任何东西之前检查每个文件，遵循上面列表里的规则，并打印出要运行的 `cd ... && claude --resume <id>` 命令（[加密备份的工作原理](https://github.com/compota334/relevio/blob/main/docs/archive.md)）。
 

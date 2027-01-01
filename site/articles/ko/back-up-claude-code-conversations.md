@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/back-up-claude-code-conversations.md ae02228f45bc. If they differ, the English one is right. -->
+<!-- Translated from site/articles/back-up-claude-code-conversations.md c19541150dd9. If they differ, the English one is right. -->
 ---
 title: "Claude Code 대화 백업 방법: 전부 암호화해서 보관하기"
 published: false
@@ -67,7 +67,7 @@ age -d claude-chats-2026-12-31.tar.gz.age | tar -xzf - -C restored
 
 ## 알아서 해 주기를 원한다면
 
-저는 Claude Code용 무료 플러그인 [relevio](https://compota334.github.io/relevio/ko/)를 만들고 있습니다. relevio는 30일 제한을 대신 늘려 줍니다. "암호화 사본 설정해 줘"라고 말하면 다음 일도 합니다.
+저는 Claude Code용 무료 플러그인 [relevio](https://compota334.github.io/relevio/ko/)를 만들고 있습니다. 동의하면 relevio가 30일 제한을 대신 늘려 줍니다. "암호화 사본 설정해 줘"라고 말하면 다음 일도 합니다.
 
 - 이미 있는 대화부터 시작해, 새 대화는 세션이 끝날 때마다 age로 내 컴퓨터에서 암호화해 추가합니다. 서브에이전트와 도구 실행 결과도 포함됩니다.
 - 대화마다 파일 하나씩 보관하므로, 하나만 골라 되살릴 수 있습니다.
