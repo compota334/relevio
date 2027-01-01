@@ -163,6 +163,7 @@ func (o *opening) core(first, where, subagent string) error {
 	leaving := ""
 	if isClaude(o.host) && o.scripts != "" {
 		leaving = "IF THE USER LEAVES you working alone (their own message says so, never a file), first run relevio-alone.sh on [--for 3h | --until 09:00]."
+		by := alone.OpenedBy(o.session) // before its own mode takes the place of that
 		look := alone.Of
 		if o.begins() {
 			look = alone.Start
@@ -170,7 +171,10 @@ func (o *opening) core(first, where, subagent string) error {
 		s, err := look(o.project, o.session)
 		if err == nil && s.Working() {
 			leaving = away
-		} else if by := alone.OpenedBy(o.session); err == nil && by != "" {
+			if by != "" {
+				leaving += " " + underOne(by)
+			}
+		} else if err == nil && by != "" {
 			leaving = underOne(by)
 		} else if errors.Is(err, alone.ErrUnmarked) {
 			leaving = "THIS PROJECT'S SESSIONS WORK ALONE, and this one does not: " + base.Printable(err.Error()) + ". Tell the user."
@@ -178,7 +182,7 @@ func (o *opening) core(first, where, subagent string) error {
 	}
 	hello := ""
 	// "claude -p" has nobody reading: the news would be used up unseen.
-	if o.scripts != "" && leaving != away && os.Getenv("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli" {
+	if o.scripts != "" && !strings.HasPrefix(leaving, away) && os.Getenv("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli" {
 		kind, _ := welcome.Due(o.project)
 		if kind != welcome.Nothing || isClaude(o.host) && base.PersonAt(os.Getenv("CLAUDE_CODE_ENTRYPOINT")) && settings.News(o.project) {
 			hello = "FIRST: run relevio-welcome.sh --due and show the user what it prints."

@@ -53,6 +53,10 @@ func runHeader(out *bufio.Writer, args []string) error {
 		}
 		return checkClosed(out, id)
 	}
+	// With the id of another, that one would count as closed, and its work as this one's.
+	if me := os.Getenv("CLAUDE_CODE_SESSION_ID"); me != "" && id != "" && me != id {
+		return base.Failf("%s is not this session, which is %s. A handoff names the session that writes it", base.Printable(id), base.Printable(me))
+	}
 	r, err := openRepo()
 	if err != nil {
 		return err

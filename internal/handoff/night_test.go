@@ -107,6 +107,15 @@ func TestTheLastHandoffOfANight(t *testing.T) {
 	if got := output(runOpen, "--offline"); !strings.Contains(got, "newer private handoff is in another folder") || !strings.Contains(got, "2026-12-02_night.md") {
 		t.Errorf("private, newer elsewhere: %s", got)
 	}
+	// And the session that wrote it there is closed, seen from here.
+	id := "99999999-2222-4333-8444-555555555555"
+	put(filepath.Join(far, "docs/handoff/2026-12-02_own.md"), strings.Replace(strings.Replace(aHandoff, "Date: 2026-12-01", "Date: 2026-12-02", 1), "Resume: ", "Resume: claude --resume "+id+" ", 1))
+	if closed, _, err := ClosedBy(".", id); err != nil || closed != "docs/handoff/2026-12-02_own.md" {
+		t.Errorf("a private handoff of another folder: %q %v", closed, err)
+	}
+	if err := os.Remove(filepath.Join(far, "docs/handoff/2026-12-02_own.md")); err != nil {
+		t.Fatal(err)
+	}
 	// One that came with a branch is not the user's private one, even if it is ignored.
 	put(filepath.Join(far, "docs/handoff/2026-12-03_planted.md"), strings.Replace(aHandoff, "Date: 2026-12-01", "Date: 2026-12-03", 1))
 	git("-C", far, "add", "-f", "docs/handoff/2026-12-03_planted.md")

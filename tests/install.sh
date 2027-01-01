@@ -2840,6 +2840,8 @@ if [ "$(uname -s)" = Linux ]; then
   check "header: ... a host that marks no process is not told that all is well" "$(contains "$out" 'NOT CHECKED'):$(contains "$out" 'no process of')" "yes:no"
   out="$(shut other)"; rc=$?
   check "header: ... nor is an id that is not its own" "$rc:$(contains "$out" 'nothing was checked')" "2:yes"
+  check "header: with the id of another session it writes none" \
+    "$( (cd "$d" && CLAUDE_CODE_SESSION_ID=other bash "$HDR" "$left" 2>&1) | grep -c 'is not this session')" "1"
   # A closed session often keeps its window: its handoff says that it is closed.
   lc="$(mktemp -d)"; mkdir "$lc/sessions"; printf '{"sessionId":"%s"}' "$left" > "$lc/sessions/$$.json"
   lopn() { block "$(CLAUDE_CONFIG_DIR="$lc" opn "$d")" RUNNING; }
@@ -3098,6 +3100,7 @@ check "half way: a conversation somebody has open is not offered" "$(half_of)" "
 also() { block "$(opq)" 'ALSO OPEN'; }
 check "also open: ... but it is named, with its branch: it may lead, or wait for an answer" \
   "$(contains "$(also)" "$SID, last active .* ago, on pay"):$(contains "$(also)" 'its name: Payments page')" "yes:yes"
+opq --dismiss "$SID" >/dev/null; check "also open: ... nor one the user dismissed" "$(also)" ""; rm "$d/.git/relevio/dismissed/$SID"
 check "also open: the session that asks is not another one" "$(CLAUDE_CODE_SESSION_ID="$SID" also)" ""
 # As Claude Code 2.1.354 writes it when it gives up, with what the host adds after.
 cp "$cc/projects/p/$SID.jsonl" "$cc/keep"
@@ -3864,6 +3867,13 @@ check "alone: off brings back the questions" "$(contains "$(aln off)" 'every que
 aln on --for 2h >/dev/null
 check "alone: the user stops it from a terminal, with no session, and the next step is cut" \
   "$(contains "$(aln status)" 'It lasts until'):$( ( cd "$d" && env -u CLAUDE_CODE_SESSION_ID bash .claude/scripts/relevio-alone.sh stop 2>&1 ) | grep -c 'STOPPED.*: 2\.'):$(printf '{"session_id":"s-1","transcript_path":"%s"}' "$d/t.jsonl" | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/context-warn.sh" | jq -r .continue)" "yes:1:false"
+acc="$(mktemp -d)"; mkdir -p "$acc/sessions"; printf '{"pid":%s,"sessionId":"s-kid2"}' "$host_pid" > "$acc/sessions/$host_pid.json"
+kid2() { printf '{"session_id":"s-kid2","transcript_path":"%s","source":"startup"}' "$d/t.jsonl" | CLAUDE_CONFIG_DIR="$acc" CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/$1.sh" | jq -r .hookSpecificOutput.additionalContext; }
+CLAUDE_CONFIG_DIR="$acc" aln off >/dev/null; CLAUDE_CONFIG_DIR="$acc" aln on >/dev/null; kid2 session-start >/dev/null
+out="$( ( cd "$d" && env -u CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR="$acc" bash .claude/scripts/relevio-alone.sh stop 2>&1 ) )"; told="$(kid2 context-warn)"
+check "alone: the stop names the open sessions it does not reach, and they are told, once" \
+  "$(contains "$out" 'NOT STOPPED'):$(contains "$out" '^  s-kid2$'):$(contains "$told" 'the user STOPPED, from a terminal, session s-1'):$(contains "$(kid2 context-warn)" 'STOPPED')" "yes:yes:yes:no"
+CLAUDE_CONFIG_DIR="$acc" aln off >/dev/null; rm -rf "$acc"
 aln off >/dev/null
 check "alone: with no session id it says what is missing" \
   "$( ( cd "$d" && env -u CLAUDE_CODE_SESSION_ID bash .claude/scripts/relevio-alone.sh on 2>&1 ) | grep -c 'SESSION ID')" "1"

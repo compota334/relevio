@@ -206,7 +206,7 @@ next morning; 7 days is the most. A session that takes over keeps the limit of t
 a chain of them ends when the first would have, also if the first one already closed. relevio does not
 know which session opened another. So one that opens while any is alone, in any project, keeps that
 limit from its first moment, also if you come back to the other one before it begins; if several are
-alone, the latest of their limits. If that time is over before it begins, it does not begin. If it was
+alone, that of the one in the same project, and among several the latest. If that time is over before it begins, it does not begin. If it was
 you who opened it, say so there: after `off`, `on` gives a new limit. When the time is up, relevio stops pushing the
 agent on and tells it, once, to commit, write the handoff, start no other session and close. The
 limit is a time of day kept in `.git/relevio/`, so restarting the computer changes nothing. If its

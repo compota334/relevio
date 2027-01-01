@@ -74,7 +74,7 @@ func TestAnOffAlwaysCounts(t *testing.T) {
 // Whoever opens a session passes its limit on, in any repository, and only the user gives
 // more: with an 'off' in that one, and not in the first.
 func TestTheLimitGoesWhereTheNextOneOpens(t *testing.T) {
-	a, b := project(t), project(t)
+	a, b, c := project(t), project(t), project(t)
 	opens := func(session, dir string) {
 		t.Helper()
 		state, now := filepath.Join(dir, ".git", "relevio"), time.Now().Unix()
@@ -154,7 +154,7 @@ func TestTheLimitGoesWhereTheNextOneOpens(t *testing.T) {
 	left("the user asked here", "late", a, Default)
 
 	// A stop reaches what it opened in other repositories, until the user is back.
-	opens("stopped", b)
+	opens("stopped", c)
 	if err := Stop(a); err != nil {
 		t.Fatal(err)
 	}
@@ -162,9 +162,66 @@ func TestTheLimitGoesWhereTheNextOneOpens(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if all, _ := marks(); all["stopped"].of == "late" {
-		refused("stopped", on("stopped", b, 0), "the user stopped")
+		refused("stopped", on("stopped", c, 0), "the user stopped")
+		if by, why := Led("stopped"); by != "late" || why != "stopped" {
+			t.Errorf("it is not told: %q %q", by, why)
+		}
 	} else {
 		t.Errorf("it was not opened by the one with most time: %v", all["stopped"])
+	}
+}
+
+// Who opened it is the one that leads now, and not the one that handed over to it, which has
+// the same limit; and with two alone in two projects, the one of its own.
+func TestWhoOpenedASession(t *testing.T) {
+	a, b := project(t), project(t)
+	opens := func(session, dir string) string {
+		t.Helper()
+		state, now := filepath.Join(dir, ".git", "relevio"), time.Now().Unix()
+		put(t, filepath.Join(state, "sessions", session), num(now))
+		if err := Opened(session, now, []string{state}); err != nil {
+			t.Fatal(err)
+		}
+		return OpenedBy(session)
+	}
+	on := func(session, dir string, until time.Time) {
+		t.Helper()
+		s := of(t, dir, session)
+		if err := s.Begin(dir, until); err != nil {
+			t.Fatal(err)
+		}
+		save(t, s)
+	}
+	on("first", a, time.Now().Add(time.Hour))
+	opens("second", a)
+	on("second", a, time.Time{})
+	s := of(t, a, "first")
+	s.Mode = Ended
+	save(t, s)
+	for i := range 20 {
+		if by := opens("kid-"+num(int64(i)), a); by != "second" {
+			t.Fatalf("%q leads, and it handed over", by)
+		}
+	}
+	// Another one, alone for longer in another project, does not take its place here.
+	far := State{file: filepath.Join(b, ".git", "relevio", "alone", "far"), Session: "far"}
+	far.begin(filepath.Join(b, ".git", "relevio"), time.Now(), time.Now().Add(20*time.Hour))
+	save(t, far)
+	if by := opens("near", a); by != "second" {
+		t.Errorf("%q leads in another project", by)
+	}
+	// Its time is over: it is told, and only while the user is away.
+	file := filepath.Join(marksDir(), "near")
+	f := strings.Fields(read1(t, file))
+	put(t, file, strings.Join([]string{f[0], f[1], f[2], num(time.Now().Unix() - 1), f[4], f[5]}, " ")+"\n")
+	if by, why := Led("near"); by != "second" || why != "over" {
+		t.Errorf("over: %q %q", by, why)
+	}
+	if err := Return("second"); err != nil {
+		t.Fatal(err)
+	}
+	if _, why := Led("near"); why != "" {
+		t.Errorf("the user is back, and it is told to stop: %q", why)
 	}
 }
 

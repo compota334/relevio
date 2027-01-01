@@ -272,7 +272,19 @@ func openers(all map[string]mark, session string, start int64, states []string, 
 			}
 		}
 	}
-	slices.SortFunc(from, byTimeLeft)
+	// One of the same project goes first: with two alone in two projects, that is the likely one.
+	same := func(s State) bool {
+		return s.file != "" && slices.ContainsFunc(states, func(state string) bool { return base.Slash(state) == base.Slash(s.state()) })
+	}
+	slices.SortFunc(from, func(a, b State) int {
+		if same(a) != same(b) && a.going() == b.going() {
+			if same(a) {
+				return -1
+			}
+			return 1
+		}
+		return byTimeLeft(a, b)
+	})
 	return from
 }
 
@@ -319,6 +331,47 @@ func OpenedBy(session string) string {
 		return ""
 	}
 	return mine.of
+}
+
+// Led says what became of the session that may have opened this one: "stopped" by the user from
+// a terminal, or "over", its time. It is "" while that one goes on, and once the user is back.
+// Nobody can tell an agent's session from one that the user opened meanwhile, so this only
+// gives something to say: it never cuts.
+func Led(session string) (by, why string) {
+	m, err := readMark(session)
+	if err != nil || m.kind != opened || !Marked(m.of) {
+		return "", ""
+	}
+	switch {
+	case m.end > 0:
+		return m.of, "stopped"
+	case m.until > 0 && time.Now().Unix() >= m.until:
+		return m.of, "over"
+	}
+	return "", ""
+}
+
+// OpenedFrom are the sessions that opened while one of a repository was alone.
+func OpenedFrom(state string) (ids []string) {
+	all, err := marks()
+	if err != nil {
+		return nil
+	}
+	for _, m := range all {
+		if by := all[m.of]; m.kind == opened && by.kind == away && by.of == base.Slash(state) {
+			ids = append(ids, m.session)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// Where is the StateDir of the repository where a session was left alone, or "".
+func Where(session string) string {
+	if m, err := readMark(session); err == nil && m.kind == away {
+		return m.of
+	}
+	return ""
 }
 
 // Marked says whether this session was left alone, in any repository.

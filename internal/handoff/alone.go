@@ -59,6 +59,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 		return base.Failf("this host does not say which session this is: give the id of relevio's \"SESSION ID\" line, as in relevio-alone.sh %s <session-id>", do)
 	}
 	recorded := isRecorded(session, do == "on" || do == "off")
+	by := alone.OpenedBy(session) // before off changes it
 	// The user can be back wherever the agent stands.
 	if do == "off" && !recorded && (alone.Marked(session) || outsideGit(".")) {
 		text := offText(alone.Marked(session))
@@ -66,7 +67,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 			return base.Failf("the mode could not be written down: %v", err)
 		}
 		out.WriteString(text)
-		return stillAlone(out, session)
+		return stillAlone(out, session, by)
 	}
 	s, err := alone.Of(".", session)
 	if err != nil {
@@ -97,7 +98,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 			return base.Failf("the mode could not be written down: %v", err)
 		}
 		out.WriteString(text)
-		return stillAlone(out, session)
+		return stillAlone(out, session, by)
 	case "end":
 		if !s.Working() {
 			return base.Failf("this session is not working alone, so it has nothing to end here.")
@@ -357,6 +358,15 @@ func stopAll(out *bufio.Writer) error {
 	if n > 0 {
 		out.WriteString("Each one is cut when the command it is running ends. To cut one at this moment, close its window. Nothing it did is undone. To go on with one, write in it.\n")
 	}
+	open, others := openSessions(base.ConfigDir()), []string{}
+	for _, id := range alone.OpenedFrom(state) {
+		if open[id] {
+			others = append(others, "  "+id)
+		}
+	}
+	if len(others) > 0 {
+		fmt.Fprintf(out, "NOT STOPPED, because relevio cannot tell if an agent opened them or you did:\n%s\nEach one is told to put its work away, if it came from a session that you stopped. To stop one now, close its window.\n", strings.Join(others, "\n"))
+	}
 	if always, _ := base.Git(".", "config", "--type=bool", "--get", alone.Setting); always == "true" {
 		out.WriteString("New sessions of this project still start working alone. To change that: git config --unset " + alone.Setting + "\n")
 	}
@@ -388,7 +398,13 @@ func inCharge(out *bufio.Writer, me string) error {
 
 // stillAlone is for when the user is back in one session and others go on without them: the
 // work of the night may be there, and its questions too.
-func stillAlone(out *bufio.Writer, me string) error {
+func stillAlone(out *bufio.Writer, me, by string) error {
+	if where := alone.Where(by); by != "" && where != "" {
+		here, _ := base.StateDir(".")
+		if s, err := alone.At(where, by); err == nil && s.Working() && base.Slash(here) != where && openSessions(base.ConfigDir())[by] {
+			fmt.Fprintf(out, "\nSTILL WORKING ALONE, in another project (%s), as if the user were away: session %s, which may have opened this one. Tell the user, and ask if it goes on.\n", base.Printable(where), by)
+		}
+	}
 	state, err := base.StateDir(".")
 	if err != nil {
 		return nil // no project: there are no others of it

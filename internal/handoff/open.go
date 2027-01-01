@@ -291,6 +291,9 @@ func (o *opening) alsoOpen() error {
 		if working[id] {
 			continue
 		}
+		if _, err := os.Lstat(filepath.Join(o.state, "dismissed", id)); err == nil {
+			continue
+		}
 		c, err := o.closing(id)
 		if err != nil {
 			return err
@@ -461,6 +464,22 @@ func (o *opening) baton() error {
 	return nil
 }
 
+// privateIn are the handoffs of a folder of this project that git ignores there and does not
+// track. One that it tracks came with a branch, maybe somebody else's: it is not the user's
+// private one, whatever the rules of that folder say.
+func privateIn(top string) ([]string, error) {
+	files, _, err := (&repo{top: top}).worktreeFiles(func(name string) bool { return handoffName.MatchString(name) && safeName.MatchString(name) })
+	if err != nil || len(files) == 0 {
+		return nil, err
+	}
+	out, err := base.GitBytes(top, nil, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", folder+"/")
+	if err != nil {
+		return nil, base.Failf("git could not say which handoffs of %s are private: %v", base.Printable(top), err)
+	}
+	private := strings.Split(string(out), "\x00")
+	return slices.DeleteFunc(files, func(name string) bool { return !slices.Contains(private, folder+"/"+name) }), nil
+}
+
 // privateElsewhere is the last private handoff of the other folders of this project, if it
 // is newer than one of this folder, or "". git does not carry them from one to another.
 func (o *opening) privateElsewhere(than string) (string, error) {
@@ -489,23 +508,13 @@ func (o *opening) privateElsewhere(than string) (string, error) {
 		if c.path == o.top {
 			continue
 		}
-		files, _, err := (&repo{top: c.path}).worktreeFiles(func(name string) bool { return handoffName.MatchString(name) && safeName.MatchString(name) })
+		files, err := privateIn(c.path)
 		if err != nil {
 			return "", err
 		}
-		if len(files) == 0 {
-			continue
-		}
-		// One that git tracks there came with a branch, maybe somebody else's: it is not the
-		// user's private one, whatever the rules of this folder say.
-		out, err := base.GitBytes(c.path, nil, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", folder+"/")
-		if err != nil {
-			return "", base.Failf("git could not say which handoffs of %s are private: %v", base.Printable(c.path), err)
-		}
-		private := strings.Split(string(out), "\x00")
 		for _, name := range files {
 			this := look(c.path, folder+"/"+name)
-			if !slices.Contains(private, folder+"/"+name) || this.day > tomorrow || !newer(this, last) {
+			if this.day > tomorrow || !newer(this, last) {
 				continue
 			}
 			content, err := os.ReadFile(this.file)

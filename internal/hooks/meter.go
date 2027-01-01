@@ -95,11 +95,23 @@ func contextWarn(p payload, out io.Writer) error {
 		// Here too, because one turn can last for hours.
 		return m.say(strings.TrimSpace(by.Text("over")))
 	}
+	if by, why := alone.Led(session); why != "" && isClaude(m.host) && m.marks.once("led-"+why+"-"+by) {
+		return m.say(ledText(by, why))
+	}
 	message := m.unreadable(p, session)
 	if message == "" && m.used > 0 {
 		message = m.report(p)
 	}
 	return m.say(m.withComputer(message))
+}
+
+// ledText is for a session that one left alone may have opened, when that one has to stop.
+func ledText(by, why string) string {
+	what := "the user STOPPED, from a terminal, session " + by
+	if why == "over" {
+		what = "the time that the user gave ended for session " + by
+	}
+	return "relevio: " + what + ", which may have opened this one. If what you are doing came from that session, it is for you too: begin nothing new, bring what you have to a point that can be left, commit it, cancel your clocks, background tasks and agents, write your handoff if there is work left, and end your turn. If the user is in this conversation, go on with them, and first run relevio-alone.sh off."
 }
 
 // withComputer adds how the computer is doing: one line in every context report,

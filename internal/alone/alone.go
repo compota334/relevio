@@ -34,7 +34,7 @@ func Text(name string) string {
 
 // Text is Text with this session's limit in it.
 func (s State) Text(name string) string {
-	return strings.ReplaceAll(Text(name), "{until}", s.Limit())
+	return strings.NewReplacer("{until}", s.Limit(), "{until-arg}", s.UntilArg()).Replace(Text(name))
 }
 
 // Close is how this session ends. Past its limit it passes nothing on.
@@ -90,6 +90,9 @@ type State struct {
 	Seen string
 }
 
+// UntilArg is the limit as 'on --until' takes it.
+func (s State) UntilArg() string { return time.Unix(s.Until, 0).Format("2006-01-02 15:04") }
+
 // Limit is when the session has to stop, for a person to read.
 func (s State) Limit() string { return time.Unix(s.Until, 0).Format("Mon 2 Jan 15:04") }
 
@@ -101,6 +104,14 @@ func Of(dir, session string) (State, error) {
 	state, err := base.StateDir(dir)
 	if err != nil {
 		return State{}, err
+	}
+	return read(state, session), nil
+}
+
+// At is Of for a repository known by its StateDir.
+func At(state, session string) (State, error) {
+	if !base.SessionID.MatchString(session) {
+		return State{}, base.Failf("there is no session id to keep the mode under")
 	}
 	return read(state, session), nil
 }
@@ -373,7 +384,9 @@ func Others(state, me string) []State {
 	return all
 }
 
-// byTimeLeft puts first the ones with time left, and of those the one with most.
+// byTimeLeft puts first the ones with time left, of those the ones that did not put their work
+// away (one that took over has the same limit as the one before, which leads no more), then
+// the one with most time, and then the last one to begin.
 func byTimeLeft(a, b State) int {
 	if a.going() != b.going() {
 		if a.going() {
@@ -381,7 +394,13 @@ func byTimeLeft(a, b State) int {
 		}
 		return 1
 	}
-	return cmp.Compare(b.Until, a.Until)
+	if gone := func(s State) bool { return s.Mode == Ended || s.done }; gone(a) != gone(b) {
+		if gone(b) {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Or(cmp.Compare(b.Until, a.Until), cmp.Compare(b.Since, a.Since), strings.Compare(a.Session, b.Session))
 }
 
 // The stop is one file for the whole project, not a change in each session's: a

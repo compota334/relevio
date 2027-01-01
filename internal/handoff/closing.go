@@ -1,6 +1,8 @@
 package handoff
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
@@ -27,18 +29,49 @@ func (o *opening) closing(id string) (closing, error) {
 			return closing{}, err
 		}
 	}
-	var c closing
+	var vouched, other []string
 	for _, r := range o.resumes {
-		if !base.ResumesSession(r.line, id) {
-			continue
-		}
-		if r.vouched {
-			c.vouched = max(c.vouched, r.path)
-		} else {
-			c.other = max(c.other, r.path)
+		switch {
+		case !base.ResumesSession(r.line, id):
+		case r.vouched:
+			vouched = append(vouched, r.path)
+		default:
+			other = append(other, r.path)
 		}
 	}
-	return c, nil
+	last, err := o.lastOf(vouched)
+	if err != nil {
+		return closing{}, err
+	}
+	if last == "" && len(other) > 0 {
+		return closing{other: slices.Max(other)}, nil
+	}
+	return closing{vouched: last}, nil
+}
+
+// lastOf is the newest of some handoffs: by its day, and within one day by when it was
+// written, which its name does not say.
+func (o *opening) lastOf(paths []string) (string, error) {
+	if len(paths) == 0 {
+		return "", nil
+	}
+	newest := slices.MaxFunc(paths, func(a, b string) int { return strings.Compare(dayOf(a), dayOf(b)) })
+	paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return dayOf(p) != dayOf(newest) })
+	slices.Sort(paths)
+	if paths = slices.Compact(paths); len(paths) == 1 {
+		return paths[0], nil
+	}
+	tips := []string{o.mainID}
+	for _, one := range o.refs {
+		if strings.HasPrefix(one.name, localRefs) {
+			tips = append(tips, one.id)
+		}
+	}
+	at, err := o.written(paths, slices.DeleteFunc(tips, func(id string) bool { return id == "" }))
+	if err != nil {
+		return "", err
+	}
+	return slices.MaxFunc(paths, func(a, b string) int { return cmp.Or(cmp.Compare(at[a], at[b]), strings.Compare(a, b)) }), nil
 }
 
 func (o *opening) loadResumes() error {
@@ -57,6 +90,31 @@ func (o *opening) loadResumes() error {
 			return err
 		}
 		collect(path, content, true)
+	}
+	// A private one written in another folder of the project is the user's own too.
+	folders := o.folders
+	if folders == nil {
+		var err error
+		if folders, err = o.checkouts(); err != nil {
+			return err
+		}
+	}
+	for _, c := range folders {
+		if c.path == o.top {
+			continue
+		}
+		names, err := privateIn(c.path)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			path := folder + "/" + name
+			content, err := (&repo{top: c.path}).read(place{path: path})
+			if err != nil {
+				return err
+			}
+			collect(path, content, true)
+		}
 	}
 	head, err := o.objects.commit("HEAD") // on no branch, after a close-out
 	if err != nil {

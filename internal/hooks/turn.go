@@ -137,7 +137,7 @@ func handoffGuide() string {
 func whatNow() string {
 	return `If relevio already told you to close this session because its window is nearly full, only 3 is true. Otherwise choose the first that is true:
 1. There is work left in the plan that does not need what is missing: go on with it now, by the reversible way, and write down any question for the user.
-2. What you wait for is yours and will finish (a build, a test, an agent): run it in the background, so that its end wakes you, and set a clock that repeats, in case the network drops.
+2. What you wait for is yours and will finish (a build, a test, an agent): run it in the background, so that its end wakes you, and set a clock that repeats, in case the network drops. If it is a session that you started and it is still working, look at it, keep the clock and end your turn.
 3. All that is left needs somebody else (the user, power, the network, a usage limit), or there is nothing left: put this session away. The user allowed it by leaving you alone, so this counts as their request: follow ` + handoffGuide() + `, with every question for them under "Pending", each with your recommendation. Its last step gives commands to a user who is not there: in place of it, follow what 'relevio-alone.sh close' prints.
 If the user is in fact here, turn this off: bash "` + scriptsDir() + `/relevio-alone.sh" off`
 }

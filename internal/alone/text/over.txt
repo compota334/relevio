@@ -2,7 +2,8 @@ relevio-alone: TIME IS UP. The user left you working alone until {until}. That h
 computer's clock was set back and can no longer measure it.
 
 Begin nothing new, and start no other session. Bring what you have in hand to a point that can be left, commit it, and
-stop your agents, background tasks and clocks. Then put this session away: the user allowed it by leaving, so this
+stop your agents, background tasks and clocks. Tell each session that you started to do the same with its own work and to
+begin nothing. Then put this session away: the user allowed it by leaving, so this
 counts as their request. Follow relevio's handoff command, with what is left and every question for them under
 "Pending". In place of its last step, follow what 'relevio-alone.sh close' prints. If you already did, end your turn.
 If the user wrote to you since then and is here, run instead: bash "{scripts}/relevio-alone.sh" off
