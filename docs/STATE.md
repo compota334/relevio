@@ -3,17 +3,21 @@
 
 ## Now
 
-Updated: 2026-12-31
+Updated: 2027-01-01
 Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. Qué es y cómo se usa: `README.md`
-Goal: presentar relevio por lo que resuelve, y después el panel en la 0.34.0. Publicada la 0.33.0, con el sitio en ocho idiomas
-In charge: 31-12-26 relevio 0330 publicada, idiomas y panel (claude --resume cdfd6d43-8c38-4e81-b2d3-4947ceea9758)
-Read first: 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md
+Goal: una 0.34.0 de seguridad y confianza antes de difundir o de sumar el panel. Publicada la 0.33.0
+In charge: 01-01-27 relevio idiomas confianza y seguridad (claude --resume cdfd6d43-8c38-4e81-b2d3-4947ceea9758)
+Read first: 2027-01-01_relevio-idiomas-confianza-y-seguridad.md
 Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5
 
 ## Open work
 
 | ID | What | Owner | Branch | Next step | Due | Read |
 |---|---|---|---|---|---|---|
+| R-27 | La 0.34.0: preguntar antes de cambiar ajustes, límite para trabajar solo, control de lo ajeno, e instalar y desinstalar sin tocar lo de otros | quien tenga el mando | trust | Cerrar las seis fallas graves de la segunda prueba, y otra prueba con agentes nuevos | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
+| R-30 | Publicar la 0.34.0 | quien tenga el mando | trust | Después de R-27 y con OK de NICO: versión, programas, sumas, los tres controles y las noticias | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
+| R-31 | Proteger el repo: reglas para `main` y versiones inmutables | quien tenga el mando | - | Pedir el OK. NICO confirma la verificación en dos pasos | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
+| R-32 | Difundir: dev.to, awesome-claude-code y Hacker News | NICO, con textos del agente | - | Después de la 0.34.0 | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
 | R-23 | Presentar relevio por lo que resuelve, con todo el sitio en ocho idiomas (portada, índice y once artículos), y lo que leen los buscadores y los agentes de IA | quien tenga el mando | positioning | PR a main. NICO decide el merge. Después, cambiar la descripción y los temas del repo en GitHub, y subir la imagen a mano | - | - |
 | R-25 | Entrar al directorio de plugins de Claude. Primero, retirar el envío viejo de julio y usar "Validate" en el portal, que no envía nada | quien tenga el mando | directory | Subir la rama al PR 40. Después, NICO abre el portal | - | - |
 | R-21 | Codex y ZCode: probarlos de verdad y achicar lo que falta ahí; un modo básico para cualquier agente con AGENTS.md | nadie | - | Codex primero. Diseño en el handoff | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
@@ -32,6 +36,8 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5
 | R-18 | ¿Agrego un comando `/relevio`, además de poder preguntar "¿qué es relevio?"? | Sí | Sin comando | 2026-12-31 |
 | R-19 | ¿Te gusta el panel, probado con datos reales? ¿Se abre solo cuando hay un orquestador? | Sí a todo | Está en la rama panel | 2026-12-31 |
 | R-22 | ¿Alguien que hable chino, japonés, coreano, ruso o ucraniano puede leer su traducción? | Sí, antes de difundirla | Revisadas por otro agente, no por una persona | 2026-12-31 |
+| R-28 | ¿Cuándo sube el agente los handoffs a internet? | Guarda siempre; sube solo a ramas propias, y para la principal o un repo público pregunta una vez | Sube con el trabajo, como hoy | 2027-01-01 |
+| R-29 | ¿El mensaje principal empieza por los chats que se borran a los 30 días? | Sí, con la memoria compartida en segundo lugar | Queda como está en el PR 40 | 2027-01-01 |
 | R-24 | ¿Hacemos que un equipo comparta conversaciones cifradas? Hoy no existe: `pull` se niega si la computadora ya tiene su archivo | Sí, eligiendo cuál y para quién, nunca todas solas | El sitio dice que no se comparten | 2026-12-31 |
 | R-26 | ¿Cambio el nombre "modo equipo"? Confunde: "equipo" suena a personas y es de agentes | Sí, "modo orquestador", en la 0.34.0 junto con el panel | La página ya lo separa y lo aclara | 2026-12-31 |
 | R-07 | ¿Borro las 44 ramas de GitHub que ya están en main? | Sí: no se pierde ningún cambio. Quedarían main, positioning, panel y ci-probe, que tiene 2 commits propios | Quedan | 2026-12-30 |
@@ -42,6 +48,7 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5
 | What | Since | Source |
 |---|---|---|
 | relevio se presenta como memoria compartida, y no como un framework. La primera frase habla del problema que resuelve, y no solo de equipos de agentes | 2026-12-31 | NICO: "relevio es mucho mas de lo que la pagina dice y su descripcion es muy pobre. arregla eso" |
+| La seguridad y la confianza van antes que el panel y que difundir. relevio pregunta antes de cambiar ajustes | 2027-01-01 | A "¿Empiezo por una versión dedicada a seguridad y confianza?", NICO: "Sí, con subagentes" |
 | Un idioma en el sitio es todo el sitio en ese idioma: el selector lleva a la misma página, y sin una traducción no se publica | 2026-12-31 | NICO: "si cmabio a espa;o me lleva a la pagina de incio en espa;ol. esto e smuy poco profesional" |
 | El panel usa piezas de tamaño fijo, con estilo de cajas, y se conecta a datos medidos | 2026-12-31 | NICO: "Sí, piezas fijas", "b- cajas." y "Sí, conectalo" |
 | No se publica, mergea ni abre un PR sin el OK de NICO, versión por versión | 2026-12-30 | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
