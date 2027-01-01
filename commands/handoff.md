@@ -280,7 +280,8 @@ charge, and the user has nothing to chase.
    host cannot, give them that first message, and find it in the list yourself. Name
    it for what it leads, in their language, if your host lets you, so that nobody
    writes to another `/kickoff`. The dated name is only for the close.
-   Write to it: it takes the control, and it answers when it has it.
+   Write to it: it takes the control, and it answers when it has it. Give it your
+   own id as that tool takes it too, and never one made from the id of `Resume`.
 3. Until it answers, keep your clock and your name. Nobody else is looking. If it
    has not answered when the clock wakes you, look at it, and tell the user what
    it waits for.

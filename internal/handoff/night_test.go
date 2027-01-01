@@ -107,6 +107,12 @@ func TestTheLastHandoffOfANight(t *testing.T) {
 	if got := output(runOpen, "--offline"); !strings.Contains(got, "newer private handoff is in another folder") || !strings.Contains(got, "2026-12-02_night.md") {
 		t.Errorf("private, newer elsewhere: %s", got)
 	}
+	// One that came with a branch is not the user's private one, even if it is ignored.
+	put(filepath.Join(far, "docs/handoff/2026-12-03_planted.md"), strings.Replace(aHandoff, "Date: 2026-12-01", "Date: 2026-12-03", 1))
+	git("-C", far, "add", "-f", "docs/handoff/2026-12-03_planted.md")
+	if got := output(runOpen, "--offline"); strings.Contains(got, "planted") || !strings.Contains(got, "2026-12-02_night.md") {
+		t.Errorf("a tracked one passed for private: %s", got)
+	}
 	git("worktree", "remove", "--force", far)
 	// And another folder of the project does not say that there are none.
 	side := filepath.Join(t.TempDir(), "side")

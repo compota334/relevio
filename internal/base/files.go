@@ -46,7 +46,15 @@ func ReplaceIf(file string, mode fs.FileMode, content []byte, same func() bool) 
 
 func replace(file string, mode fs.FileMode, write func(io.Writer) error, ready func() error) error {
 	tmp := Beside(file)
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+	// The name can be guessed, and a project can bring a link with it, to a file of the
+	// user's: what is there is removed, never followed, and the file has to be a new one.
+	create := func() (*os.File, error) { return os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode) }
+	f, err := create()
+	if errors.Is(err, fs.ErrExist) {
+		if err = os.Remove(tmp); err == nil {
+			f, err = create()
+		}
+	}
 	if err != nil {
 		return err
 	}

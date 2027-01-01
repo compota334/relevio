@@ -481,6 +481,7 @@ func (o *opening) privateElsewhere(than string) (string, error) {
 	}
 	newer := func(a, b one) bool { return cmp.Or(strings.Compare(a.day, b.day), a.at.Compare(b.at)) > 0 }
 	last, found := one{}, false
+	tomorrow := time.Now().Add(day).Format(time.DateOnly)
 	if than != "" {
 		last = look(o.top, than)
 	}
@@ -492,10 +493,30 @@ func (o *opening) privateElsewhere(than string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if len(files) == 0 {
+			continue
+		}
+		// One that git tracks there came with a branch, maybe somebody else's: it is not the
+		// user's private one, whatever the rules of this folder say.
+		out, err := base.GitBytes(c.path, nil, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", folder+"/")
+		if err != nil {
+			return "", base.Failf("git could not say which handoffs of %s are private: %v", base.Printable(c.path), err)
+		}
+		private := strings.Split(string(out), "\x00")
 		for _, name := range files {
-			if this := look(c.path, folder+"/"+name); newer(this, last) {
-				last, found = this, true
+			this := look(c.path, folder+"/"+name)
+			if !slices.Contains(private, folder+"/"+name) || this.day > tomorrow || !newer(this, last) {
+				continue
 			}
+			content, err := os.ReadFile(this.file)
+			if err != nil {
+				return "", err
+			}
+			if _, err := parseHeader(name, string(content)); err != nil {
+				o.notice("a private handoff in another folder of this project was refused and must not be opened until its owner looks at it: %s", base.Printable(this.file))
+				continue
+			}
+			last, found = this, true
 		}
 	}
 	if !found {
