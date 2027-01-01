@@ -47,5 +47,8 @@ where the program is kept, and relevio refuses one that is not a full path.
 
 - It changes four settings of Claude Code and does not put them back when you uninstall it. The
   plugin does it for all your projects; the script installer, only one of the four. [Which ones](docs/reference.md#claude-codes-automatic-compaction-is-turned-off).
+- It has a mode in which the agent goes on while you are away. It gives no permissions and always has
+  a limit, but relevio cannot prove that it was you who asked for it.
+  [What it does about that, and how to stop it](docs/reference.md#when-you-leave-it-working-alone).
 - It reads handoffs that other people wrote. [What it does about that](docs/reference.md#security-text-written-by-other-people).
 - What it reads, keeps and sends: [docs/privacy.md](docs/privacy.md).

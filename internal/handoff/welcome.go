@@ -158,7 +158,7 @@ func (r *repo) setup(all bool) (*setup, error) {
 	}
 	s.archive = s.lines[len(s.lines)-1]
 	if r.isOn(alone.Setting) {
-		s.add(on, "Working alone", "on for every session of this project")
+		s.add(on, "Working alone", "on for every session of this project, 12 hours each time")
 	} else if os.Getenv("CLAUDE_CODE_SESSION_ID") != "" { // only Claude Code has the mode
 		s.add(off, "Working alone", "when you leave, say \"I'm leaving, go on alone\"")
 	}

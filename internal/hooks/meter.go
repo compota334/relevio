@@ -49,9 +49,18 @@ type meter struct {
 	// note rides on the first message of this call, whatever it is, and goes
 	// alone if there is none: its mark is already spent, so it would be lost.
 	note string
+	// toUser is shown to the user by the host, beside what the agent gets.
+	toUser string
 }
 
 func contextWarn(p payload, out io.Writer) error {
+	by := alone.State{Mode: alone.Off}
+	if isClaude(hostOf(p)) {
+		by = alone.Glance(projectDir(p.text("cwd")), p.text("session_id"))
+	}
+	if by.Mode == alone.Stopped {
+		return cut(out, by) // its subagents too: each one stops itself
+	}
 	// A SUBAGENT's tool calls run this too, with the main session's id and
 	// transcript. Speaking here would hand it the main agent's notice and spend
 	// the mark. agent_id marks one; agent_type does not, a main session opened
@@ -76,6 +85,11 @@ func contextWarn(p payload, out io.Writer) error {
 	if m.marks, safe = openMarks(session); !safe {
 		// With no safe mark it cannot be said only once, so it is said each time.
 		return m.say("relevio: its private marker directory (" + m.marks.dir + ") is missing, is a symlink, or belongs to another user, so context-window reporting is OFF until it is fixed. Tell the user.")
+	}
+	m.toUser = newlyAlone(m.marks, by)
+	if by.Mode == alone.Over && m.marks.once(overMark(by)) {
+		// Here too, because one turn can last for hours.
+		return m.say(strings.TrimSpace(by.Text("over")))
 	}
 	message := m.unreadable(p, session)
 	if message == "" && m.used > 0 {
@@ -116,10 +130,10 @@ func joined(a, b, between string) string {
 
 // say hands over a message and the pending note, or nothing when there is neither.
 func (m *meter) say(message string) error {
-	if message = joined(m.note, message, "\n\n"); message == "" {
+	if message = joined(m.note, message, "\n\n"); message == "" && m.toUser == "" {
 		return nil
 	}
-	return say(m.out, "PostToolUse", message)
+	return sayBoth(m.out, "PostToolUse", message, m.toUser)
 }
 
 // unreadable reads the usage, the model and its window, and returns the notice to give when
@@ -305,8 +319,8 @@ const closedName = "The dated name says this session is CLOSED, so it comes last
 // goodbye is the last step of the close-out. ZCode has no rename command, but
 // its database takes the new title (verified live, 2026-08-26).
 func (m *meter) goodbye() string {
-	if workingAlone(m.host, m.project, m.session) {
-		return strings.TrimSpace(alone.Text("close"))
+	if last := closeAlone(m.host, m.project, m.session); last != "" {
+		return last
 	}
 	if m.host == zcode {
 		return "Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename. " + closedName

@@ -134,7 +134,8 @@ change.
 | 80% (hard, configurable) | The complete close-out checklist, first time it appears: close the agents still running (their work saved and checked, then stopped) and the session's timers and background tasks, or hand over the ones the user wants kept, bring the work to a coherent stopping point (nothing abandoned mid-change), write the handoff while the understanding is still loaded (structure included), run the project's checks, then commit everything and push, hand the user the close-out (on Claude Code two commands, `/rename` plus the kickoff; on ZCode, which has no rename command, the agent changes the title in ZCode's own database and asks you only if that fails). The dated name means closed, so the rename waits until nothing of the session is running and no question of it is pending, and sessions it started are detached first. Explicitly: the free tokens are enough to do it well, no rushing. |
 | 85 / 90 / 95% | Escalating guards: at 85%, close any agent still running before anything else; short answers, no new work, remind the user the window is nearly full. |
 | 99% | Full STOP: do not answer the pending request; warn that one more exchange may fill the window (with compaction off the next message fails as too long; with it turned back on, the conversation is summarized) and wait for explicit confirmation. |
-| End of a turn, only when the session works alone | Nothing, if something of its own is running, or it ended and nothing is left. Otherwise it goes back once: go on with work that can go on, wait with something that will wake it, or put the session away. |
+| End of a turn, only when the session works alone | Nothing, if something of its own is running, or it ended and nothing is left. Otherwise it goes back once: go on with work that can go on, wait with something that will wake it, or put the session away. Once its time is up: put the session away, and start no other. |
+| A tool call, only when the session works alone | The first one shows **you**, with no agent in between, that the mode is on, until when, and how to stop it. The first one after its time is up tells the agent to put the work away. If you ran `relevio-alone.sh stop`, each one ends the turn. |
 | Unknown model | The raw token count on the first tool call and every 100k after, with the reasoning spelled out (relevio refuses to guess a window size). If the window is nearly full the agent tells the user, and the user decides. |
 | Foreign host, session start | Some Claude-compatible harnesses (e.g. Devin) load `.claude/` hooks but send no transcript path, so usage cannot be measured there. The startup core then does NOT promise the report cadence: it says no usage reports will arrive, silence tells you nothing, and never guess a figure. |
 | Foreign host, first tool call | One loud notice, once per session: usage reporting is OFF, no counts or warnings will come, the agent must use its own knowledge of its window to time the handoff and keep the user informed. Never silence: an agent waiting for reports that structurally cannot arrive is the exact failure relevio exists to prevent. |
@@ -185,9 +186,46 @@ leaving. If work is left when it closes, it passes it to a new session and stops
 that one has begun: `relevio-alone.sh status` names, under `IN CHARGE`, the other open
 sessions of the project that work alone.
 
+**It always has a limit.** Say "until 9 in the morning" or "for 3 hours" (`on --until 09:00`,
+`on --for 3h`). If you say nothing it is 12 hours, which covers a night from the evening to the
+next morning; 7 days is the most. A session that takes over keeps the limit of the one before, so
+a chain of them ends when the first would have. When the time is up, relevio stops pushing the
+agent on and tells it, once, to commit, write the handoff, start no other session and close. The
+limit is a time of day kept in `.git/relevio/`, so restarting the computer changes nothing. If its
+clock is set back to before the mode began, the time counts as over. `relevio-alone.sh status` shows
+it, also from a terminal. To get more time once it is running or over, the session has to run `off`
+first, which says that you are there.
+
+**To stop it from outside**, in any terminal, in the project's folder:
+
+```bash
+bash <relevio's scripts>/relevio-alone.sh stop
+```
+
+It stops every session of the project that works alone. Each turn is cut when the command that it
+is running ends, whether the agent wants to or not, and again if a clock wakes it. A command that is
+already running in the background is not killed. The full path is in the notice you see when the
+mode begins. Closing the session's window always works too.
+
 When you write again, the agent turns it off and shows you what it did and the questions
 together. For every session of a project to start this way:
-`git config relevio.alone true`.
+`git config relevio.alone true`. Each one then has 12 hours, or what is left to one that is already
+working alone. A session that starts when that time is over begins a new one, because the setting
+is your standing order.
+
+**What relevio cannot prove.** The agent runs `on`, and relevio cannot check that it was you who
+asked. Claude Code does not say who wrote a message: the hook that sees each one also runs for
+scheduled prompts and for messages from other sessions, with no field that tells them apart, and
+the format of its conversation files is internal ([hooks](https://code.claude.com/docs/en/hooks),
+[sessions](https://code.claude.com/docs/en/sessions), read 2027-01-01). A permission question would
+prove it, and would leave the session waiting all night if you had already gone. So relevio
+reduces the harm instead: the agent is told that only your own message counts, you see a notice that
+does not pass through the agent, there is always a limit, and the mode gives no permission. Planted
+text that convinces the agent can still turn it on, or run `off` and begin again. What stops a harmful
+command is Claude Code's permissions, not this mode.
+
+With nobody to ask, a suspicious request found in what others wrote is not done: the agent writes
+it down for you under "Pending" and goes on with other work.
 
 Limits: Claude Code only (2.1.316 and later were tried). relevio starts no session and
 watches none. It sends the agent back once per turn, so one that insists on stopping
@@ -497,7 +535,8 @@ front of your agent at its next `/kickoff`. Handoffs exist to carry
 instructions (the pending work), so relevio does not treat them as inert data.
 It narrows what that text can do instead:
 
-- **Suspicious requests go to the user.** The core tells the agent to follow a
+- **Suspicious requests go to the user.** When the user is away they are not done, and wait in
+  the handoff. The core tells the agent to follow a
   handoff's pending work as usual, but to quote and ask about anything
   suspicious first: sending data outside the project, running downloaded
   code, changing permissions, hooks or settings, turning off a check, deleting

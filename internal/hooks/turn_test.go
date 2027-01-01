@@ -2,10 +2,12 @@ package hooks
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/compota334/relevio/internal/alone"
 )
@@ -53,7 +55,8 @@ func TestATurnThatWorksAloneNeverGoesQuiet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.Mode, s.Seen = mode, ""
+		now := time.Now().Unix()
+		s.Mode, s.Since, s.Until, s.Seen = mode, now, now+3600, ""
 		if err := s.Save(); err != nil {
 			t.Fatal(err)
 		}
@@ -141,5 +144,82 @@ func TestLookSeesEveryFolder(t *testing.T) {
 	changed("a commit on no branch")
 	if alone.Look(project) != last {
 		t.Error("nothing was done, and it looks different")
+	}
+}
+
+// The mode always ends, by its limit or by the user's hand, and the user sees it begin.
+func TestWorkingAloneEnds(t *testing.T) {
+	project := sandbox(t) + "/project"
+	t.Setenv("RELEVIO_COMPUTER", "off")
+	write(t, project+"/a.txt", "a")
+	if out, err := exec.Command("git", "init", "-q", project).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	now := time.Now().Unix()
+	file := project + "/.git/relevio/alone/s-1"
+	mode := func(since, until int64) { t.Helper(); write(t, file, "on "+num(since)+" "+num(until)+"\n") }
+	call := func(hook func(payload, io.Writer) error, fields string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := hook(parsePayload([]byte(`{"session_id":"s-1","transcript_path":"/t/s-1.jsonl",`+fields+`}`)), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	is := func(name, got, want string) {
+		t.Helper()
+		if want == "" && got != "" || !strings.Contains(got, want) {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+	const tool = `"tool_name":"Bash"`
+	const none = `"background_tasks":[],"session_crons":[]`
+	const clock = `"background_tasks":[],"session_crons":[{"id":"c"}]`
+	const task = `"background_tasks":[{"id":"b"}],"session_crons":[]`
+
+	mode(now-10, now+3600)
+	is("the user sees it begin", call(contextWarn, tool), `"systemMessage": "relevio: this session works alone until`)
+	if got := call(contextWarn, tool); strings.Contains(got, "systemMessage") {
+		t.Errorf("said twice: %q", got)
+	}
+
+	mode(now-7200, now-3600)
+	is("over in the middle of a turn", call(contextWarn, tool), "TIME IS UP")
+	if got := call(contextWarn, tool); strings.Contains(got, "TIME IS UP") {
+		t.Errorf("said twice: %q", got)
+	}
+	is("it knows, and is pushed no more", call(turnEnd, none), "")
+	is("a task of its own ends by itself", call(turnEnd, task), "")
+	is("a clock would wake it for ever", call(turnEnd, clock), "TIME IS UP")
+	mode(now-7200, now-3000)
+	is("over, at the end of a turn with a task", call(turnEnd, task), "TIME IS UP")
+	is("and once", call(turnEnd, task), "")
+
+	// Another session of the project is stopped by the same file.
+	mode(now-10, now+3600)
+	write(t, project+"/.git/relevio/alone-stopped", num(now)+"\n")
+	is("stopped", call(contextWarn, tool), `"continue": false`)
+	is("and it stays so", call(contextWarn, tool), `"continue": false`)
+	is("its subagents too", call(contextWarn, `"agent_id":"x",`+tool), `"continue": false`)
+	is("with a clock left", call(turnEnd, clock), "cancel your clocks")
+	is("with nothing left", call(turnEnd, none), "")
+	write(t, file, "off 0 0\n")
+	if got := call(contextWarn, tool); strings.Contains(got, "continue") {
+		t.Errorf("the user is back, and it is still cut: %q", got)
+	}
+
+	// The tool call asks no git, so it has to find the same folder that git names.
+	side := project + "-side"
+	for _, args := range [][]string{{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"}, {"worktree", "add", "-q", "--detach", side}} {
+		if out, err := exec.Command("git", append([]string{"-C", project}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	write(t, file, "on "+num(now+1)+" "+num(now+3600)+"\n")
+	write(t, side+"/sub/f", "x")
+	for _, dir := range []string{project, side, side + "/sub"} {
+		if got := alone.Glance(dir, "s-1").Mode; got != alone.On {
+			t.Errorf("from %s the mode is %q", dir, got)
+		}
 	}
 }

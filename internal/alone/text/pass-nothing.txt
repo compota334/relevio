@@ -1,0 +1,1 @@
+The time the user gave ended on {until}, so pass nothing on and start no session: what is left, and every question for them, goes under pending in the handoff.

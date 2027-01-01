@@ -3,6 +3,7 @@ package hooks
 import (
 	"encoding/json"
 	"io"
+	"strings"
 
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
@@ -14,6 +15,8 @@ import (
 // something of its own running that will wake it, or after 'relevio-alone.sh end',
 // which checks that its work was put away. It does not try to tell that from here:
 // which files and commits are the session's own, only the agent knows.
+//
+// A session whose time is up is told once to put its work away, and is pushed no more.
 //
 // Any other end is stopped, once per turn, and the agent is told what to do. With a
 // user present it never speaks.
@@ -48,7 +51,21 @@ func turnEnd(p payload, out io.Writer) error {
 			return nil
 		}
 		return sendBack(out, "You put your work away, and something of yours is still there: "+count(tasks, "background task", "background tasks")+" and "+count(clocks, "clock", "clocks")+". Stop them, except a job the user wants running that the handoff names ("+base.HandOver+").")
-	case tasks > 0 || again:
+	case again:
+		return nil
+	case s.Mode == alone.Stopped:
+		if tasks+clocks == 0 {
+			return nil
+		}
+		return sendBack(out, strings.TrimPrefix(strings.TrimSpace(s.Text("stopped")), "relevio: "))
+	case s.Mode == alone.Over:
+		// Once. After that only a clock, which would wake it again for nothing.
+		m, safe := openMarks(s.Session)
+		if first := !safe || m.once(overMark(s)); !first && clocks == 0 {
+			return nil
+		}
+		return sendBack(out, strings.TrimSpace(s.Text("over")))
+	case tasks > 0:
 		return nil
 	case clocks == 0:
 		return sendBack(out, "You are working alone, and this turn leaves nothing of yours running and no clock: nobody would ever wake this session. "+whatNow())
@@ -62,14 +79,47 @@ func turnEnd(p payload, out io.Writer) error {
 	return sendBack(out, "You are working alone, and since the last time your clock woke you nothing changed in the project: no commit, no file. A clock that only waits spends tokens and gets nothing done. If you wait for a session you started and it has not begun by now, leave it proposed for the user and end. Otherwise: "+whatNow())
 }
 
-// workingAlone says whether the user left this session by itself. Only Claude Code
-// tells what a session has running, so the mode exists only there.
+// workingAlone says whether the user left this session by itself, also when its time
+// is up and it has still to put its work away. Only Claude Code tells what a session
+// has running, so the mode exists only there.
 func workingAlone(host, project, session string) bool {
+	return closeAlone(host, project, session) != ""
+}
+
+// closeAlone is how a session that works alone ends, or "" for one that does not.
+func closeAlone(host, project, session string) string {
 	if !isClaude(host) {
-		return false
+		return ""
 	}
 	s, err := alone.Of(project, session)
-	return err == nil && s.Mode == alone.On
+	if err != nil || s.Mode != alone.On && s.Mode != alone.Over {
+		return ""
+	}
+	return strings.TrimSpace(s.Close())
+}
+
+// overMark is the mark that the agent was told that its time is up.
+func overMark(s alone.State) string { return "alone-over-" + num(s.Until) }
+
+// cut ends the turn of a session that the user stopped from a terminal. It does not
+// depend on the agent obeying: the host stops calling the model, and the text stays in
+// the conversation for when it goes on (code.claude.com/docs/en/hooks, 2027-01-01).
+func cut(out io.Writer, s alone.State) error {
+	_, err := out.Write(encode(map[string]any{"continue": false, "stopReason": strings.TrimSpace(s.Text("stopped"))}, "  "))
+	return err
+}
+
+// newlyAlone tells the user, once and with no agent in between, that the mode is on:
+// text that somebody planted may have asked for it.
+func newlyAlone(m marks, s alone.State) string {
+	if s.Mode != alone.On || !m.once("alone-"+num(s.Since)) {
+		return ""
+	}
+	stop := ""
+	if dir := scriptsDir(); dir != "" {
+		stop = ` To stop it from a terminal, in the project's folder: bash "` + dir + `/relevio-alone.sh" stop`
+	}
+	return "relevio: this session works alone until " + s.Limit() + ". If you did not ask for that, say so here." + stop
 }
 
 // whatNow is what a session that would go quiet can do instead.
