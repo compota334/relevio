@@ -57,7 +57,8 @@ what git already knows.
      the user in one line what it left, with the command that reopens it in its
      own code block: that conversation knows more than you can rebuild. It is
      theirs to resume, not yours. With a task, say it and go on, unless the task
-     is that same work. If they do not want it back, run the `--dismiss` line.
+     is that same work. If its window is still open, there is no command: they go
+     to that window. If they do not want it back, run the `--dismiss` line.
    - `RUNNING`: processes that a closed session of this project started and
      nobody is watching. They are yours to look after now. Tell the user in one
      line each. Find out what each one is (the handoff should say; `ps` shows it,

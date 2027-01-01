@@ -2830,16 +2830,20 @@ if [ "$(uname -s)" = Linux ]; then
   err="$( (cd "$d" && bash "$HDR" "$left" 2>&1 >/dev/null) )"
   check "header: the session that closes is told what it leaves running" \
     "$(contains "$err" 'STILL RUNNING'):$(contains "$err" "process $bg, sleep")" "yes:yes"
-  shut() { ( cd "$d" && bash "$HDR" --closed "$left" 2>&1 ); }
+  shut() { ( cd "$d" && CLAUDE_CODE_SESSION_ID="${1-$left}" bash "$HDR" --closed "$left" 2>&1 ); }
   out="$(shut)"; rc=$?
   check "header: the last check does not let it pass" "$rc:$(contains "$out" "process $bg, sleep")" "2:yes"
+  out="$(shut '')"
+  check "header: ... a host that marks no process is not told that all is well" "$(contains "$out" 'NOT CHECKED'):$(contains "$out" 'no process of')" "yes:no"
+  out="$(shut other)"; rc=$?
+  check "header: ... nor is an id that is not its own" "$rc:$(contains "$out" 'nothing was checked')" "2:yes"
   # A closed session often keeps its window: its handoff says that it is closed.
   lc="$(mktemp -d)"; mkdir "$lc/sessions"; printf '{"sessionId":"%s"}' "$left" > "$lc/sessions/$$.json"
   lopn() { block "$(CLAUDE_CONFIG_DIR="$lc" opn "$d")" RUNNING; }
   check "open: ... a session with its window open and no handoff is at work, and is left alone" "$(lopn)" ""
   write_handoff "$d" 2026-09-05_left.md left NICO main none none "closed"
   sedi "s/^Resume: .*/Resume: claude --resume $left/" "$d/docs/handoff/2026-09-05_left.md"
-  check "open: ... and with its handoff written, what it left is named" "$(contains "$(lopn)" "process $bg, sleep")" "yes"
+  check "open: ... and with its handoff written, what it left is named" "$(contains "$(lopn)" "process $bg, sleep"):$(contains "$(lopn)" 'ask them before you stop')" "yes:yes"
   rm -r "$lc" "$d/docs/handoff/2026-09-05_left.md"
   kill $bg; wait $bg 2>/dev/null
   out="$(shut)"; rc=$?

@@ -1,7 +1,7 @@
 relevio-alone.sh: work alone while the user is away.
 
 Usage: relevio-alone.sh on [--for 3h | --until 09:00]|off|status|stop|close|end [--as-is] [session-id]
-  on      this session goes on by itself: a turn may not end with nothing of its own running and its work not handed off.
+  on      this session goes on by itself: a turn ends with a clock that repeats, or with its work handed off.
           Until the time given, or for 12 hours, and 7 days at most. A session that takes over keeps the limit of the one before
   off     the user is back
   status  says which one it is, how to work in it, and which other sessions of the project are working alone. In a terminal, only the last

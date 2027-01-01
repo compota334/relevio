@@ -66,8 +66,12 @@ func warnRunning(id string) {
 // started since the header was made, or its agents did, is seen only now.
 func checkClosed(out *bufio.Writer, id string) error {
 	const others = "Agents, clocks and background tasks that are not processes are seen only with the host's own tools: look there too."
-	if runtime.GOOS != "linux" {
-		out.WriteString("relevio-header: on this system relevio cannot see what a session left running. " + others + "\n")
+	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	if me != "" && me != id {
+		return base.Failf("%s is not this session, which is %s: nothing was checked", base.Printable(id), base.Printable(me))
+	}
+	if me == "" || runtime.GOOS != "linux" { // only Claude Code marks what its commands start
+		out.WriteString("relevio-header: NOT CHECKED, here relevio cannot see what a session left running. " + others + "\n")
 		return nil
 	}
 	lines := runningOf(id)
@@ -86,6 +90,7 @@ func (o *opening) leftRunning() error {
 	live := openSessions(base.ConfigDir())
 	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
 	var failed error
+	open := false
 	lines := runningLines(func(p base.Launched) bool {
 		if p.Session == me || !sessionID.MatchString(p.Session) {
 			return false
@@ -100,10 +105,14 @@ func (o *opening) leftRunning() error {
 		if err != nil {
 			failed = err
 		}
+		open = open || c.vouched != ""
 		return c.vouched != ""
 	})
 	if len(lines) > 0 {
 		o.line("\nRUNNING\n  started by a session that is closed, or that already wrote its handoff, so nobody may be watching:\n%s", strings.Join(lines, "\n"))
+		if open {
+			o.line("  the window of at least one of those sessions is still open, and the user may have gone on working in it: ask them before you stop anything")
+		}
 	}
 	return failed
 }

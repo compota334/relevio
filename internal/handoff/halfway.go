@@ -86,7 +86,7 @@ func (o *opening) stopped() ([]string, error) {
 			from = ", from " + base.Safe(h.folder)
 		}
 		if h.open {
-			add("    its window is still open, and its last answer was cut by an error (the network, a usage limit): to go on, the user writes in that window. Session %s", h.id)
+			add("    its window is still open, and its last answer was cut by an error (the network, a usage limit): to go on, the user writes in that window, and if it works alone its own clock may wake it: do not take its work over without asking. Session %s", h.id)
 		} else {
 			add("    to go on where it stopped%s: claude --resume %s", from, h.id)
 		}
