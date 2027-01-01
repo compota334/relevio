@@ -4,6 +4,7 @@ Usage: relevio-settings.sh [yes|no <name>... [--project] | changed | restore]
   (nothing)           how each one stands, and what it was before
   yes <name>...       apply it, after the user said yes: for all their projects
   no <name>...        do not apply it, and never ask again. If it was applied, what was there before is put back
+  yes <name> no <name>  both answers, in one command
   no ... --project    also take out of this project's .claude/settings.json what relevio 0.33 and older wrote in it. Others may share that file
   changed             only what relevio changed and is still there, one for each line; nothing when there is nothing
   restore             put back all of that, in the user's settings and in this project's. uninstall.sh uses these two

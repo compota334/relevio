@@ -3,9 +3,12 @@ package settings
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -213,15 +216,18 @@ func TestHowAChoiceStands(t *testing.T) {
 		"what the plugin of 0.33 did": {Whole, files{"user": off}, "in force, old"},
 		"only one of the three":       {Whole, files{"user": `{"autoCompactEnabled":false}`}, "pending"},
 		"the installer of 0.33":       {Whole, files{"project": off}, "in force, old"},
-		"told, in another project":    {Whole, files{"record": record(Whole, `{"answer":"found"}`)}, "pending"},
-		"told, in that project":       {Whole, files{"project": off, "record": record(Whole, `{"answer":"found"}`)}, "in force"},
+		"told, in another project":    {Whole, files{"record": record(Whole, `{"answer":"","told":["/elsewhere"]}`)}, "pending"},
+		"told, in that project":       {Whole, files{"project": off, "record": record(Whole, `{"answer":"","told":["PROJECT"]}`)}, "in force"},
+		"... but not in this one":     {Whole, files{"project": off, "record": record(Whole, `{"answer":"","told":["/elsewhere"]}`)}, "in force, old"},
+		"a no, written again by 0.33": {Keep, files{"user": `{"cleanupPeriodDays":36500}`, "record": record(Keep, `{"answer":"no"}`)}, "in force, old"},
+		"a yes, and one key over it":  {Whole, files{"user": off, "record": record(Whole, `{"answer":"yes"}`), "managed": `{"idleCompaction":true}`}, "against idleCompaction"},
 		"on by the organization":      {Whole, files{"user": off, "managed": `{"autoCompactEnabled":true}`}, "managed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			user, project := sandbox(t)
 			at := map[string]string{"user": user, "record": RecordFile(), "project": projectFile(project), "managed": filepath.Dir(filepath.Dir(user)) + "/managed/managed-settings.json"}
 			for which, text := range c.files {
-				put(t, at[which], text)
+				put(t, at[which], strings.ReplaceAll(text, "PROJECT", project))
 			}
 			s := look(t, project, c.choice)
 			var got []string
@@ -231,6 +237,11 @@ func TestHowAChoiceStands(t *testing.T) {
 			}{{s.InForce, "in force"}, {s.Pending, "pending"}, {s.Old, "old"}, {s.Edited, "edited"}, {s.Managed != "", "managed"}} {
 				if f.is {
 					got = append(got, f.name)
+				}
+			}
+			for _, a := range s.Against {
+				if key, file, _ := strings.Cut(a, " in "); s.Answer == Yes && !s.Edited && file == at["managed"] {
+					got = append(got, "against "+key)
 				}
 			}
 			if strings.Join(got, ", ") != c.want {
@@ -280,5 +291,66 @@ func TestManagedFilesOnWindows(t *testing.T) {
 	t.Setenv("RELEVIO_MANAGED_DIR", "")
 	if got := managedFiles()[0]; got != "C:/Program Files/ClaudeCode/managed-settings.json" {
 		t.Error(got)
+	}
+}
+
+// Each answer is a process of its own, as when the agent runs two commands at once.
+func TestTwoAnswersAtOnce(t *testing.T) {
+	if name := os.Getenv("RELEVIO_TEST_ANSWER"); name != "" {
+		err := Change("", func(states []State) error {
+			for _, s := range states {
+				if s.Name == name {
+					return s.Apply()
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	user, _ := sandbox(t)
+	for range 8 {
+		_ = os.Remove(RecordFile())
+		put(t, user, `{"cleanupPeriodDays":90}`)
+		var all []*exec.Cmd
+		for _, c := range []*Choice{Keep, Whole, Keep, Whole} {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestTwoAnswersAtOnce$")
+			cmd.Env = append(os.Environ(), "RELEVIO_TEST_ANSWER="+c.Name)
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			all = append(all, cmd)
+		}
+		for _, cmd := range all {
+			if err := cmd.Wait(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		keep, whole := look(t, "", Keep), look(t, "", Whole)
+		if keep.Answer != Yes || whole.Answer != Yes || keep.DaysBefore() != 90 || len(whole.changed) != 3 {
+			t.Fatalf("an answer or an earlier value was lost: %s", get(RecordFile()))
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Dir(user) + "/.relevio*"); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+func TestALockThatIsNotGivenBack(t *testing.T) {
+	user, project := sandbox(t)
+	was := lockWait
+	lockWait = 50 * time.Millisecond
+	t.Cleanup(func() { lockWait = was })
+	lock := filepath.Dir(user) + "/relevio.lock"
+	none := func([]State) error { return nil }
+	put(t, lock+"/pid", "999999999")
+	if err := Change(project, none); err != nil {
+		t.Errorf("the lock of a dead process: %v", err)
+	}
+	put(t, lock+"/pid", strconv.Itoa(os.Getpid()))
+	if err := Change(project, none); err == nil || !strings.Contains(err.Error(), "another relevio") {
+		t.Errorf("the lock of a live one: %v", err)
 	}
 }

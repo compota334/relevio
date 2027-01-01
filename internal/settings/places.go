@@ -14,14 +14,20 @@ type Place struct {
 	File string
 }
 
+// Read reads it, and refuses what a repository may have put in the place of its own.
+func (p Place) Read() ([]byte, error) {
+	return base.ReadSettings(p.File, p.Name != "project" && p.Name != "local")
+}
+
 // Places are all of them, the one that wins last. The legacy file has only
 // autoCompactEnabled.
 func Places(project string) []Place {
 	places := []Place{
 		{"legacy", base.EnvPath("CLAUDE_CONFIG_DIR", base.HomeDir()) + "/.claude.json"},
 		{"user", userFile()},
-		{"project", projectFile(project)},
-		{"local", project + "/.claude/settings.local.json"},
+	}
+	if project != "" {
+		places = append(places, Place{"project", projectFile(project)}, Place{"local", project + "/.claude/settings.local.json"})
 	}
 	for _, f := range managedFiles() {
 		places = append(places, Place{"managed", f})

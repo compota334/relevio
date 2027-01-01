@@ -13,6 +13,7 @@ import (
 	"github.com/compota334/relevio/internal/base"
 	"github.com/compota334/relevio/internal/handoff"
 	"github.com/compota334/relevio/internal/machine"
+	"github.com/compota334/relevio/internal/settings"
 	"github.com/compota334/relevio/internal/welcome"
 )
 
@@ -155,7 +156,8 @@ func (o *opening) core(first, where, subagent string) error {
 	hello := ""
 	// "claude -p" has nobody reading: the news would be used up unseen.
 	if o.scripts != "" && leaving != away && os.Getenv("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli" {
-		if kind, _ := welcome.Due(o.project); kind != welcome.Nothing {
+		kind, _ := welcome.Due(o.project)
+		if kind != welcome.Nothing || isClaude(o.host) && base.PersonAt(os.Getenv("CLAUDE_CODE_ENTRYPOINT")) && settings.News(o.project) {
 			hello = "FIRST: run relevio-welcome.sh --due and show the user what it prints."
 		}
 	}

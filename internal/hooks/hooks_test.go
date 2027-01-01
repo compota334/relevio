@@ -215,7 +215,7 @@ func TestLastAnswerAcrossPieces(t *testing.T) {
 	for _, after := range []int{0, 10, firstPiece - len(line), firstPiece, 5 * firstPiece} {
 		file := filepath.Join(t.TempDir(), "t.jsonl")
 		write(t, file, line+"\n"+strings.Repeat("x", after)+"\n")
-		if used, model, err := lastAnswer(file); used != 7 || model != "claude-opus-5-6" || err != nil {
+		if used, model, _, err := lastAnswer(file); used != 7 || model != "claude-opus-5-6" || err != nil {
 			t.Errorf("with %d bytes after it: %d, %q, %v", after, used, model, err)
 		}
 	}
@@ -242,9 +242,10 @@ func TestMeterSpeaksOncePerBand(t *testing.T) {
 // has to be asked for before one comes, and the texts have to be true.
 func TestTheHandoffComesBeforeTheSummary(t *testing.T) {
 	dir := sandbox(t)
+	version := "2.1.354"
 	say := func(session string, used int) string {
 		t.Helper()
-		write(t, dir+"/t.jsonl", `{"type":"assistant","message":{"model":"claude-opus-5-6","usage":{"input_tokens":`+strconv.Itoa(used)+`}}}`+"\n")
+		write(t, dir+"/t.jsonl", `{"type":"assistant","version":"`+version+`","message":{"model":"claude-opus-5-6","usage":{"input_tokens":`+strconv.Itoa(used)+`}}}`+"\n")
 		var out bytes.Buffer
 		if err := contextWarn(parsePayload([]byte(`{"session_id":"`+session+`","transcript_path":"`+dir+`/t.jsonl"}`)), &out); err != nil {
 			t.Fatal(err)
@@ -274,6 +275,16 @@ func TestTheHandoffComesBeforeTheSummary(t *testing.T) {
 	}
 	has(say("a", 405_000), "the window of this conversation is larger", "of 1000000 tokens")
 	has(say("a", 810_000), "81% of your context window used", "Time to close the session")
+
+	// A Claude Code that does not know the model gives it 200k, and summarizes sooner.
+	version = "2.1.316"
+	has(say("old", 50_000), "may not know this model", "of 200000 tokens")
+	has(say("old", 161_000), "Time to close the session")
+	has(say("old", 205_000), "No summary came at 200000", "of 400000 tokens")
+	has(say("old", 325_000), "Time to close the session")
+	version = ""
+	has(say("no-version", 50_000), "of 200000 tokens")
+	version = "2.1.354"
 
 	// Only who asked for no summaries hears that something else turns them on.
 	for _, answer := range []struct{ said, user, want string }{

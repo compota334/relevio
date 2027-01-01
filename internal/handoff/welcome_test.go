@@ -21,7 +21,7 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	for name, value := range map[string]string{
 		"XDG_CACHE_HOME": filepath.Join(dir, "cache"), "RELEVIO_HOME": filepath.Join(dir, "archive"),
 		"CLAUDE_CONFIG_DIR": filepath.Join(dir, "cfg"), "CLAUDE_CODE_SESSION_ID": "s-1", "GIT_CONFIG_GLOBAL": os.DevNull,
-		"HOME": dir, "USERPROFILE": dir, "RELEVIO_MANAGED_DIR": filepath.Join(dir, "managed"), "DISABLE_COMPACT": "", "DISABLE_AUTO_COMPACT": "", "CLAUDE_CODE_ENTRYPOINT": "",
+		"HOME": dir, "USERPROFILE": dir, "RELEVIO_MANAGED_DIR": filepath.Join(dir, "managed"), "DISABLE_COMPACT": "", "DISABLE_AUTO_COMPACT": "", "CLAUDE_CODE_ENTRYPOINT": "cli", "CLAUDE_PROJECT_DIR": "",
 	} {
 		t.Setenv(name, value)
 	}
@@ -62,8 +62,9 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	git("init", "-qb", "main", project)
 	t.Chdir(project)
 
+	put(".git/relevio/sessions/s-1", "")
 	first := show("--due")
-	has(first, "TWO QUESTIONS", "deletes the terminal's after 30 days", "relevio-settings.sh yes|no")
+	has(first, "TWO QUESTIONS", "the ones over 30 days old", "go on in a new conversation", "relevio-settings.sh yes|no")
 	has(first, "Your work goes from one session to the next", "✅ Handing over", "○  Encrypted copy   off: nothing is encrypted yet", "relevio-state.sh init", "○  Working alone", "○  Team mode")
 	has(show("--due"), "Say nothing about it")
 	if again := show(); again != first {
@@ -83,7 +84,7 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	if _, err := set("yes", "keep-conversations"); err == nil || strings.Contains(show(), "QUESTION") {
 		t.Error("a session with nobody there decides for the user")
 	}
-	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "")
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
 	git("config", "relevio.alone", "true")
 	if _, err := set("no", "keep-conversations"); err == nil || strings.Contains(show(), "QUESTION") {
 		t.Error("a session that works alone decides for the user")
@@ -106,7 +107,7 @@ func TestTheWelcomeSaysWhatIsOn(t *testing.T) {
 	if _, err := set("no", "no-summaries"); err != nil {
 		t.Fatal(err)
 	}
-	has(show(), "ONE QUESTION", "Keep your conversations?", "○  Summaries", "Claude Code summarizes a long conversation on its own")
+	has(show(), "ONE QUESTION", "Keep your conversations with Claude?", "○  Summaries", "Claude Code summarizes a long conversation on its own")
 	if _, err := set("yes", "keep-conversations"); err != nil {
 		t.Fatal(err)
 	}

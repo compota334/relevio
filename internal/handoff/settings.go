@@ -7,46 +7,33 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
 	"github.com/compota334/relevio/internal/settings"
 )
-
-// nobodyThere: "claude -p" has nobody to answer, and neither has a session that works alone.
-func nobodyThere() bool {
-	if os.Getenv("CLAUDE_CODE_ENTRYPOINT") == "sdk-cli" {
-		return true
-	}
-	session := os.Getenv("CLAUDE_CODE_SESSION_ID")
-	if session == "" {
-		return false
-	}
-	s, err := alone.Of(".", session)
-	// Its time is over, and the user is still not back.
-	return err == nil && (s.Mode == alone.On || s.Mode == alone.Over)
-}
 
 // runSettings shows, applies and undoes what relevio changes in Claude Code's settings.
 func runSettings(out *bufio.Writer, args []string) error {
 	const usage = "usage: relevio-settings.sh [yes|no keep-conversations|no-summaries ... [--project] | changed | restore]"
 	do, inProject := "", false
-	var names []string
+	asked := false
+	answers := map[string]string{} // by the name of the choice
 	for i, a := range args {
 		switch {
 		case a == "-h" || a == "--help":
 			return errHelp
-		case i == 0 && (a == settings.Yes || a == settings.No || a == "changed" || a == "restore"):
+		case (a == settings.Yes || a == settings.No) && (i == 0 || asked):
+			do, asked = a, true
+		case i == 0 && (a == "changed" || a == "restore"):
 			do = a
-		case do == settings.No && a == "--project":
+		case asked && a == "--project":
 			inProject = true
-		case (do == settings.Yes || do == settings.No) && slices.ContainsFunc(settings.Choices, func(c *settings.Choice) bool { return c.Name == a }):
-			names = append(names, a)
+		case asked && answers[a] == "" && slices.ContainsFunc(settings.Choices, func(c *settings.Choice) bool { return c.Name == a }):
+			answers[a] = do
 		default:
 			return base.Failf("unknown argument: %s (%s)", base.Printable(a), usage)
 		}
 	}
-	asked := do == settings.Yes || do == settings.No
-	if asked && len(names) == 0 {
+	if asked && len(answers) == 0 {
 		return base.Failf("say which one (%s)", usage)
 	}
 	// Settings are the user's, and can be changed from anywhere.
@@ -54,49 +41,79 @@ func runSettings(out *bufio.Writer, args []string) error {
 	if inProject && project == "" {
 		return base.Failf("--project is about the project of the current folder, and this one is not in a git repository.")
 	}
-	if do != "" && do != "changed" && nobodyThere() {
-		return base.Failf("nobody is here to decide it, so nothing was changed: these are the user's settings. Write it down for them, or let them run this in their own terminal.")
-	}
-	states, err := settings.Look(project)
-	if err != nil {
-		return err
-	}
-	for _, s := range states {
-		switch {
-		case do == "changed":
+	if do == "" || do == "changed" {
+		states, err := settings.Look(project)
+		if err != nil {
+			return err
+		}
+		for _, s := range states {
+			if do == "" {
+				describe(out, s, project)
+				continue
+			}
 			for _, line := range s.Set() {
 				fmt.Fprintf(out, "%s\n", line)
 			}
 			if s.InProject() {
 				fmt.Fprintf(out, "%s: in %s, set by relevio 0.33 or older\n", s.Name, projectSettings)
 			}
-		case do == "":
-			describe(out, s, project)
-		case do == "restore":
+		}
+		if do == "" {
+			out.WriteString("To change one, once the user said so: relevio-settings.sh yes|no <name>. It counts for all their projects on this computer.\n")
+		}
+		return nil
+	}
+	if why := nobodyThere(); why != "" {
+		return base.Failf("%s, so nothing was changed: these are the user's settings. Write it down for them, or let them run this in a terminal of their own.", why)
+	}
+	return settings.Change(project, func(states []settings.State) error {
+		for _, s := range states {
+			var err error
+			switch {
+			case answers[s.Name] == settings.Yes:
+				err = apply(out, s, project)
+			case answers[s.Name] == settings.No:
+				err = undo(out, s, project, inProject)
+			case do != "restore": // it was not answered
 			// What relevio never changed stays undecided: nobody said no to it.
-			if len(s.Set()) > 0 {
+			case len(s.Set()) > 0:
 				err = undo(out, s, project, true)
-			} else if s.InProject() {
+			case s.InProject():
 				err = undoInProject(out, s, project)
 			}
 			if err != nil {
 				return err
 			}
-		case !slices.Contains(names, s.Name):
-		case do == settings.Yes:
-			if err := s.Apply(); err != nil {
-				return fmt.Errorf("%w\nTo do it without relevio, the user writes this in settings.json, in Claude Code's folder: %s", err, s.ByHand())
-			}
-			fmt.Fprintf(out, "%s: done, for all the user's projects. %s It counts for the sessions that start from now on. To undo it: relevio-settings.sh no %s\n", s.Name, meaning(s.Choice, true, project), s.Name)
-		default:
-			if err := undo(out, s, project, inProject); err != nil {
-				return err
-			}
+		}
+		return nil
+	})
+}
+
+// again is how a choice stands after it was changed.
+func again(s settings.State, project string) (settings.State, error) {
+	states, err := settings.Look(project)
+	for _, n := range states {
+		if n.Choice == s.Choice {
+			return n, nil
 		}
 	}
-	if do == "" {
-		out.WriteString("To change one, once the user said so: relevio-settings.sh yes|no <name>. It counts for all their projects on this computer.\n")
+	return s, err
+}
+
+func apply(out *bufio.Writer, s settings.State, project string) error {
+	if err := s.Apply(); err != nil {
+		return fmt.Errorf("%w\nTo do it without relevio, the user writes this in settings.json, in Claude Code's folder: %s", err, s.ByHand())
 	}
+	n, err := again(s, project)
+	if err != nil {
+		return err
+	}
+	if n.InForce {
+		fmt.Fprintf(out, "%s: done, for all the user's projects.", s.Name)
+	} else {
+		fmt.Fprintf(out, "%s: ⚠️ written in the user's settings, but NOT so here, because another file wins over them (%s). Tell the user. Where no file says otherwise, it is done.", s.Name, strings.Join(n.Against, ", "))
+	}
+	fmt.Fprintf(out, " %s It counts for the sessions that start from now on. To undo it: relevio-settings.sh no %s\n", meaning(n, project), s.Name)
 	return nil
 }
 
@@ -120,18 +137,13 @@ func undo(out *bufio.Writer, s settings.State, project string, inProject bool) e
 			return err
 		}
 	}
-	now, err := settings.Look(project)
+	n, err := again(s, project)
 	if err != nil {
 		return err
 	}
-	for _, n := range now {
-		if n.Choice != s.Choice {
-			continue
-		}
-		fmt.Fprintf(out, " %s", meaning(n.Choice, n.InForce, project))
-		if n.InProject() {
-			fmt.Fprintf(out, " In this project that comes from its %s, where relevio 0.33 or older wrote it, and the team may share it. To take it out of there: relevio-settings.sh no %s --project", projectSettings, s.Name)
-		}
+	fmt.Fprintf(out, " %s", meaning(n, project))
+	if n.InProject() {
+		fmt.Fprintf(out, " In this project that comes from its %s, where relevio 0.33 or older wrote it, and the team may share it. To take it out of there: relevio-settings.sh no %s --project", projectSettings, s.Name)
 	}
 	out.WriteString("\n")
 	return nil
@@ -145,20 +157,22 @@ func undoInProject(out *bufio.Writer, s settings.State, project string) error {
 	return nil
 }
 
-// meaning is what a choice does to the user, as it is or as it would be.
-func meaning(c *settings.Choice, inForce bool, project string) string {
+// meaning is what the user has, as it is now.
+func meaning(s settings.State, project string) string {
 	switch {
-	case c == settings.Whole && settings.SummariesDisabled():
+	case s.Choice == settings.Whole && settings.SummariesDisabled():
 		return "Claude Code does not summarize a conversation on its own, because a variable of this environment says so (DISABLE_COMPACT or DISABLE_AUTO_COMPACT), whatever the settings say."
-	case c == settings.Whole && inForce:
+	case s.Choice == settings.Whole && s.InForce:
 		return "Claude Code does not summarize a conversation on its own: a full one stops, and relevio asks for a handoff before that."
-	case c == settings.Whole:
+	case s.Choice == settings.Whole && len(s.Against) == 1 && !strings.HasPrefix(s.Against[0], "auto"):
+		return "Claude Code still summarizes a conversation on its own in one case: " + s.Against[0] + "."
+	case s.Choice == settings.Whole:
 		return "Claude Code replaces a long conversation with a summary, on its own."
-	case inForce:
+	case s.InForce:
 		return "Claude Code does not delete old conversations."
 	}
 	days := settings.Days(project)
-	text := fmt.Sprintf("Claude Code deletes the terminal's conversations that are over %d days old, when it starts.", days)
+	text := fmt.Sprintf("When it starts, Claude Code deletes the conversations that are over %d days old. Only the ones of its desktop app stay.", days)
 	if n := settings.Older(days); n > 0 {
 		text += fmt.Sprintf(" ⚠️ %d on this computer are older: to save them, copy %s/projects before the next start.", n, base.ConfigDir())
 	}
@@ -176,8 +190,10 @@ func describe(out *bufio.Writer, s settings.State, project string) {
 		said = "decided by the organization, in " + s.Managed
 	} else if s.Edited {
 		said += ", and it was changed by hand since: relevio leaves it"
+	} else if saidNo(s) {
+		said += ", but it is set here"
 	}
-	fmt.Fprintf(out, "%s: %s\n  now: %s\n", s.Name, said, meaning(s.Choice, s.InForce, project))
+	fmt.Fprintf(out, "%s: %s\n  now: %s\n", s.Name, said, meaning(s, project))
 	for _, line := range s.Set() {
 		fmt.Fprintf(out, "  set by relevio: %s\n", line)
 	}
@@ -190,6 +206,11 @@ func describe(out *bufio.Writer, s settings.State, project string) {
 	if s.InProject() {
 		fmt.Fprintf(out, "  in this project: set in its %s by relevio 0.33 or older. To undo it there: relevio-settings.sh no %s --project\n", projectSettings, s.Name)
 	}
+}
+
+// saidNo: it is as the user did not want it. A relevio 0.33 may have written it again.
+func saidNo(s settings.State) bool {
+	return s.Answer == settings.No && s.InForce && s.Managed == "" && !(s.Choice == settings.Whole && settings.SummariesDisabled())
 }
 
 // decisions is the part of the welcome about Claude Code's settings.
@@ -207,7 +228,7 @@ func (r *repo) toDecide() (d decisions, err error) {
 	if err != nil {
 		return d, err
 	}
-	nobody := nobodyThere()
+	nobody := nobodyThere() != ""
 	for _, s := range states {
 		switch {
 		case s.Old && !nobody:
@@ -239,6 +260,9 @@ func settingLine(s settings.State, project string) string {
 	if s.Edited {
 		text += ", as you set it by hand"
 	}
+	if saidNo(s) {
+		sign, text = "⚠️", "you said no, but it is set here: "+text
+	}
 	return fmt.Sprintf("  %s %-16s %s. To change it say %q", sign, name, text, undo)
 }
 
@@ -246,10 +270,14 @@ func (d decisions) write(out *bufio.Writer, project string) {
 	if len(d.old) > 0 {
 		out.WriteString("\n  ALREADY SET IN CLAUDE CODE. relevio did it before without asking you, unless it was you. It stays if you say nothing\n")
 		for _, s := range d.old {
+			no := ""
+			if s.Answer == settings.No {
+				no = "⚠️ You said no, but it is set here: an older relevio may have done it again. "
+			}
 			if s.Choice == settings.Keep {
-				out.WriteString("  · Your conversations are kept: Claude Code does not delete them after 30 days.\n    To undo it say \"let Claude Code delete old conversations\"\n")
+				fmt.Fprintf(out, "  · %sYour conversations are kept: Claude Code does not delete them by age.\n    To undo it say \"let Claude Code delete old conversations\"\n", no)
 			} else {
-				out.WriteString("  · No automatic summaries: a full conversation stops. To undo it say \"turn automatic summaries back on\"\n")
+				fmt.Fprintf(out, "  · %sNo automatic summaries: a full conversation stops. To undo it say \"turn automatic summaries back on\"\n", no)
 			}
 		}
 	}
@@ -263,13 +291,16 @@ func (d decisions) write(out *bufio.Writer, project string) {
 	fmt.Fprintf(out, "\n  %s. It is for all your projects, and nothing changes until you answer\n", title)
 	for i, s := range d.ask {
 		if s.Choice == settings.Keep {
-			fmt.Fprintf(out, `  %d. Keep your conversations? Claude Code deletes the terminal's after %d days.
-     Yes (advised): you can reopen an old one, and they take up disk.  No: they go on being deleted
+			fmt.Fprintf(out, `  %d. Keep your conversations with Claude? Claude Code deletes, with no notice, the ones over %d days old.
+     Only the ones of its desktop app stay.
+     Yes (advised): you can open an old one again. They take up disk.  No: they go on being deleted
 `, i+1, settings.Days(project))
 		} else {
-			fmt.Fprintf(out, `  %d. Turn off automatic summaries? Claude Code replaces a long conversation with a summary.
-     Yes (advised): no detail is lost, but a full conversation stops: relevio asks for a handoff before.
-     No: it never stops, and it loses detail each time
+			fmt.Fprintf(out, `  %d. Keep every detail of a long conversation? When one gets too long, Claude Code replaces it with a summary.
+     Yes (advised): no more of those summaries. When it is nearly full relevio asks Claude to write down, in a
+     file of your project, what was done and what is left. You go on in a new conversation, which reads that file.
+     The full one stops there, and you can open it to read it.
+     No: the same conversation goes on, and Claude forgets details at each summary
 `, i+1)
 		}
 	}
