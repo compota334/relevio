@@ -22,6 +22,8 @@ COLS, ROWS = 110, 34
 # with them the child turns transcript saving off and says so on screen.
 PARENT_MARKERS = ("CLAUDE_CODE_CHILD_SESSION", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID",
                   "CLAUDE_CODE_HOST_SESSION_ID", "CLAUDE_PID")
+# With a key in the environment the session is paid by use, and its first screen says so.
+KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
 
 if len(sys.argv) != 4:
     sys.exit("usage: record.py <project dir> <out.cast> <prompt>")
@@ -30,7 +32,7 @@ cwd, out, prompt = sys.argv[1:]
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(cwd)
-    for k in PARENT_MARKERS:
+    for k in PARENT_MARKERS + KEYS:
         os.environ.pop(k, None)
     os.environ["TERM"] = "xterm-256color"
     os.environ["COLORTERM"] = "truecolor"

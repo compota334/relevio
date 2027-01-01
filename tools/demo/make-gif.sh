@@ -30,12 +30,12 @@ trap 'rm -rf "$work"' EXIT
 bash "$here/demo-project.sh" "$repo" "$project"
 python3 "$here/record.py" "$project" "$work/demo.cast" "/kickoff do the first pending item. Reply in English, short"
 "$venv/bin/python" "$here/render.py" "$work/demo.cast" "$work/frames"
-# 8 frames per second, 800 px wide and 48 colors keep it near 1.4 MB: the
-# plugin copies the whole repository on every install.
+# 8 frames per second, 800 px wide and 64 colors keep the GIF small: the plugin
+# copies the whole repository on every install.
 (cd "$work/frames" && ffmpeg -v error -y -f concat -safe 0 -i list.txt \
-  -vf "fps=8,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=48:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
-  -loop 0 "$repo/docs/assets/demo.gif")
-# The website shows the same recording as a video: about a quarter of the GIF.
-ffmpeg -v error -y -i "$repo/docs/assets/demo.gif" -movflags +faststart -pix_fmt yuv420p \
-  -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 28 -preset veryslow "$repo/docs/assets/demo.mp4"
+  -vf "fps=8,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+  -loop 0 "$repo/docs/assets/demo.gif"
+# The website's video comes from the same pictures and not from the GIF, which has few colors and half the size.
+ffmpeg -v error -y -f concat -safe 0 -i list.txt -movflags +faststart -pix_fmt yuv420p \
+  -vf "fps=12,scale=1600:-2:flags=lanczos" -c:v libx264 -crf 24 -preset veryslow -tune animation "$repo/docs/assets/demo.mp4")
 echo "make-gif: wrote docs/assets/demo.gif ($(du -h "$repo/docs/assets/demo.gif" | cut -f1)) and demo.mp4 ($(du -h "$repo/docs/assets/demo.mp4" | cut -f1)). Look at them before committing: they show whatever the session printed."

@@ -5,9 +5,11 @@ render.py <in.cast> <outdir>
 
 The recording is cut at the first pause of IDLE_CUT seconds (the end of the
 agent's answer, before record.py types /exit). Shorter pauses are capped at
-MAXGAP so the GIF does not sit still. Used by make-gif.sh.
+MAXGAP so the GIF does not sit still. The screen is inside a window with relevio's
+colors and its logo, drawn from the same file as everywhere else, and at twice the
+size, so that the video is sharp. Used by make-gif.sh.
 """
-import json, os, sys
+import json, math, os, re, sys
 import pyte
 from PIL import Image, ImageDraw, ImageFont
 from fontTools.ttLib import TTFont
@@ -17,8 +19,10 @@ IDLE_CUT = 8
 FPS_MIN_STEP = 1 / 12
 MAXGAP = 0.9
 HOLD_END = 5.0
-SIZE = 15
-PAD = 18
+SIZE = 30
+PAD = 36      # inside the window
+MARGIN = 40   # around it
+BAR = 92      # the top of the window, with the logo
 
 with open(src) as f:
     lines = f.read().splitlines()
@@ -63,18 +67,93 @@ def pick(ch, isbold):
         if o in cm:
             return f
     return None
-lh = SIZE + 5
-BG = (13, 17, 23)
-FG = (201, 209, 217)
+lh = SIZE * 4 // 3
+# relevio's dark theme: internal/handoff/panel.go has the colors.
+GROUND, LINE, INK, ACCENT = (21, 19, 15), (59, 53, 39), (243, 237, 226), (245, 158, 11)
+BG = (28, 26, 20)
+FG = (225, 218, 205)
 NAMED = {
-    "black": (72, 79, 88), "red": (255, 123, 114), "green": (63, 185, 80),
-    "brown": (210, 153, 34), "yellow": (210, 153, 34), "blue": (88, 166, 255),
-    "magenta": (188, 140, 255), "cyan": (57, 197, 207), "white": (177, 186, 196),
-    "brightblack": (110, 118, 129), "brightred": (255, 161, 152),
-    "brightgreen": (86, 211, 100), "brightyellow": (227, 179, 65),
-    "brightblue": (121, 192, 255), "brightmagenta": (210, 168, 255),
-    "brightcyan": (86, 212, 221), "brightwhite": (240, 246, 252),
+    "black": (74, 68, 54), "red": (242, 128, 108), "green": (148, 190, 120),
+    "brown": (252, 217, 138), "yellow": (252, 217, 138), "blue": (240, 180, 90),
+    "magenta": (214, 168, 190), "cyan": (176, 200, 180), "white": (217, 210, 197),
+    "brightblack": (163, 156, 140), "brightred": (250, 160, 140),
+    "brightgreen": (172, 212, 142), "brightyellow": (255, 228, 160),
+    "brightblue": (255, 200, 120), "brightmagenta": (230, 190, 208),
+    "brightcyan": (200, 222, 204), "brightwhite": (243, 237, 226),
 }
+LOGO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "internal", "handoff", "text", "logo.svg")
+
+
+def points(d):
+    """The lines of an SVG path, for the few commands that the logo has."""
+    lines, at = [], (0, 0)
+    for cmd, args in re.findall(r"([MHVLCA])([^MHVLCA]*)", d):
+        n = [float(x) for x in re.findall(r"-?[0-9.]+", args)]
+        if cmd == "M":
+            lines.append([(n[0], n[1])])
+        elif cmd in "HVL":
+            lines[-1].append((n[0], at[1]) if cmd == "H" else (at[0], n[0]) if cmd == "V" else (n[0], n[1]))
+            lines[-1] += [(n[k], n[k + 1]) for k in range(2, len(n), 2)]
+        elif cmd == "C":
+            p = [at] + [(n[k], n[k + 1]) for k in (0, 2, 4)]
+            for t in (k / 20 for k in range(1, 21)):
+                w = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3)
+                lines[-1].append(tuple(sum(a * q[c] for a, q in zip(w, p)) for c in (0, 1)))
+        else:  # the long way round a circle, as in the letter e
+            radius, end = n[0], (n[5], n[6])
+            mid, half = ((at[0] + end[0]) / 2, (at[1] + end[1]) / 2), math.dist(at, end) / 2
+            off = math.sqrt(radius ** 2 - half ** 2) / (2 * half)
+            center = (mid[0] + (at[1] - end[1]) * off, mid[1] + (end[0] - at[0]) * off)
+            a, b = (math.atan2(p[1] - center[1], p[0] - center[0]) for p in (at, end))
+            turn = (a - b) % (2 * math.pi)
+            lines[-1] += [(center[0] + radius * math.cos(a - turn * k / 60), center[1] + radius * math.sin(a - turn * k / 60)) for k in range(1, 61)]
+        at = lines[-1][-1]
+    return lines
+
+
+def logo(height):
+    with open(LOGO, encoding="utf-8") as f:
+        svg = f.read()
+    k = height * 4 / 68  # drawn large and made small: PIL's lines have no soft edges
+    im = Image.new("RGB", (round(282 * k), round(68 * k)), BG)
+    pen = ImageDraw.Draw(im)
+    place = lambda p: ((p[0] - 4) * k, (p[1] - 6) * k)
+
+    def dot(p, radius, fill):
+        x, y = place(p)
+        pen.ellipse([x - radius * k, y - radius * k, x + radius * k, y + radius * k], fill=fill)
+    for tag in re.findall(r"<(?:path|circle)[^>]*>", svg):
+        ink = ACCENT if "{accent}" in tag else INK
+        if tag.startswith("<path"):
+            for line in points(re.search(r' d="([^"]+)"', tag).group(1)):
+                pen.line([place(p) for p in line], fill=ink, width=round(8 * k), joint="curve")
+                for p in (line[0], line[-1]):
+                    dot(p, 4, ink)
+        else:
+            cx, cy, radius = (float(re.search(r' %s="([0-9.]+)"' % a, tag).group(1)) for a in ("cx", "cy", "r"))
+            if 'fill="none"' in tag:
+                dot((cx, cy), radius + 4, ink)
+                dot((cx, cy), radius - 4, BG)
+            else:
+                dot((cx, cy), radius, ink)
+    return im.resize((round(im.width / 4), round(im.height / 4)), Image.LANCZOS)
+
+
+def frame():
+    """What is around the screen, the same in every picture."""
+    w, h = W * cw + 2 * (PAD + MARGIN), H * lh + 2 * (PAD + MARGIN) + BAR
+    img = Image.new("RGB", (w, h), GROUND)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([MARGIN, MARGIN, w - MARGIN, h - MARGIN], radius=28, fill=BG, outline=LINE, width=3)
+    d.line([MARGIN, MARGIN + BAR, w - MARGIN, MARGIN + BAR], fill=LINE, width=3)
+    mark = logo(44)
+    img.paste(mark, (MARGIN + PAD, MARGIN + (BAR - mark.height) // 2))
+    return img
+
+
+# Drawn and not written: a font leaves a gap between two lines, and a box is then broken.
+SIDES = {"│": "ud", "─": "lr", "╭": "dr", "╮": "dl", "╰": "ur", "╯": "ul", "├": "udr", "└": "ur", "┌": "dr", "┐": "dl", "┘": "ul", "┤": "udl"}
+BLOCKS = {"█": (0, 0, 1, 1), "▀": (0, 0, 1, .5), "▄": (0, .5, 1, 1), "▌": (0, 0, .5, 1), "▐": (.5, 0, 1, 1)}
 
 
 def color(c, default):
@@ -88,7 +167,7 @@ def color(c, default):
 
 
 def draw(screen):
-    img = Image.new("RGB", (W * cw + 2 * PAD, H * lh + 2 * PAD), BG)
+    img = FRAME.copy()
     d = ImageDraw.Draw(img)
     for y in range(H):
         row = screen.buffer[y]
@@ -97,7 +176,7 @@ def draw(screen):
             fg, bg = color(ch.fg, FG), color(ch.bg, BG)
             if ch.reverse:
                 fg, bg = bg, fg
-            px, py = PAD + x * cw, PAD + y * lh
+            px, py = MARGIN + PAD + x * cw, MARGIN + BAR + PAD + y * lh
             if bg != BG:
                 d.rectangle([px, py, px + cw - 1, py + lh - 1], fill=bg)
             data = ch.data.replace("\ufe0f", "")
@@ -105,9 +184,20 @@ def draw(screen):
                 continue
             if ch.italics:  # SGR 2 (faint), see DimScreen
                 fg = tuple((a + b) // 2 for a, b in zip(fg, BG))
+            if data in BLOCKS:
+                a, b, c, e = BLOCKS[data]
+                d.rectangle([px + a * cw, py + b * lh, px + c * cw - 1, py + e * lh - 1], fill=fg)
+                continue
+            if data in SIDES:
+                mx, my = px + cw // 2, py + lh // 2
+                for side in SIDES[data]:
+                    box = {"u": (mx, py, mx + 1, my + 1), "d": (mx, my, mx + 1, py + lh - 1),
+                           "l": (px, my, mx + 1, my + 1), "r": (mx, my, px + cw - 1, my + 1)}[side]
+                    d.rectangle(box, fill=fg)
+                continue
             f = pick(data[0], ch.bold)
             if f is not None:
-                d.text((px, py + 2), data, font=f, fill=fg)
+                d.text((px, py + 3), data, font=f, fill=fg)
             elif ord(data[0]) in EMOJI_CMAP:
                 e = emoji_img(data[0])
                 img.paste(e, (px, py + 3), e)
@@ -115,6 +205,7 @@ def draw(screen):
 
 
 os.makedirs(outdir, exist_ok=True)
+FRAME = frame()
 
 
 class DimScreen(pyte.Screen):
