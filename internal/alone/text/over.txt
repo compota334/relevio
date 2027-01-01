@@ -1,4 +1,5 @@
-relevio-alone: TIME IS UP. The user left you working alone until {until}, and that has passed.
+relevio-alone: TIME IS UP. The user left you working alone until {until}. That has passed, or the
+computer's clock was set back and can no longer measure it.
 
 Begin nothing new, and start no other session. Bring what you have in hand to a point that can be left, commit it, and
 stop your agents, background tasks and clocks. Then put this session away: the user allowed it by leaving, so this

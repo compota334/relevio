@@ -191,10 +191,12 @@ sessions of the project that work alone.
 **It always has a limit.** Say "until 9 in the morning" or "for 3 hours" (`on --until 09:00`,
 `on --for 3h`). If you say nothing it is 12 hours, which covers a night from the evening to the
 next morning; 7 days is the most. A session that takes over keeps the limit of the one before, so
-a chain of them ends when the first would have. When the time is up, relevio stops pushing the
+a chain of them ends when the first would have, also if the first one already closed. If several
+work alone at once, a new one gets the latest of their limits. When the time is up, relevio stops pushing the
 agent on and tells it, once, to commit, write the handoff, start no other session and close. The
 limit is a time of day kept in `.git/relevio/`, so restarting the computer changes nothing. If its
-clock is set back to before the mode began, the time counts as over. `relevio-alone.sh status` shows
+clock is set back to before the mode began, the time counts as over; set back less than that, the
+limit comes later by as much (summer time and time zones do not count). `relevio-alone.sh status` shows
 it, also from a terminal. To get more time once it is running or over, the session has to run `off`
 first, which says that you are there.
 
@@ -204,7 +206,8 @@ first, which says that you are there.
 bash <relevio's scripts>/relevio-alone.sh stop
 ```
 
-It stops every session of the project that works alone. Each turn is cut when the command that it
+It stops every session of the project that works alone, and one that was opened to take over and has
+not begun yet. Each turn is cut when the command that it
 is running ends, whether the agent wants to or not, and again if a clock wakes it. A command that is
 already running in the background is not killed. The full path is in the notice you see when the
 mode begins. Closing the session's window always works too.

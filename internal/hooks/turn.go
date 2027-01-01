@@ -46,8 +46,7 @@ func turnEnd(p payload, out io.Writer) error {
 		return nil
 	case s.Mode == alone.Ended:
 		// Its last turn. From the next one on, it is the user who writes.
-		s.Mode = alone.Off
-		if s.Save() != nil || tasks+clocks == 0 {
+		if s.LastTurn() != nil || tasks+clocks == 0 {
 			return nil
 		}
 		return sendBack(out, "You put your work away, and something of yours is still there: "+count(tasks, "background task", "background tasks")+" and "+count(clocks, "clock", "clocks")+". Stop them, except a job the user wants running that the handoff names ("+base.HandOver+").")
