@@ -36,7 +36,7 @@ type halfway struct {
 // landed, is never brought up:
 //   - it left work behind: commits not on main, or files not committed, made
 //     while it was running, on its branch or in its folder;
-//   - no handoff names it, and none was written on its branch after it stopped;
+//   - no handoff of this machine or of the main branch names it, and none was written on its branch after it stopped;
 //   - its conversation is still on this machine, and nobody has it open;
 //   - the user did not dismiss it.
 func (o *opening) stopped() ([]string, error) {
@@ -176,8 +176,8 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 			}
 		}
 	}
-	named, err := o.namesSession(id)
-	if err != nil || named {
+	closing, err := o.closing(id)
+	if err != nil || closing.vouched != "" {
 		return nil, err
 	}
 	return h, nil
@@ -210,66 +210,6 @@ func changeTimes(dir string, list []change) []int64 {
 		}
 	}
 	return times
-}
-
-// namesSession: does any handoff, on any branch or not committed yet, name this
-// session as its own? Every ref is searched, because a handoff lives on the branch
-// that wrote it, which is not always the one the session ended on. The
-// session-start hook asks the same question and must give the same answer.
-func (o *opening) namesSession(id string) (bool, error) {
-	if o.resumes == nil {
-		lines := []string{}
-		collect := func(content string) {
-			for line := range strings.Lines(content) {
-				if strings.HasPrefix(line, "Resume:") {
-					lines = append(lines, line)
-				}
-			}
-		}
-		for _, name := range o.local {
-			content, err := o.read(place{path: folder + "/" + name})
-			if err != nil {
-				return false, err
-			}
-			collect(content)
-		}
-		var names []string
-		for _, one := range o.refs {
-			names = append(names, one.id+":"+folder)
-		}
-		// Folders inside it count too: some projects file old handoffs away.
-		for seen := map[string]bool{}; len(names) > 0; {
-			if err := o.objects.load(names); err != nil {
-				return false, err
-			}
-			var inner, files []string
-			for _, name := range names {
-				got, _ := o.objects.get(name)
-				if seen[got.id] {
-					continue
-				}
-				seen[got.id] = true
-				for _, e := range got.entries() {
-					if e.folder {
-						inner = append(inner, e.id)
-					} else if strings.HasSuffix(e.name, ".md") && !seen[e.id] {
-						seen[e.id] = true
-						files = append(files, e.id)
-					}
-				}
-			}
-			if err := o.objects.load(files); err != nil {
-				return false, err
-			}
-			for _, file := range files {
-				got, _ := o.objects.get(file)
-				collect(string(got.data))
-			}
-			names = inner
-		}
-		o.resumes = lines
-	}
-	return slices.ContainsFunc(o.resumes, func(line string) bool { return base.ResumesSession(line, id) }), nil
 }
 
 // openSessions: Claude Code keeps one file per open conversation, named by its

@@ -188,7 +188,7 @@ func (r *repo) readState() (*projectState, error) {
 }
 
 func (r *repo) stateContent() (content string, there bool, err error) {
-	b, err := readRegular(r.file(stateFile))
+	b, err := r.readOwn(stateFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}
@@ -309,6 +309,10 @@ func (r *repo) behind(s *projectState) (*review, error) {
 			continue
 		}
 		there, err := r.handoffExists(name)
+		if errors.Is(err, errLink) {
+			v.add("it says to read %s, which is a link or a device and not a file: do not open it, and tell the user", name)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -367,8 +371,13 @@ func handoffNames(cell string) []string {
 	return names
 }
 
+var errLink = errors.New("it is a link")
+
 func (r *repo) handoffExists(name string) (bool, error) {
-	if _, err := os.Lstat(r.file(folder + "/" + name)); err == nil {
+	if info, err := os.Lstat(r.file(folder + "/" + name)); err == nil {
+		if !info.Mode().IsRegular() {
+			return false, errLink
+		}
 		return true, nil
 	}
 	// Most of them are on the main branch, which goes first; the rest in one go.
@@ -608,7 +617,7 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 	for n, p := range fresh {
 		name := p.name()
 		switch {
-		case !accepted(name):
+		case !accepted(name) || r.linked[p.blob]:
 			strange++
 		case n > 0 && fresh[n-1].path == p.path: // said with the one before
 		case n+1 < len(fresh) && fresh[n+1].path == p.path:
@@ -618,7 +627,7 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 		}
 	}
 	if strange > 0 {
-		v.note("%d handoff(s) have a name relevio does not accept, so they are not named here. Tell the user, and do not open them", strange)
+		v.note("%d handoff(s) are links or have a name relevio does not accept, so they are not named here. Tell the user, and do not open them", strange)
 	}
 	return nil
 }
@@ -968,7 +977,7 @@ func (t taken) String() string {
 }
 
 func (r *repo) writeTaken(out *bufio.Writer, content string, t taken, left int) error {
-	if err := r.ownDocs(); err != nil {
+	if err := r.ownFolder("docs"); err != nil {
 		return err
 	}
 	lines := strings.SplitAfter(content, "\n")
@@ -983,14 +992,6 @@ func (r *repo) writeTaken(out *bufio.Writer, content string, t taken, left int) 
 		}
 	}
 	return base.Failf("%s has no %q line under Now", stateFile, takenIn+":")
-}
-
-// ownDocs: through a link, the state would be written outside the project.
-func (r *repo) ownDocs() error {
-	if info, err := os.Lstat(r.file("docs")); err == nil && !info.IsDir() {
-		return base.Failf("docs is not a folder of this project, so relevio does not write in it.")
-	}
-	return nil
 }
 
 // stateOnMain is the main branch's state, for a branch that never had it, or "".
@@ -1036,7 +1037,7 @@ func (r *repo) initState(out *bufio.Writer) error {
 	case there:
 		return base.Failf("this project has a %s of its own, and relevio does not touch it. To use relevio's, the user has to decide first what happens with that one.", stateFile)
 	}
-	if err := r.ownDocs(); err != nil {
+	if err := r.ownFolder("docs"); err != nil {
 		return err
 	}
 	// A branch cut before the project had a state would begin a second one.

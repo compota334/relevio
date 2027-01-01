@@ -129,6 +129,7 @@ func isHash(s string) bool {
 type entry struct {
 	name, id string
 	folder   bool
+	link     bool
 }
 
 // entries of a tree object: "<mode> <name>\0<raw id>", one after the other. A
@@ -143,7 +144,7 @@ func (o object) entries() []entry {
 			break
 		}
 		if string(mode) != "160000" {
-			list = append(list, entry{string(name), hex.EncodeToString(rest[:width]), string(mode) == "40000"})
+			list = append(list, entry{string(name), hex.EncodeToString(rest[:width]), string(mode) == "40000", string(mode) == "120000"})
 		}
 		data = rest[width:]
 	}

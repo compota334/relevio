@@ -93,30 +93,6 @@ func Safe(s string) string {
 	return string(b)
 }
 
-// Hidden reports a character that hides or disguises text from a human reader
-// while a model still reads it: zero-width space, line and paragraph separators,
-// bidirectional controls, word joiner, zero-width no-break space, tag characters
-// and the C1 controls. ZWNJ and ZWJ are left out: real text needs them.
-func Hidden(r rune) bool {
-	switch {
-	case r == 0x200B, r >= 0x2028 && r <= 0x202E, r == 0x2060, r >= 0x2066 && r <= 0x2069,
-		r == 0xFEFF, r >= 0xE0000 && r <= 0xE007F, r >= 0x80 && r <= 0x9F:
-		return true
-	}
-	return false
-}
-
-// Printable keeps the user's own words readable in a message, without anything
-// in them that could hide text or break the line.
-func Printable(s string) string {
-	return strings.Map(func(r rune) rune {
-		if Hidden(r) || r < 0x20 || r == 0x7F {
-			return '?'
-		}
-		return r
-	}, s)
-}
-
 // Quoted marks somebody else's text, line by line. Nothing in it may break the
 // line or hide: a carriage return could show the rest as relevio's own words.
 func Quoted(text string) string {

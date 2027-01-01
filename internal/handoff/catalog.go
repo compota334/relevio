@@ -59,6 +59,9 @@ func (r *repo) handoffsAt(commit string) ([]place, error) {
 	for _, e := range entries {
 		if !e.folder && handoffName.MatchString(e.name) {
 			list = append(list, place{folder + "/" + e.name, e.id})
+			if e.link {
+				r.linked[e.id] = true
+			}
 		}
 	}
 	r.trees[commit] = list
@@ -78,7 +81,7 @@ func (r *repo) blobAt(commit, path string) (string, error) {
 
 func (r *repo) read(p place) (string, error) {
 	if p.blob == "" {
-		b, err := readRegular(r.file(p.path))
+		b, err := r.readOwn(p.path)
 		if err != nil {
 			return "", base.Failf("%s could not be read: %v", base.Safe(p.path), err)
 		}
@@ -91,21 +94,48 @@ func (r *repo) read(p place) (string, error) {
 	return string(got.data), err
 }
 
-// readRegular reads a file somebody else may have written: a link to a device would
-// never end, and nothing relevio reads is this big.
-func readRegular(path string) ([]byte, error) {
+// header reads the header of a handoff. A link has none: what git keeps is the name of
+// another file, and on disk it would take the agent to that one.
+func (r *repo) header(p place, content string) (record, error) {
+	if r.linked[p.blob] {
+		return record{}, base.Failf("%s: is a symbolic link and not a file", base.Safe(p.path))
+	}
+	return parseHeader(p.path, content)
+}
+
+// readOwn reads a file of this checkout. Anybody who pushes can commit a link: one to a
+// secret would put it in front of the agent, and one to a device would never end. And
+// nothing relevio reads is this big.
+func (r *repo) readOwn(path string) ([]byte, error) {
 	const most = 8 << 20
-	info, err := os.Stat(path)
+	if err := r.ownFolder(filepath.ToSlash(filepath.Dir(path))); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(r.file(path))
 	switch {
 	case err != nil:
 		return nil, reason(err)
 	case !info.Mode().IsRegular():
-		return nil, errors.New("it is not a file")
+		return nil, errors.New("it is a link or a device, and not a file")
 	case info.Size() > most:
 		return nil, errors.New("it is too big")
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(r.file(path))
 	return b, reason(err)
+}
+
+// ownFolder refuses a folder that is reached through a link: what is in it is not this
+// project's. One that does not exist is nobody's yet.
+func (r *repo) ownFolder(path string) error {
+	for i := range len(path) + 1 {
+		if i < len(path) && path[i] != '/' {
+			continue
+		}
+		if info, err := os.Lstat(r.file(path[:i])); err == nil && !info.IsDir() {
+			return base.Failf("%s is not a folder of this project, so relevio does not use what is in it. If it is a link, put a real folder in its place", path[:i])
+		}
+	}
+	return nil
 }
 
 // reason is an error of the file system without the path, which may not be printable.
@@ -116,32 +146,44 @@ func reason(err error) error {
 	return err
 }
 
-// worktreeFiles are the names in docs/handoff on disk that pass keep.
-func (r *repo) worktreeFiles(keep func(name string) bool) ([]string, error) {
+// worktreeFiles are the names in docs/handoff on disk that pass keep. The ones that are
+// not files, such as a link, are given apart: nobody may open them.
+func (r *repo) worktreeFiles(keep func(name string) bool) (names, links []string, err error) {
+	if err := r.ownFolder(folder); err != nil {
+		return nil, nil, err
+	}
 	list, err := os.ReadDir(r.file(folder))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, base.Failf("%s could not be read: %v", folder, errors.Unwrap(err))
+		return nil, nil, base.Failf("%s could not be read: %v", folder, errors.Unwrap(err))
 	}
-	var names []string
 	for _, e := range list {
-		if !keep(e.Name()) {
-			continue
+		switch {
+		case !keep(e.Name()) || e.IsDir():
+		case e.Type().IsRegular():
+			names = append(names, e.Name())
+		default:
+			links = append(links, e.Name())
 		}
-		if info, err := os.Stat(filepath.Join(r.file(folder), e.Name())); err == nil && info.IsDir() {
-			continue
-		}
-		names = append(names, e.Name())
 	}
-	return names, nil
+	return names, links, nil
+}
+
+// onDisk are the handoffs in this folder, for the commands that need every one of them.
+func (r *repo) onDisk() ([]string, error) {
+	names, links, err := r.worktreeFiles(handoffName.MatchString)
+	if err == nil && len(links) > 0 {
+		err = base.Failf("%s/%s: is a symbolic link or a device and not a file. Do not open it: tell the user, and remove it", folder, base.Safe(links[0]))
+	}
+	return names, err
 }
 
 // uncommitted reads the handoffs on disk: one being written right now exists
 // nowhere else, and the index is built before it is committed.
 func (r *repo) uncommitted() ([]copied, error) {
-	names, err := r.worktreeFiles(handoffName.MatchString)
+	names, err := r.onDisk()
 	if err != nil || len(names) == 0 {
 		return nil, err
 	}
@@ -295,7 +337,7 @@ func (r *repo) loadCatalog() (*catalog, error) {
 		if err != nil {
 			return nil, err
 		}
-		rec, err := parseHeader(c.path, content)
+		rec, err := r.header(c.place, content)
 		if err != nil {
 			bad = append(bad, refused{copied: c, reason: err.Error(), badName: !safeName.MatchString(filepath.Base(c.path)), identity: looseIdentity(content)})
 			continue
@@ -570,7 +612,7 @@ func (c *catalog) devs(branch string) string {
 	var names []string
 	for _, rec := range c.records {
 		if rec.branch == branch {
-			names = append(names, rec.dev)
+			names = append(names, shortName(rec.dev))
 		}
 	}
 	return joined(names)

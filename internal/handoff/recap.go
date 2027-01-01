@@ -122,7 +122,7 @@ func (o *opening) landed(from time.Time) error {
 		list, err = log(o.top, append(args, "--", ".", ":(exclude)"+folder)...)
 	}
 	if err != nil {
-		return base.Failf("git could not read the history of %s: %v", o.main, err)
+		return base.Failf("git could not read the history of %s: %v", base.Safe(o.main), err)
 	}
 	if list == "" {
 		o.line("\nLANDED on %s\n  nothing in this period", base.Safe(o.mainName))

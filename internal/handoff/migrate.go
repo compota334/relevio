@@ -34,7 +34,7 @@ func runMigrate(out *bufio.Writer, args []string) error {
 	if info, err := os.Stat(r.file(folder)); err != nil || !info.IsDir() {
 		return base.Failf("docs/handoff/ does not exist: nothing to migrate")
 	}
-	names, err := r.worktreeFiles(handoffName.MatchString)
+	names, err := r.onDisk()
 	if err != nil {
 		return err
 	}
@@ -61,7 +61,7 @@ func runMigrate(out *bufio.Writer, args []string) error {
 			continue
 		}
 		if dry {
-			fmt.Fprintf(out, "  would fix %s: Branch: %s | Commits: %s | Areas: %s\n", shown, old.branch, old.commits, base.Printable(old.areas))
+			fmt.Fprintf(out, "  would fix %s: Branch: %s | Commits: %s | Areas: %s\n", shown, base.Printable(old.branch), old.commits, base.Printable(old.areas))
 			if old.note != "" {
 				fmt.Fprintf(out, "              (moves to the body: \"%s\")\n", base.Printable(old.note))
 			}
@@ -69,7 +69,7 @@ func runMigrate(out *bufio.Writer, args []string) error {
 			continue
 		}
 		content = old.rewrite(content)
-		info, err := os.Stat(r.file(path))
+		info, err := os.Lstat(r.file(path))
 		if err == nil {
 			err = base.ReplaceWith(r.file(path), info.Mode().Perm(), []byte(content))
 		}
@@ -82,7 +82,7 @@ func runMigrate(out *bufio.Writer, args []string) error {
 			problem(": converted but the result still does not parse (see the error above)")
 			continue
 		}
-		fmt.Fprintf(out, "  fixed     %s: Branch: %s | Commits: %s | Areas: %s\n", shown, old.branch, old.commits, old.areas)
+		fmt.Fprintf(out, "  fixed     %s: Branch: %s | Commits: %s | Areas: %s\n", shown, base.Printable(old.branch), old.commits, base.Printable(old.areas))
 		converted++
 	}
 	fmt.Fprintf(out, "relevio-migrate: %d converted, %d already current, %d need a hand\n", converted, current, problems)

@@ -115,7 +115,7 @@ func runTrace(out *bufio.Writer, args []string) error {
 			} else if hits[n] == 0 {
 				continue
 			}
-			rows = append(rows, fmt.Sprintf("| handoff | `%s` | %s | %s | %s | %s |", v.branch, strings.TrimPrefix(v.path, folder+"/"), v.dev, count, v.note))
+			rows = append(rows, fmt.Sprintf("| handoff | `%s` | %s | %s | %s | %s |", base.Safe(v.branch), strings.TrimPrefix(v.path, folder+"/"), shortName(v.dev), count, v.note))
 		}
 		fmt.Fprintf(out, "## %s\n\n", path)
 		if len(rows) == 0 {
@@ -127,6 +127,16 @@ func runTrace(out *bufio.Writer, args []string) error {
 		out.WriteString(strings.Join(rows, "\n") + "\n\n")
 	}
 	return nil
+}
+
+// shortName keeps a Dev field to what a name needs. A handoff can hold any sentence there,
+// and a row of this table has no mark that says who wrote it.
+func shortName(dev string) string {
+	const most = 24
+	if name := []rune(base.Printable(dev)); len(name) > most {
+		return string(name[:most]) + "..."
+	}
+	return base.Printable(dev)
 }
 
 // visit is one handoff's session, ready to be compared with any path.

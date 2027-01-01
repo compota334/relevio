@@ -59,7 +59,7 @@ func parseHeader(file, content string) (record, error) {
 		line := strings.TrimRight(raw, " \t\r") // blanks at the end carry no meaning
 		// The body is not parsed, but the next agent reads it just the same.
 		if body {
-			if hides(line) {
+			if base.Hides(line) {
 				return refuse("line %d %s", n, hiddenText)
 			}
 			if hasControl(line) {
@@ -74,7 +74,7 @@ func parseHeader(file, content string) (record, error) {
 		if n > headerMax {
 			return refuse("header block not terminated by a blank line within %d lines", headerMax)
 		}
-		if hides(line) {
+		if base.Hides(line) {
 			return refuse("line %d %s", n, hiddenText)
 		}
 		m := headerLine.FindStringSubmatch(line)
@@ -173,8 +173,6 @@ func wrongValue(values map[string]string) string {
 func splitLines(content string) []string {
 	return strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 }
-
-func hides(s string) bool { return strings.ContainsFunc(s, base.Hidden) }
 
 // hasControl: a tab and a carriage return are the only control characters a text
 // file has a reason to carry.

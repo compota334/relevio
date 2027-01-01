@@ -12,20 +12,25 @@ import (
 // looks only where that one can be, newest first, and stops at it.
 
 // localHandoffs are the handoffs in this folder whose name is safe to put in a
-// line an agent will run. The others are counted, to be refused out loud.
-func (r *repo) localHandoffs() (names []string, refusedNames int, err error) {
-	all, err := r.worktreeFiles(func(name string) bool {
+// line an agent will run. The others, and what is not a file, are counted, to be refused
+// out loud.
+func (r *repo) localHandoffs() (names []string, no notRead, err error) {
+	all, links, err := r.worktreeFiles(func(name string) bool {
 		return name[0] >= '0' && name[0] <= '9' && strings.Contains(name, "_") && strings.HasSuffix(name, ".md")
 	})
 	for _, name := range all {
 		if safeName.MatchString(name) {
 			names = append(names, name)
 		} else {
-			refusedNames++
+			no.names++
 		}
 	}
-	return names, refusedNames, err
+	no.links = len(links)
+	return names, no, err
 }
+
+// notRead is how many files were left out, and why.
+type notRead struct{ names, links int }
 
 // handoffsNaming is every place a handoff of a branch can be, newest filename
 // first and the working tree first within a filename. With no branch, every
@@ -110,7 +115,7 @@ func (o *opening) pick(branch string, places []place) (choice, error) {
 	var c choice
 	var badPlace place
 	var badReason string
-	badHides, badName, tried := false, false, 0
+	unsafe, tried := false, 0
 	seen := map[string]bool{}
 	for _, p := range places {
 		// The same file in several refs is one handoff, and the first copy that
@@ -122,15 +127,14 @@ func (o *opening) pick(branch string, places []place) (choice, error) {
 		if err != nil {
 			return c, err
 		}
-		rec, err := parseHeader(p.path, content)
+		rec, err := o.header(p, content)
 		if err != nil {
 			// Only one newer than the handoff found matters to this session.
 			if !c.found() && badReason == "" {
 				badPlace, badReason = p, err.Error()
-				badName = !safeName.MatchString(strings.TrimPrefix(p.path, folder+"/"))
 				// The parser stops at the first error, so a broken line would mask
 				// text hidden further down.
-				badHides = hides(content) || hasControl(strings.ReplaceAll(content, "\n", ""))
+				unsafe = o.linked[p.blob] || !safeName.MatchString(p.name()) || base.Hides(content) || hasControl(strings.ReplaceAll(content, "\n", ""))
 			}
 			if tried++; !c.found() && tried >= damagedMax {
 				o.notice("the %d newest handoffs could not be read, so relevio stopped looking. If they are older than relevio v0.22, relevio-migrate.sh converts them all, with the user's OK.", damagedMax)
@@ -161,8 +165,8 @@ func (o *opening) pick(branch string, places []place) (choice, error) {
 		return c, nil
 	}
 	c.damaged = true
-	if badHides || badName {
-		o.notice("a newer handoff was refused and must not be opened until its owner looks at it, because it hides text or its name is not safe: %s", badReason)
+	if unsafe {
+		o.notice("a newer handoff was refused and must not be opened until its owner looks at it, because it is a link, it hides text or its name is not safe: %s", badReason)
 	} else {
 		o.notice("a newer handoff has a damaged header (%s). Read it as plain text, %s, and tell the user which field is wrong.", badReason, howToRead(badPlace))
 	}

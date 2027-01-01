@@ -28,7 +28,7 @@ type opening struct {
 	dirty   map[string][]change // uncommitted files of each folder, by its path
 	tops    map[string]string   // memo of checkoutOf
 	project *projectState       // nil when it keeps none
-	resumes []string            // the Resume line of every handoff, nil until asked for
+	resumes []resume            // of every handoff, nil until asked for
 }
 
 func (o *opening) line(format string, a ...any) { fmt.Fprintf(o.out, format+"\n", a...) }
@@ -166,16 +166,35 @@ func (r *repo) fetch() error {
 	if ssh == "" {
 		ssh = "ssh"
 	}
-	cmd := exec.Command("git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=10", "fetch", "--all", "--prune", "--quiet")
+	args := []string{"-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=10", "fetch", "--all", "--quiet"}
+	if r.onlyCopiesRemotes() {
+		// A branch merged by squash and deleted there would count as open for ever.
+		args = append(args, "--prune", "--no-prune-tags")
+	}
+	cmd := exec.Command("git", args...)
 	cmd.Dir = r.top
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND="+ssh+" -o BatchMode=yes -o ConnectTimeout=10")
 	return cmd.Run()
 }
 
+// onlyCopiesRemotes says whether every remote is fetched into refs/remotes, as git sets
+// it up. In a mirror it goes over the user's own branches, and there --prune deletes the
+// ones that were never pushed.
+func (r *repo) onlyCopiesRemotes() bool {
+	out, err := base.Git(r.top, "config", "--null", "--get-regexp", `^remote\..*\.fetch$`)
+	for record := range strings.SplitSeq(strings.TrimSuffix(out, "\x00"), "\x00") {
+		_, spec, _ := strings.Cut(record, "\n")
+		if _, to, is := strings.Cut(spec, ":"); is && to != "" && !strings.HasPrefix(to, "refs/remotes/") {
+			return false
+		}
+	}
+	return err == nil
+}
+
 // gather reads what every block needs, side by side where one does not wait for
 // another.
 func (o *opening) gather(mainArg string) error {
-	refusedNames := 0
+	var no notRead
 	if err := each(4, func(i int) (err error) {
 		switch i {
 		case 0:
@@ -193,7 +212,7 @@ func (o *opening) gather(mainArg string) error {
 				o.notice("relevio does not know this project's main branch, so nothing below is compared with it. Relay this to the user and let them choose the branch:\n%s", strings.Join(text, "\n"))
 			}
 		case 1:
-			o.local, refusedNames, err = o.localHandoffs()
+			o.local, no, err = o.localHandoffs()
 		case 2:
 			o.changed, err = changedIn(o.top)
 		case 3:
@@ -203,8 +222,11 @@ func (o *opening) gather(mainArg string) error {
 	}); err != nil {
 		return err
 	}
-	if refusedNames > 0 {
-		o.notice("%d file(s) in docs/handoff have a name with characters relevio does not accept (only letters, digits, '.', '_' and '-'), so they were not read. Tell the user, and do not open them.", refusedNames)
+	if no.links > 0 {
+		o.notice("%d handoff(s) in docs/handoff are symbolic links or devices and not files, so they were not read. Tell the user, and do not open them: a link can lead to a file that is not of this project.", no.links)
+	}
+	if no.names > 0 {
+		o.notice("%d file(s) in docs/handoff have a name with characters relevio does not accept (only letters, digits, '.', '_' and '-'), so they were not read. Tell the user, and do not open them.", no.names)
 	}
 	var err error
 	o.head, err = o.objects.commit("HEAD")
@@ -472,7 +494,7 @@ func (o *opening) fork() error {
 	}
 	onMain, err := log(o.top, args...)
 	if err != nil {
-		return base.Failf("git could not read the history of %s: %v", o.main, err)
+		return base.Failf("git could not read the history of %s: %v", base.Safe(o.main), err)
 	}
 	if onMain != "" {
 		commit, err := o.objects.get(onMain)
