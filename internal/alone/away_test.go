@@ -74,10 +74,7 @@ func TestAnOffAlwaysCounts(t *testing.T) {
 // Whoever opens a session passes its limit on, in any repository, and only the user gives
 // more: with an 'off' in that one, and not in the first.
 func TestTheLimitGoesWhereTheNextOneOpens(t *testing.T) {
-	a, b := project(t), t.TempDir()
-	if out, err := exec.Command("git", "init", "-q", b).CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	a, b := project(t), project(t)
 	opens := func(session, dir string) {
 		t.Helper()
 		state, now := filepath.Join(dir, ".git", "relevio"), time.Now().Unix()

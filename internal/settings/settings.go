@@ -204,7 +204,16 @@ func Look(project string) ([]State, error) {
 		return nil, err
 	}
 	now := readAll(project)
-	user := readObject(Place{"user", userFile()})
+	// readObject would take one that cannot be read as empty, and then "nothing of relevio's
+	// is there" or "changed by hand" would be false.
+	data, err := Place{"user", userFile()}.Read()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, base.Failf("%s cannot be read: %v", userFile(), err)
+	}
+	user, err := parseFile(userFile(), data)
+	if err != nil {
+		return nil, err
+	}
 	var states []State
 	for _, c := range Choices {
 		a := record[c.Name]
@@ -456,20 +465,6 @@ func safeValue(raw json.RawMessage) string {
 		}
 	}
 	return string(b)
-}
-
-// Readable says why the user's file cannot be read, or nil. readObject takes such a file
-// as empty, as Claude Code does, and then "relevio changed nothing there" would be false.
-func Readable() error {
-	data, err := Place{"user", userFile()}.Read()
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return base.Failf("%s cannot be read: %v", userFile(), err)
-	}
-	_, err = parseFile(userFile(), data)
-	return err
 }
 
 // parseFile is the object in a settings file: an empty file has one with nothing.

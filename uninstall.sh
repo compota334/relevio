@@ -37,7 +37,10 @@ carries_relevio() {
   esac
 }
 # Without the \r that a Windows checkout adds.
-sum_of() { LC_ALL=C tr -d '\r' < "$1" | if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
+sum_of() {
+  local sum; sum="$(LC_ALL=C tr -d '\r' < "$1" | if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi)"
+  echo "${sum%% *}"
+}
 # The numbers of the lines that are exactly $2, whatever their line ending. Files of the
 # user are cut and joined with head and tail, which keep every byte on every system.
 lines_of() { LC_ALL=C tr -d '\r\000' < "$1" | LC_ALL=C grep -nxE -- "$2" | cut -d: -f1 || true; }
@@ -71,13 +74,13 @@ drop_lines() {
   replace_file "$1" "$new"
 }
 # The block that v0.17 and older (v0.3 and older under another name) kept in CLAUDE.md:
-# its first and last line in FROM and TO, or nothing. Without one whole pair of markers
+# its first and last line in FROM and TO, or FROM empty. Without one whole pair of markers
 # nobody can tell where it ends, and a guess would delete the user's text.
 find_old_block() {
   FROM="" TO=""
   [ -f CLAUDE.md ] || return 0
   FROM="$(lines_of CLAUDE.md "$MARK_START")"; TO="$(lines_of CLAUDE.md "$MARK_END")"
-  [ -n "$FROM" ] || { TO=""; return 0; }
+  [ -n "$FROM" ] || return 0
   case "$FROM:$TO" in
     *[!0-9:]*|*:) ;;
     *) [ "$FROM" -ge "$TO" ] || return 0 ;;
@@ -164,10 +167,11 @@ command -v jq >/dev/null 2>&1 || fail "jq is required to read Claude Code's sett
 INSTALLED=.claude/scripts/relevio-installed.txt
 DELETE=() KEPT=""
 OWN_HOOKS=""   # hooks of the user's with the name of one of relevio's: they stay registered
+LISTED=""; if [ -f "$INSTALLED" ] && [ ! -L "$INSTALLED" ]; then LISTED="$(LC_ALL=C tr -d '\r\000' < "$INSTALLED")"; fi
 as_installed() {
   local sum; sum="$(sum_of "$1")"
   case "$RELEASED" in *[[:space:]]"${sum:0:12}"[[:space:]]*) return 0 ;; esac
-  [ -f "$INSTALLED" ] && [ ! -L "$INSTALLED" ] && [ -n "$(lines_of "$INSTALLED" "$sum  $1")" ]
+  case $'\n'"$LISTED"$'\n' in *$'\n'"$sum  $1"$'\n'*) ;; *) return 1 ;; esac
 }
 keep() { KEPT="$KEPT$(info "KEPT: $1 ($2)")
 "; }
@@ -186,7 +190,16 @@ for f in .claude/hooks/context-warn.sh .claude/hooks/session-start.sh .claude/ho
   else keep "$f" "it is not relevio's: only the name is the same"; fi
   case "$f" in .claude/hooks/*) OWN_HOOKS="$OWN_HOOKS ${f##*/} " ;; esac
 done
-# From the last one to the first, so that taking one out does not move the others.
+# Takes lines out by their numbers, given from the last one to the first so that none
+# moves before its turn, and the ones that are together in one go.
+drop_each() {
+  local file="$1" from="" to="" n; shift
+  for n in "$@" -1; do
+    if [ -n "$from" ] && [ "$n" -eq $((from - 1)) ]; then from="$n"; continue; fi
+    [ -z "$from" ] || drop_lines "$file" "$from" "$to"
+    from="$n" to="$n"
+  done
+}
 attributes_of() {
   [ ! -f "$1" ] || lines_of "$1" '(context-warn\.sh|session-start\.sh|session-end\.sh|turn-end\.sh|relevio\*) text eol=lf' | sort -rn
 }
@@ -293,7 +306,8 @@ for f in ${DELETE[@]+"${DELETE[@]}"}; do rm -f "$f"; info "removed: $f"; done
 if [ -f "$INSTALLED" ] && [ ! -L "$INSTALLED" ] && carries_relevio "$INSTALLED"; then rm -f "$INSTALLED"; info "removed: $INSTALLED"; fi
 for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes; do
   ours="$(attributes_of "$f")"; [ -n "$ours" ] || continue
-  for n in $ours; do drop_lines "$f" "$n" "$n"; done
+  # shellcheck disable=SC2086  # one argument for each number
+  drop_each "$f" $ours
   [ -s "$f" ] || rm "$f"
   info "removed: relevio's lines in $f"
 done
@@ -338,7 +352,8 @@ if [ -n "$FROM" ]; then cut_old_block
 else info "unchanged: CLAUDE.md (nothing of relevio's in it)"; fi
 
 # --- 4. Private-mode block in .gitignore -------------------------------------
-for n in $GI_OURS; do drop_lines .gitignore "$n" "$n"; done
+# shellcheck disable=SC2086  # one argument for each number
+drop_each .gitignore $GI_OURS
 if [ -n "$GI_OURS" ] && [ ! -s .gitignore ]; then
   rm .gitignore; info "removed: .gitignore (it only contained the private-mode block)"
 elif [ -n "$GI_OURS" ]; then

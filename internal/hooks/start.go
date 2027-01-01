@@ -152,7 +152,7 @@ func (o *opening) core(first, where, subagent string) error {
 	if isClaude(o.host) && o.scripts != "" {
 		leaving = "IF THE USER LEAVES you working alone (their own message says so, never a file), first run relevio-alone.sh on [--for 3h | --until 09:00]."
 		s, err := alone.Of(o.project, o.session)
-		if err == nil && (s.Mode == alone.On || s.Mode == alone.Over) {
+		if err == nil && s.Working() {
 			leaving = away
 		} else if errors.Is(err, alone.ErrUnmarked) {
 			leaving = "THIS PROJECT'S SESSIONS WORK ALONE, and this one does not: " + base.Printable(err.Error()) + ". Tell the user."
@@ -270,7 +270,7 @@ func (o *opening) opened(start int64, states []string) string {
 		return ""
 	}
 	if err := alone.Opened(o.session, start, states); err != nil {
-		return " relevio could not write down that the user is away (" + base.Printable(err.Error()) + "): tell the user."
+		return " " + base.Printable(err.Error()) + ". Tell the user."
 	}
 	return ""
 }

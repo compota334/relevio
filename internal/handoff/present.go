@@ -4,10 +4,10 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
@@ -40,8 +40,10 @@ func nobodyThere() (why string, away bool) {
 			known = known || dir != "." && outsideGit(dir)
 			continue
 		}
-		content, err := os.ReadFile(filepath.Join(state, "sessions", session))
-		if err != nil {
+		if slices.Contains(states, state) {
+			continue // the usual: all three are in one
+		}
+		if _, err := os.Lstat(filepath.Join(state, "sessions", session)); err != nil {
 			continue // not the repository it began in
 		}
 		// This also turns the mode on where the project's setting says so.
@@ -52,15 +54,14 @@ func nobodyThere() (why string, away bool) {
 		if s.Left() {
 			return alreadyAlone, true
 		}
-		start, _, _, _ := startRecord(string(content))
-		if opened == 0 || start < opened {
+		if start := alone.Began(state, session); opened == 0 || start < opened {
 			opened = start
 		}
 		known, states = true, append(states, state)
 	}
 	switch who, err := alone.Away(session, opened, states); {
 	case err != nil:
-		return fmt.Sprintf("relevio could not read if the user is away: %v", err), false
+		return err.Error(), false
 	case who == session:
 		return alreadyAlone, true
 	case who != "":

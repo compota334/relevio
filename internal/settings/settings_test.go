@@ -181,12 +181,12 @@ func TestFilesThatAreNotWritten(t *testing.T) {
 		user, project := sandbox(t)
 		prepare(user)
 		before := get(user)
-		err := look(t, project, Keep).Apply()
+		err := Change(project, func(states []State) error { return states[0].Apply() })
 		if err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if s := look(t, project, Keep); get(user) != before || s.Answer != "" {
-			t.Errorf("%s: it was written, or the answer was kept: %+v", name, s)
+		if record := get(RecordFile()); get(user) != before || strings.Contains(record, Yes) {
+			t.Errorf("%s: it was written, or the answer was kept: %s", name, record)
 		}
 		if info, err := os.Lstat(user); err == nil && name == "is a symbolic link" && info.Mode()&os.ModeSymlink == 0 {
 			t.Error("the link was replaced")

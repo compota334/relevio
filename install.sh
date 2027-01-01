@@ -21,7 +21,8 @@ TEMPLATES=(context-warn.sh session-start.sh session-end.sh turn-end.sh handoff.m
 SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-alone.sh relevio-state.sh relevio-welcome.sh relevio-settings.sh relevio-archive.sh)
 # What earlier versions installed there and this one does not have.
 OLD_SCRIPTS=(relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
-STAMPED=(context-warn.sh session-start.sh session-end.sh turn-end.sh)
+HOOKS=("PostToolUse context-warn.sh" "SessionStart session-start.sh" "SessionEnd session-end.sh" "Stop turn-end.sh")
+STAMPED=("${HOOKS[@]#* }")
 # Legacy markers, as grep -E reads them: only ever used to REMOVE the pre-v0.18 block from CLAUDE.md.
 MARK_START="[[:space:]]*<!-- (relevio|claude-baton):start -->[[:space:]]*"
 MARK_END="[[:space:]]*<!-- (relevio|claude-baton):end -->[[:space:]]*"
@@ -93,7 +94,10 @@ carries_relevio() {
   esac
 }
 # Without the \r that a Windows checkout adds.
-sum_of() { LC_ALL=C tr -d '\r' < "$1" | if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
+sum_of() {
+  local sum; sum="$(LC_ALL=C tr -d '\r' < "$1" | if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi)"
+  echo "${sum%% *}"
+}
 # The numbers of the lines that are exactly $2, whatever their line ending. Files of the
 # user are cut and joined with head and tail, which keep every byte on every system.
 lines_of() { LC_ALL=C tr -d '\r\000' < "$1" | LC_ALL=C grep -nxE -- "$2" | cut -d: -f1 || true; }
@@ -127,13 +131,13 @@ drop_lines() {
   replace_file "$1" "$new"
 }
 # The block that v0.17 and older (v0.3 and older under another name) kept in CLAUDE.md:
-# its first and last line in FROM and TO, or nothing. Without one whole pair of markers
+# its first and last line in FROM and TO, or FROM empty. Without one whole pair of markers
 # nobody can tell where it ends, and a guess would delete the user's text.
 find_old_block() {
   FROM="" TO=""
   [ -f CLAUDE.md ] || return 0
   FROM="$(lines_of CLAUDE.md "$MARK_START")"; TO="$(lines_of CLAUDE.md "$MARK_END")"
-  [ -n "$FROM" ] || { TO=""; return 0; }
+  [ -n "$FROM" ] || return 0
   case "$FROM:$TO" in
     *[!0-9:]*|*:) ;;
     *) [ "$FROM" -ge "$TO" ] || return 0 ;;
@@ -275,13 +279,14 @@ each_file() { # usage: each_file <function>, called with the source, the destina
 }
 FOREIGN="" OLDER=""
 look_at() {
-  if [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$1" "$2"; then return 0; fi
-  must_write "$2"
-  if [ ! -f "$2" ] || [ -L "$2" ]; then return 0
-  elif ! carries_relevio "$2"; then FOREIGN="$FOREIGN
+  if [ -f "$2" ] && [ ! -L "$2" ]; then
+    if cmp -s "$1" "$2"; then return 0
+    elif carries_relevio "$2"; then OLDER="$OLDER
          $2"
-  else OLDER="$OLDER
+    else FOREIGN="$FOREIGN
          $2"; fi
+  fi
+  must_write "$2"
 }
 each_file look_at
 must_write "$INSTALLED"
@@ -316,8 +321,7 @@ else
   jq -e '.hooks | . == null or (type == "object" and all(.[]; . == null or type == "array"))' "$SETTINGS" >/dev/null \
     || fail "the hooks in $SETTINGS do not have the shape that Claude Code reads. Nothing was
        installed or changed. Fix them, then re-run."
-  registered PostToolUse context-warn.sh && registered SessionStart session-start.sh \
-    && registered SessionEnd session-end.sh && registered Stop turn-end.sh || must_write "$SETTINGS"
+  for h in "${HOOKS[@]}"; do registered "${h% *}" "${h#* }" || { must_write "$SETTINGS"; break; }; done
 fi
 [ -z "$BLOCKED" ] || fail "relevio would have to write these files, and it neither follows a link nor replaces it:$BLOCKED
        Nothing was installed or changed. Put an ordinary file that can be written in
@@ -349,7 +353,7 @@ done
 # Git for Windows often rewrites line endings on checkout, and bash cannot run the
 # result: a teammate who cloned the project there would have relevio off in
 # silence. Lines are added, never replaced: the file may be the user's.
-for rule in "hooks/.gitattributes context-warn.sh session-start.sh session-end.sh turn-end.sh" "scripts/.gitattributes relevio*"; do
+for rule in "hooks/.gitattributes ${STAMPED[*]}" "scripts/.gitattributes relevio*"; do
   attributes=".claude/${rule%% *}"
   set -f; for f in ${rule#* }; do
     grep -qxF "$f text eol=lf" "$attributes" 2>/dev/null && continue
@@ -386,10 +390,7 @@ register_hook() {
   replace_file "$SETTINGS" "$tmp"
   info "updated: $SETTINGS ($event registered, existing settings preserved)"
 }
-register_hook PostToolUse context-warn.sh
-register_hook SessionStart session-start.sh
-register_hook SessionEnd session-end.sh
-register_hook Stop turn-end.sh
+for h in "${HOOKS[@]}"; do register_hook "${h% *}" "${h#* }"; done
 
 # Nothing else is written there: how Claude Code deletes and summarizes
 # conversations is each person's setting, and relevio asks them in the first session.
@@ -472,12 +473,11 @@ fi
 if [ "$PRIVATE" -eq 1 ]; then
   # What git does is looked at, not the marker: an uninstall leaves the marker with only
   # docs/handoff/ in it. Only this project's own rules count, not those of the computer.
-  hidden() { git -c core.excludesFile= check-ignore -q --no-index "$1"; }
-  missing=""
-  hidden .claude/hooks/session-start.sh || missing=".claude/
-"
-  hidden docs/handoff/2000-01-01_x.md || missing="${missing}docs/handoff/
-"
+  lacking() { # the lines that .gitignore still needs
+    git -c core.excludesFile= check-ignore -q --no-index .claude/hooks/session-start.sh || echo '.claude/'
+    git -c core.excludesFile= check-ignore -q --no-index docs/handoff/2000-01-01_x.md || echo 'docs/handoff/'
+  }
+  missing="$(lacking)"
   if [ -z "$missing" ]; then
     info "unchanged: .gitignore (.claude/ and docs/handoff/ are already ignored)"
   else
@@ -486,15 +486,15 @@ if [ "$PRIVATE" -eq 1 ]; then
     if [ -n "$at" ]; then
       { head -n "$at" .gitignore
         [ -z "$(head -n "$at" .gitignore | tail -c 1)" ] || echo
-        printf '%s' "$missing"
+        printf '%s\n' "$missing"
         tail -n "+$((at + 1))" .gitignore; } > "$new"
     else
       { [ ! -s .gitignore ] || { cat .gitignore; echo; }
-        printf '%s\n%s%s\n' "$GI_START" "$missing" "$GI_END"; } > "$new"
+        printf '%s\n' "$GI_START" "$missing" "$GI_END"; } > "$new"
     fi
     [ -f .gitignore ] || : > .gitignore
     replace_file .gitignore "$new"
-    hidden .claude/hooks/session-start.sh && hidden docs/handoff/2000-01-01_x.md \
+    [ -z "$(lacking)" ] \
       || fail "relevio is installed, but NOT private: another line of .gitignore (one that starts
        with !) makes git see .claude/ or docs/handoff/ again. Do not commit until you take
        that line out. To see which one:

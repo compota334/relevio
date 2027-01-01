@@ -74,7 +74,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 		here, _ := os.Getwd()
 		return base.Failf("relevio has no record of this session in the repository of %s, so the mode would be read and kept where nobody looks. Run it from the folder of this session's project. If this is that folder, the session began before relevio could record it: a new one can work alone.", base.Printable(here))
 	}
-	never := !s.Left() && !alone.Marked(session)
+	wasNotAlone := do == "off" && !s.Left() && !alone.Marked(session)
 	switch do {
 	case "close":
 		if s.Mode == alone.Off || s.Mode == alone.Stopped {
@@ -95,7 +95,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 			return base.Failf("the mode could not be written down: %v", err)
 		}
 	case "end":
-		if s.Mode != alone.On && s.Mode != alone.Over {
+		if !s.Working() {
 			return base.Failf("this session is not working alone, so it has nothing to end here.")
 		}
 		lost, missing := notPutAway(session, s.Since)
@@ -121,7 +121,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 		return inCharge(out, session)
 	case s.Mode == alone.Over, s.Mode == alone.Stopped:
 		out.WriteString(s.Text(s.Mode))
-	case do == "off" && never:
+	case wasNotAlone:
 		out.WriteString("relevio-alone: OFF for this session, which was not working alone. The user is here: go on with what you were doing for them.\n")
 	case do == "off":
 		out.WriteString(alone.Text("off"))
@@ -253,7 +253,7 @@ func stopAll(out *bufio.Writer) error {
 	}
 	n := 0
 	for _, s := range all {
-		if s.Mode == alone.On || s.Mode == alone.Over {
+		if s.Working() {
 			n++
 			fmt.Fprintf(out, "  %s\n", s.Session)
 		}
@@ -284,17 +284,12 @@ func inCharge(out *bufio.Writer, me string) error {
 	if err != nil {
 		return err
 	}
-	began := func(id string) int64 {
-		content, _ := os.ReadFile(filepath.Join(state, "sessions", id))
-		start, _, _, _ := startRecord(string(content))
-		return start
-	}
-	mine := began(me)
+	mine := alone.Began(state, me)
 	open := openSessions(base.ConfigDir())
 	var lines []string
 	for _, s := range all {
-		start := began(s.Session)
-		if !open[s.Session] || start == 0 || s.Mode != alone.On && s.Mode != alone.Over {
+		start := alone.Began(state, s.Session)
+		if !open[s.Session] || start == 0 || !s.Working() {
 			continue
 		}
 		line := fmt.Sprintf("  %s, open for %s", s.Session, age(time.Since(time.Unix(start, 0))))

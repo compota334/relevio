@@ -41,11 +41,6 @@ func runSettings(out *bufio.Writer, args []string) error {
 	if inProject && project == "" {
 		return base.Failf("--project is about the project of the current folder, and this one is not in a git repository.")
 	}
-	if !asked {
-		if err := settings.Readable(); err != nil {
-			return err
-		}
-	}
 	if do == "" || do == "changed" {
 		states, err := settings.Look(project)
 		if err != nil {
@@ -110,10 +105,10 @@ func again(s settings.State, project string) (settings.State, error) {
 }
 
 func apply(out *bufio.Writer, s settings.State, project string) error {
-	if s.Managed != "" { // nor would the user's own hand change it
-		return fmt.Errorf("%w\nNow: %s Only whoever manages those settings can change it.", s.Apply(), meaning(s, project))
-	}
 	if err := s.Apply(); err != nil {
+		if s.Managed != "" { // nor would the user's own hand change it
+			return fmt.Errorf("%w\nNow: %s Only whoever manages those settings can change it.", err, meaning(s, project))
+		}
 		return fmt.Errorf("%w\nTo do it without relevio, the user writes this in settings.json, in Claude Code's folder: %s", err, s.ByHand())
 	}
 	n, err := again(s, project)

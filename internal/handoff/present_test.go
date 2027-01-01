@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -98,13 +97,11 @@ func TestWhoCanDecideTheSettings(t *testing.T) {
 // The user is away from every folder at once, and comes back only by saying so. Each step
 // is a command as an agent or the user runs it, in the repository x, in y or in none.
 func TestAnAbsenceIsOfTheUserAndNotOfAFolder(t *testing.T) {
-	_, put := trustProject(t)
+	git, put := trustProject(t)
 	x, _ := os.Getwd()
 	dir := filepath.Dir(x)
 	y, none := filepath.Join(dir, "y"), filepath.Join(dir, "none")
-	if out, err := exec.Command("git", "init", "-q", y).CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	git("init", "-q", y)
 	if err := os.Mkdir(none, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -245,11 +242,11 @@ func TestAnAbsenceIsOfTheUserAndNotOfAFolder(t *testing.T) {
 	opens("a", x, now)
 	put(filepath.Join(cfg, "relevio-alone"), "a file in its place")
 	as("a", x)
-	run("could not write down in Claude Code's folder", runAlone, "on")
+	run("could not keep in Claude Code's folder", runAlone, "on")
 	if s, err := alone.Of(".", "a"); err != nil || s.Mode != alone.Off {
 		t.Errorf("it works alone with no mark: %v %v", s.Mode, err)
 	}
-	if got := output(runSettings, "yes", "keep-conversations"); !strings.Contains(got, "could not read if the user is away") {
+	if got := output(runSettings, "yes", "keep-conversations"); !strings.Contains(got, "whether the user is away") {
 		t.Errorf("marks that cannot be read: %s", got)
 	}
 }

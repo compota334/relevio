@@ -61,7 +61,7 @@ func TestTheSessionStartAsksForTheWelcomeOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, marks, "a file in its place")
-	if got := start("a-5"); !strings.Contains(got, "could not write down in Claude Code's folder") || strings.Contains(got, "THE USER IS AWAY") {
+	if got := start("a-5"); !strings.Contains(got, "could not keep in Claude Code's folder") || strings.Contains(got, "THE USER IS AWAY") {
 		t.Errorf("the mode is on with no mark, or nobody says that it is not: %s", got)
 	}
 	if err := os.Remove(marks); err != nil {

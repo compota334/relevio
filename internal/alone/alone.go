@@ -118,9 +118,9 @@ func Of(dir, session string) (State, error) {
 		// the user's standing order.
 		all, err := marks()
 		if err != nil {
-			return State{}, fmt.Errorf("%w: %v", ErrUnmarked, err)
+			return State{}, err
 		}
-		if from := openers(all, session, began(state, session), []string{state}); len(from) > 0 && from[0].going() {
+		if from := openers(all, session, Began(state, session), []string{state}); len(from) > 0 && from[0].going() {
 			s.Until = from[0].Until
 		}
 		return s, s.Save()
@@ -217,7 +217,7 @@ func read(state, session string) State {
 func (s State) Save() error {
 	if s.Left() {
 		if err := s.mark().put(); err != nil {
-			return fmt.Errorf("%w: %v", ErrUnmarked, err)
+			return err
 		}
 	}
 	mode := s.Mode
@@ -262,13 +262,13 @@ func (s *State) Begin(dir string, until time.Time) error {
 	now := time.Now()
 	all, err := marks()
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUnmarked, err)
+		return err
 	}
 	from := *s // whose time it is
 	if mine := all[s.Session]; !s.Left() && mine.kind == away {
 		from = mine.left() // its own, in another repository
 	} else if !s.kept {
-		if first := openers(all, s.Session, began(state, s.Session), []string{state}); len(first) > 0 {
+		if first := openers(all, s.Session, Began(state, s.Session), []string{state}); len(first) > 0 {
 			from = first[0]
 		}
 		from.stopped = from.stopped || openedBeforeStop(state, s.Session)
@@ -322,7 +322,7 @@ func (s State) timeLeft() bool {
 // not turned the mode on yet. A stop from the future was written with a wrong clock,
 // and says nothing about when a session opened.
 func openedBeforeStop(state, session string) bool {
-	start := began(state, session)
+	start := Began(state, session)
 	_, stop := stops(state)
 	return start > 0 && start <= stop && stop <= time.Now().Unix()
 }
@@ -377,8 +377,8 @@ func stops(state string) (count, at int64) {
 	return count, at
 }
 
-// began is when a session opened, as the repository it opened in keeps it, or 0.
-func began(state, session string) int64 {
+// Began is when a session opened, as the repository it opened in keeps it, or 0.
+func Began(state, session string) int64 {
 	content, _ := os.ReadFile(filepath.Join(state, "sessions", session))
 	n, _ := strconv.ParseInt(append(base.Words(string(content)), "")[0], 10, 64)
 	return n

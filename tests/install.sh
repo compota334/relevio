@@ -1367,16 +1367,15 @@ ins() { ( cd "$d" && bash "$INSTALLER" "$@" 2>&1 ); }
 uni() { ( cd "$d" && bash "$UNINSTALLER" --keep-settings 2>&1 ); }
 seen() { git -C "$d" -c core.excludesFile= check-ignore -q --no-index "$1" && echo hidden || echo SEEN; }
 both() { echo "$(seen .claude/hooks/session-start.sh):$(seen docs/handoff/2026-01-01_x.md)"; }
-sum() { cksum < "$1"; }
 d="$(fixture '')"; printf 'node_modules/' > "$d/.gitignore"
 ins --private >/dev/null; uni >/dev/null
 check "private: an uninstall leaves the handoffs hidden, and .claude/ not" "$(both)" "SEEN:hidden"
 ins --private >/dev/null
 check "private: ... and a second install hides both again, in the same block" \
   "$(both):$(grep -c 'private mode >>>' "$d/.gitignore"):$(head -n 1 "$d/.gitignore")" "hidden:hidden:1:node_modules/"
-before="$(sum "$d/.gitignore")"
+before="$(sum_of "$d/.gitignore")"
 check "private: ... once, however many times it runs" \
-  "$(contains "$(ins --private)" 'unchanged: .gitignore'):$([ "$(sum "$d/.gitignore")" = "$before" ] && echo same)" "yes:same"
+  "$(contains "$(ins --private)" 'unchanged: .gitignore'):$([ "$(sum_of "$d/.gitignore")" = "$before" ] && echo same)" "yes:same"
 printf '!.claude/\n' >> "$d/.gitignore"
 out="$(ins --private)"; rc=$?
 check "private: a rule that undoes it is an error, not a success" "$rc:$(contains "$out" 'NOT private')" "1:yes"
@@ -1431,9 +1430,9 @@ rm -rf "$d"
 eval "$(sed -n '/^carries_relevio() {/,/^}/p' "$INSTALLER")"
 check "install: every file it installs can be told to be relevio's" \
   "$(for f in "$REPO"/templates/*.sh "$REPO"/templates/*.md "$REPO"/scripts/*; do carries_relevio "$f" || echo "$f"; done)" ""
-shared() { sed -n '/^# A link is usually/,/^lines_of() /p' "$1"; }
+shared() { sed -n '/^# A link is usually/,/^# Cuts it/p; /^cut_old_block() {/,/^}/p' "$1"; }
 check "install and uninstall: what they share is the same in both" \
-  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "4:same"
+  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "10:same"
 # Versions with no list of what they installed: unstamped, the first stamps, relevio.md, bash, Go.
 for v in 81f5daf 8e858db b231419 v0.24.0 v0.25.4 v0.33.0; do
   git -C "$REPO" cat-file -e "$v^{commit}" 2>/dev/null || { echo "  SKIP  uninstall: what $v installed (not in this clone)"; SKIPS=$((SKIPS + 1)); continue; }
@@ -1501,14 +1500,14 @@ done
 # The user's own settings with a comment: what relevio changed there cannot be told.
 d="$(fixture '')"; ins >/dev/null; cfg="$(mktemp -d)"; echo '{"cleanupPeriodDays": 90}' > "$cfg/settings.json"
 ( cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash .claude/scripts/relevio-settings.sh yes keep-conversations >/dev/null 2>&1 )
-echo '// a comment' >> "$cfg/settings.json"; kept="$(sum "$cfg/settings.json")"
+echo '// a comment' >> "$cfg/settings.json"; kept="$(sum_of "$cfg/settings.json")"
 for how in --restore-settings ''; do
   # shellcheck disable=SC2086  # an empty option is none
   CLAUDE_CONFIG_DIR="$cfg" refused "uninstall${how:+ $how}: a comment in the user's settings is an error, not a silent nothing" "$UNINSTALLER" 'not a valid JSON object' $how
 done
 out="$( (cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash "$UNINSTALLER" --keep-settings) 2>&1 )"
 check "uninstall: ... and --keep-settings goes on, and says that it does not know what stays" \
-  "$(contains "$out" 'could not read which ones'):$(exists "$d/.claude"):$([ "$(sum "$cfg/settings.json")" = "$kept" ] && echo same)" "yes:no:same"
+  "$(contains "$out" 'could not read which ones'):$(exists "$d/.claude"):$([ "$(sum_of "$cfg/settings.json")" = "$kept" ] && echo same)" "yes:no:same"
 rm "$cfg/relevio.json"
 ins >/dev/null; echo '{}' > "$cfg/settings.json"; mkdir "$cfg/relevio-alone"; echo x > "$cfg/relevio-alone/s-1"
 out="$( (cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash "$UNINSTALLER") 2>&1 )"

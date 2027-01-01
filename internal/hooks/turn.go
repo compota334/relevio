@@ -91,7 +91,7 @@ func closeAlone(host, project, session string) string {
 		return ""
 	}
 	s, err := alone.Of(project, session)
-	if err != nil || s.Mode != alone.On && s.Mode != alone.Over {
+	if err != nil || !s.Working() {
 		return ""
 	}
 	return strings.TrimSpace(s.Close())

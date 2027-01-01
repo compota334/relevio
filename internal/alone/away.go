@@ -38,9 +38,9 @@ const (
 	back   = "back"   // the user said in it that they are here
 )
 
-// ErrUnmarked is for an absence that could not be written down in the user's folder. The
-// mode is then not turned on: nothing could tell that they are away.
-var ErrUnmarked = errors.New("relevio could not write down in Claude Code's folder that the user is away")
+// ErrUnmarked is for marks that could not be read or written. The mode is then not turned
+// on: nothing could tell that the user is away.
+var ErrUnmarked = errors.New("relevio could not keep in Claude Code's folder whether the user is away")
 
 func marksDir() string { return filepath.Join(base.ConfigDir(), "relevio-alone") }
 
@@ -48,54 +48,69 @@ func marksDir() string { return filepath.Join(base.ConfigDir(), "relevio-alone")
 func marks() (map[string]mark, error) {
 	entries, err := os.ReadDir(marksDir())
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", ErrUnmarked, err)
 	}
 	all := map[string]mark{}
 	for _, e := range entries {
 		if !base.SessionID.MatchString(e.Name()) {
 			continue
 		}
-		content, err := os.ReadFile(filepath.Join(marksDir(), e.Name()))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue // cleaned up at this moment
-		}
+		m, err := readMark(e.Name())
 		if err != nil {
 			return nil, err
 		}
-		f := append(strings.SplitN(strings.TrimRight(string(content), "\r\n"), " ", 5), "", "", "", "", "")
-		m := mark{session: e.Name(), kind: f[0], of: f[4]}
-		if m.kind != opened && m.kind != back {
-			m.kind = away
+		if m.kind != "" { // or it was cleaned up at this moment
+			all[m.session] = m
 		}
-		m.at, _ = strconv.ParseInt(f[1], 10, 64)
-		m.until, _ = strconv.ParseInt(f[2], 10, 64)
-		m.end, _ = strconv.ParseInt(f[3], 10, 64)
-		all[m.session] = m
 	}
 	return all, nil
 }
 
+// readMark is the mark of one session, with no kind when there is none.
+func readMark(session string) (mark, error) {
+	content, err := os.ReadFile(filepath.Join(marksDir(), session))
+	if errors.Is(err, fs.ErrNotExist) {
+		return mark{session: session}, nil
+	}
+	if err != nil {
+		return mark{}, fmt.Errorf("%w: %v", ErrUnmarked, err)
+	}
+	f := append(strings.SplitN(strings.TrimRight(string(content), "\r\n"), " ", 5), "", "", "", "", "")
+	m := mark{session: session, kind: f[0], of: f[4]}
+	if m.kind != opened && m.kind != back {
+		m.kind = away
+	}
+	m.at, _ = strconv.ParseInt(f[1], 10, 64)
+	m.until, _ = strconv.ParseInt(f[2], 10, 64)
+	m.end, _ = strconv.ParseInt(f[3], 10, 64)
+	return m, nil
+}
+
 // put writes a mark, as the newest one unless it goes on with the one that was there.
 func (m mark) put() error {
+	old, err := readMark(m.session)
+	if err != nil {
+		return err
+	}
+	goesOn := old.kind == away && m.kind == away
+	if goesOn {
+		if m.at = old.at; m == old {
+			return nil // at the end of each turn that only waits
+		}
+	}
 	all, err := marks()
 	if err != nil {
 		return err
 	}
-	old, kept := all[m.session]
-	if kept && old.kind == away && m.kind == away {
-		m.at = old.at
-	} else {
+	if !goesOn {
 		m.at = time.Now().Unix()
 		for _, other := range all {
 			m.at = max(m.at, other.at+1)
 		}
 	}
-	if kept && m == old {
-		return nil
-	}
 	line := strings.TrimRight(fmt.Sprintf("%s %d %d %d %s", m.kind, m.at, m.until, m.end, m.of), " ")
 	if err := base.ReplaceWith(filepath.Join(marksDir(), m.session), 0o600, []byte(line+"\n")); err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrUnmarked, err)
 	}
 	all[m.session] = m
 	forget(all)
@@ -107,22 +122,40 @@ func (m mark) put() error {
 // closes the absences of others.
 func forget(all map[string]mark) {
 	const month = 30 * 24 * time.Hour
+	here := lastBack(all)
+	var old []string
+	for id, m := range all {
+		info, err := os.Lstat(filepath.Join(marksDir(), id))
+		if err == nil && time.Since(info.ModTime()) >= month && (m.kind != back || m.at != here) {
+			old = append(old, id)
+		}
+	}
+	if len(old) == 0 {
+		return
+	}
+	// Once for all the marks: there can be hundreds of folders.
 	projects, err := os.ReadDir(filepath.Join(base.ConfigDir(), "projects"))
 	if err != nil {
 		return
 	}
-	here := lastBack(all)
-	for id, m := range all {
-		file := filepath.Join(marksDir(), id)
-		info, err := os.Lstat(file)
-		if err != nil || time.Since(info.ModTime()) < month || m.kind == back && m.at == here {
+	alive := map[string]bool{}
+	for _, p := range projects {
+		if p.Type().IsRegular() {
 			continue
 		}
-		if !slices.ContainsFunc(projects, func(p os.DirEntry) bool {
-			_, err := os.Lstat(filepath.Join(base.ConfigDir(), "projects", p.Name(), id+".jsonl"))
-			return !errors.Is(err, fs.ErrNotExist)
-		}) {
-			_ = os.Remove(file)
+		files, err := os.ReadDir(filepath.Join(base.ConfigDir(), "projects", p.Name()))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return // it may be the one of any of them
+		}
+		for _, f := range files {
+			if id, is := strings.CutSuffix(f.Name(), ".jsonl"); is {
+				alive[id] = true
+			}
+		}
+	}
+	for _, id := range old {
+		if !alive[id] {
+			_ = os.Remove(filepath.Join(marksDir(), id))
 		}
 	}
 }
@@ -154,6 +187,10 @@ func (s State) mark() mark {
 // back: also when its time is over, it was stopped, or it ended and its last turn is over.
 func (s State) Left() bool { return s.Mode != Off || s.done }
 
+// Working says whether it is by itself now, also when its time is up and it has still to
+// put its work away.
+func (s State) Working() bool { return s.Mode == On || s.Mode == Over }
+
 // Away names the session whose absence says that nobody may be in this one, or "": itself,
 // until its 'off', or one that may have opened it, in whatever folder. start is when this
 // one opened, 0 when that is not known. states are the repositories it was seen in.
@@ -179,11 +216,11 @@ func openers(all map[string]mark, session string, start int64, states []string) 
 	if mine.kind == opened {
 		// What was written when it opened, whatever became of the other since. Only in the
 		// same absence can its limit have changed, and only to an earlier one.
-		from := State{Session: mine.of, Mode: On, kept: true, Since: mine.at, Until: mine.until}
+		from := mark{session: mine.of, at: mine.at, until: mine.until}
 		if m := all[mine.of]; m.kind == away && m.at < mine.at {
-			from = m.left()
+			from = m
 		}
-		return []State{from}
+		return []State{from.left()}
 	}
 	here := lastBack(all)
 	counts := func(m mark) bool {
@@ -202,7 +239,8 @@ func openers(all map[string]mark, session string, start int64, states []string) 
 				continue
 			}
 			m := s.mark()
-			if m.at = s.Since; s.done {
+			m.at = s.Since
+			if s.done {
 				m.end = s.Until // it does not say when it ended
 			}
 			if counts(m) {
@@ -243,18 +281,18 @@ func Opened(session string, start int64, states []string) error {
 
 // Marked says whether this session was left alone, in any repository.
 func Marked(session string) bool {
-	all, err := marks()
-	return err == nil && all[session].kind == away
+	m, err := readMark(session)
+	return err == nil && m.kind == away
 }
 
 // Return is TurnOff from a folder where the session keeps no mode: it is turned off in the
 // repository where it was left alone, if any.
 func Return(session string) error {
-	all, err := marks()
+	m, err := readMark(session)
 	if err != nil {
 		return err
 	}
-	if m := all[session]; m.kind == away && m.of != "" {
+	if m.kind == away && m.of != "" {
 		if _, err := os.Stat(m.of); err == nil {
 			if s := read(m.of, session); s.Left() {
 				if err := s.turnOff(); err != nil {
