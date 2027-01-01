@@ -1528,6 +1528,23 @@ check "uninstall: with no way to get relevio's own program it stops, and does no
 uni >/dev/null
 check "uninstall: ... nor when it goes on" "$(exists "$out/ran"):$(exists "$d/.claude/hooks/session-start.sh")" "no:no"
 rm -rf "$d" "$out"
+# ... nor through a link that leads out of the folder where it is installed.
+d="$(fixture '')"; root="$d"; out="$(mktemp -d)"; mkdir "$d/app" "$d/evil" "$out/bin" "$out/evil"; d="$root/app"; ins >/dev/null
+for e in "$root/evil" "$out/evil"; do printf '#!/usr/bin/env bash\necho ran >> "%s/ran"\n' "$out" > "$e/relevio-settings.sh"; done
+printf '#!/bin/sh\nexit 22\n' > "$out/bin/curl"; chmod 755 "$out/bin/curl"; rcs=""
+for to in ../evil "$out/evil"; do
+  rm -f "$d/scripts"; ln -s "$to" "$d/scripts"
+  for how in '' --keep-settings; do
+    [ -d "$d/.claude" ] || ins >/dev/null
+    # shellcheck disable=SC2086  # an empty option is none
+    ( cd "$d" && PATH="$out/bin:$PATH" bash -s -- $how < "$UNINSTALLER" ) >/dev/null 2>&1; rcs="$rcs$?"
+  done
+done
+check "uninstall: piped, a scripts folder of the project that is a link is not taken for its own" "$rcs:$(exists "$out/ran")" "1010:no"
+rm "$d/scripts"; mkdir -p "$d/templates"; echo mine > "$d/templates/context-warn.sh"
+check "install: piped, a templates folder of the project is not taken for its own either" \
+  "$(contains "$( (cd "$d" && PATH="$out/bin:$PATH" bash < "$INSTALLER") 2>&1 )" 'could not download context-warn.sh')" "yes"
+rm -rf "$root" "$out"
 # The same script downloaded alone gets what it runs from where it came from.
 d="$(fixture '')"; ins >/dev/null; out="$(mktemp -d)"
 printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in https://*/scripts/*) n="${a##*/}" ;; esac; done\necho "$n" >> "%s/got"\nwhile [ "$1" != -o ]; do shift; done\ncp "%s/scripts/$n" "$2"\n' "$out" "$REPO" > "$out/curl"; chmod 755 "$out/curl"

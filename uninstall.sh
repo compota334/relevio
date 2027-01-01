@@ -18,6 +18,9 @@
 #   --keep-settings     leave them as they are
 set -euo pipefail
 
+# The file that this is, or nothing when it comes through a pipe. Inside a function bash
+# gives a name there in both cases, and the folder of that name would be the project's.
+SELF="${BASH_SOURCE[0]:-}"
 # Read whole before anything runs: through a pipe, a download that is cut would run half.
 main() {
 # A project can name a program of its own there, and git would run it.
@@ -303,10 +306,10 @@ fi
 # project, and one that somebody else prepared could have anything in it.
 OWN=""
 own_asker() {
-  local src="${BASH_SOURCE[0]:-}" f
-  if [ -n "$src" ] && [ -f "$(dirname "$src")/scripts/relevio-settings.sh" ]; then
-    OWN="$(cd "$(dirname "$src")/scripts" && pwd -P)"
-    case "$OWN/" in "$(pwd -P)"/*) OWN="" ;; *) return 0 ;; esac
+  local f top; top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$(pwd)"
+  if [ -n "$SELF" ] && [ -f "$(dirname "$SELF")/scripts/relevio-settings.sh" ]; then
+    OWN="$(cd "$(dirname "$SELF")/scripts" && pwd -P)"
+    case "$OWN/" in "$(cd "$top" && pwd -P)"/*|"$(pwd -P)"/*) OWN="" ;; *) return 0 ;; esac
   fi
   command -v curl >/dev/null 2>&1 || { echo "curl is required to get relevio's own program."; return 1; }
   OWN_TMP="$(mktemp -d)"; OWN="$OWN_TMP"

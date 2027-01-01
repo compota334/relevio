@@ -12,6 +12,9 @@
 # leftovers so you are not left running two copies of the rules.
 set -euo pipefail
 
+# The file that this is, or nothing when it comes through a pipe. Inside a function bash
+# gives a name there in both cases, and the folder of that name would be the project's.
+SELF="${BASH_SOURCE[0]:-}"
 # Read whole before anything runs: through a pipe, a download that is cut would run half.
 main() {
 # A project can name a program of its own there, and git would run it.
@@ -237,7 +240,7 @@ if [ "$FORCE" -ne 1 ] && [ -f CLAUDE.md ] && [ -z "$(lines_of CLAUDE.md "$MARK_S
 fi
 
 # --- Locate templates: local clone, or fetch from GitHub --------------------
-SRC="${BASH_SOURCE[0]:-}"
+SRC="$SELF"
 if [ -n "$SRC" ] && [ -f "$(dirname "$SRC")/templates/context-warn.sh" ]; then
   TPL="$(cd "$(dirname "$SRC")/templates" && pwd)"
   [ "$(dirname "$TPL")" = "$(pwd)" ] && fail "you are running the installer inside the relevio repo itself.
