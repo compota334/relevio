@@ -3,13 +3,17 @@ package handoff
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/compota334/relevio/internal/base"
@@ -20,13 +24,15 @@ import (
 //
 // DESIGN RULE: relevio archives nothing and deletes nothing. It says which sessions are
 // over and lose nothing by it, and the user decides, each one or all. Archiving a session
-// can delete its folder with the files that git ignores, so one that holds something
-// that is nowhere else is named apart, with what it holds, and never offered.
+// can delete its folder with the files that git ignores, so a session is ready only when
+// relevio saw every folder it worked in and nothing in them is the only copy. What it could
+// not see is a reason to hold it, and never "nothing".
 const (
 	tidyMany = 15 // conversations of the project on this computer, from which it is offered
 	tidyOld  = 14 // days since a session that is over was closed, from which it is offered
 	tidyShow = 12 // sessions named in one offer
 	onlyShow = 4  // files named of a folder
+	nameShow = 80 // of the name of a session: a name is no place for a sentence
 
 	compareFiles = 5000     // of the ignored files of one folder, before giving up
 	compareBytes = 64 << 20 // and what is read of them
@@ -44,8 +50,8 @@ var rebuilt = []string{"node_modules", "__pycache__", ".venv", "venv"}
 type over struct {
 	record
 	id       string
-	loose    []string // what only its folders have: uncommitted, or ignored and not the same in the main one
-	folder   string   // the one that has it
+	held     []string // why it is not ready: what would be lost, or what relevio could not see
+	folder   string   // where that is, "" when it is about no folder
 	declined bool
 }
 
@@ -66,14 +72,15 @@ func (r *repo) tidied(id string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// closedHere are the sessions whose handoff is in this folder, that nobody has open. kept is
-// how many conversations of the project are still on this computer and not archived.
+// closedHere are the sessions of this project whose handoff is in this folder, that nobody has open. kept is
+// how many of its conversations are still on this computer and not archived.
 func (o *opening) closedHere() (list []over, kept int, err error) {
 	if o.main == "" || len(o.folders) == 0 {
 		return nil, 0, nil // without a main branch nothing says which work is over
 	}
 	talks, live, me := o.conversations(), o.openNow(), os.Getenv("CLAUDE_CODE_SESSION_ID")
-	seen := map[string]bool{}
+	newest := map[string]record{} // by session: the names go from the oldest day to the newest
+	var ids []string
 	for _, name := range o.local {
 		p := place{path: folder + "/" + name}
 		content, err := o.read(p)
@@ -86,75 +93,215 @@ func (o *opening) closedHere() (list []over, kept int, err error) {
 		}
 		words := base.Words(rec.resume)
 		at := slices.IndexFunc(words, claudeID.MatchString)
-		if at < 0 || seen[words[at]] || talks[words[at]] == "" {
+		if at < 0 || talks[words[at]] == "" {
 			continue
 		}
-		id := words[at]
-		seen[id] = true
+		if _, seen := newest[words[at]]; !seen {
+			ids = append(ids, words[at])
+		}
+		newest[words[at]] = rec
+	}
+	for _, id := range ids {
 		answer := o.tidied(id)
-		if answer == "archived" {
+		// A handoff can name any id: the conversation says whose it is.
+		if answer == "archived" || !o.isOurs(talks[id]) {
 			continue
 		}
 		kept++
 		if id != me && !live[id] {
-			list = append(list, over{record: rec, id: id, declined: answer == "no"})
+			list = append(list, over{record: newest[id], id: id, declined: answer == "no"})
 		}
 	}
 	return list, kept, nil
 }
 
-// onMainNow keeps the ones whose branch is on the main one, and looks at what their folders hold.
-func (o *opening) onMainNow(list []over) ([]over, error) {
+// isOurs says whether a conversation began in a folder of this project, one that is gone included.
+func (o *opening) isOurs(transcript string) bool {
+	f, err := os.Open(transcript)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	start, _ := io.ReadAll(io.LimitReader(f, 256<<10))
+	began := ""
+	eachFolder(start, func(cwd string) bool { began = cwd; return false })
+	return began == "" || slices.ContainsFunc(o.folders, func(f checkout) bool { return isInside(began, f.path) })
+}
+
+// settle keeps the sessions whose work is all on the main branch, and says what holds each one. unfinished is how
+// many are not there yet.
+func (o *opening) settle(list []over) (settled []over, unfinished int, err error) {
+	if o.resumes == nil {
+		if err := o.loadResumes(); err != nil {
+			return nil, 0, err
+		}
+	}
+	landed := map[string]bool{}
+	there, err := o.handoffsAt(o.mainID)
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, p := range there {
+		landed[p.path] = true
+	}
+	// A session can hand over more than once, each time from another branch: all of them count.
+	handoffs := map[string][]resume{}
 	var branches []string
 	for _, s := range list {
-		branches = append(branches, s.branch)
+		for _, r := range o.resumes {
+			if base.ResumesSession(r.line, s.id) {
+				handoffs[s.id] = append(handoffs[s.id], r)
+				branches = append(branches, r.branch)
+			}
+		}
 	}
-	if err := o.measure(branches); err != nil {
-		return nil, err
+	for _, f := range o.folders {
+		branches = append(branches, f.branch)
 	}
-	list = slices.DeleteFunc(list, func(s over) bool {
-		return s.branch != o.mainName && o.lanes[s.branch].state == open
-	})
-	home := o.folders[0].path
-	return list, each(len(list), func(i int) error {
-		s := &list[i]
-		for _, dir := range o.foldersOf(s.id, s.branch) {
-			if loose := onlyIn(dir, home); len(loose) > 0 {
-				s.loose, s.folder = loose, dir
+	if err := o.measure(slices.DeleteFunc(branches, func(b string) bool { return b == "" })); err != nil {
+		return nil, 0, err
+	}
+	for _, s := range list {
+		// A branch that is gone says nothing by itself: then its handoff has to have arrived.
+		isPending := func(r resume) bool {
+			return r.branch != o.mainName && o.lanes[r.branch].state != merged && (o.lanes[r.branch].state == open || !landed[r.path])
+		}
+		if len(handoffs[s.id]) == 0 || slices.ContainsFunc(handoffs[s.id], isPending) {
+			unfinished++
+			continue
+		}
+		settled = append(settled, s)
+	}
+	busy := map[string]bool{}
+	if root, err := worktreeOf(o.top); err == nil {
+		busy[root] = true
+	}
+	for id := range o.openNow() {
+		if end, err := tailOf(o.conversations()[id]); err == nil {
+			if root, err := worktreeOf(lastField(end, "cwd")); err == nil {
+				busy[root] = true
+			}
+		}
+	}
+	return settled, unfinished, each(len(settled), func(i int) error {
+		s := &settled[i]
+		dirs, err := o.foldersOf(s.id, handoffs[s.id])
+		if err != nil {
+			s.held = []string{err.Error()}
+			return nil
+		}
+		for _, dir := range dirs {
+			if busy[dir] {
+				s.held, s.folder = []string{"another open session uses it"}, dir
+			} else {
+				s.held, s.folder = o.onlyIn(dir), dir
+			}
+			if len(s.held) > 0 {
 				return nil
 			}
 		}
+		s.folder = ""
 		return nil
 	})
 }
 
-// foldersOf are the worktrees that may go with a session: where its branch is checked out,
-// and where its conversation began and ended. A closed session leaves its folder on no branch.
-func (o *opening) foldersOf(id, branch string) []string {
+// foldersOf are the worktrees that may go with a session: each one where its conversation was, in all its copies, and
+// the ones of its branches. The main folder of a repository is never one: archiving does not delete it.
+func (o *opening) foldersOf(id string, handoffs []resume) ([]string, error) {
 	var dirs []string
-	add := func(f checkout) {
-		if f.path != o.folders[0].path && isDir(f.path) && !slices.Contains(dirs, f.path) {
-			dirs = append(dirs, f.path)
+	var failed error
+	add := func(path string) bool {
+		root, err := worktreeOf(path)
+		if err != nil {
+			failed = fmt.Errorf("relevio could not look at %s", base.Printable(base.Slash(path)))
+			return false
 		}
+		if root != "" && !slices.Contains(dirs, root) {
+			dirs = append(dirs, root)
+		}
+		return true
 	}
 	for _, f := range o.folders {
-		if branch != "" && f.branch == branch {
-			add(f)
+		if f.branch != "" && slices.ContainsFunc(handoffs, func(r resume) bool { return r.branch == f.branch }) && !add(f.path) {
+			return nil, failed
 		}
 	}
-	for _, cwd := range whereabouts(o.conversations()[id]) {
-		// The deepest one: worktrees are often inside the main folder.
-		best := checkout{}
-		for _, f := range o.folders {
-			if len(f.path) > len(best.path) && isInside(cwd, f.path) {
-				best = f
+	copies, _ := filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(o.conversations()[id])), "*", id+".jsonl"))
+	places := 0
+	for _, talk := range copies {
+		content, err := os.ReadFile(talk)
+		if err != nil {
+			return nil, fmt.Errorf("its conversation could not be read")
+		}
+		seen := map[string]bool{}
+		eachFolder(content, func(cwd string) bool {
+			places++
+			if seen[cwd] {
+				return true
 			}
-		}
-		if best.path != "" {
-			add(best)
+			seen[cwd] = true
+			return add(cwd)
+		})
+		if failed != nil {
+			return nil, failed
 		}
 	}
-	return dirs
+	if places == 0 {
+		return nil, fmt.Errorf("its conversation does not say where it worked")
+	}
+	return dirs, nil
+}
+
+var cwdKey = []byte(`"cwd":"`)
+
+// eachFolder gives every folder that a conversation was in, until do says to stop. Inside the text of a
+// message the quotes are escaped, so only the fields match.
+func eachFolder(content []byte, do func(cwd string) bool) {
+	last := ""
+	for {
+		at := bytes.Index(content, cwdKey)
+		if at < 0 {
+			return
+		}
+		content = content[at+len(cwdKey):]
+		value := string(jsonValue.Find(content))
+		var cwd string
+		if value == "" || value == last || json.Unmarshal([]byte(`"`+value), &cwd) != nil || cwd == "" {
+			continue
+		}
+		last = value
+		if !do(cwd) {
+			return
+		}
+	}
+}
+
+// worktreeOf is the linked worktree that a folder is in, "" when it is in none: in the main folder of a repository, or
+// in no repository. A folder that is gone is looked for from the nearest one above it.
+func worktreeOf(path string) (string, error) {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	for dir := filepath.Clean(path); ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(filepath.Join(dir, ".git"))
+		switch {
+		case err == nil && info.IsDir():
+			return "", nil
+		case err == nil:
+			b, err := os.ReadFile(filepath.Join(dir, ".git"))
+			if err != nil {
+				return "", err
+			}
+			if !strings.Contains(filepath.ToSlash(string(b)), "/modules/") { // a submodule is part of the folder above
+				return dir, nil
+			}
+		case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR):
+			return "", err
+		}
+		if filepath.Dir(dir) == dir {
+			return "", nil
+		}
+	}
 }
 
 func isInside(path, dir string) bool {
@@ -162,34 +309,39 @@ func isInside(path, dir string) bool {
 	return err == nil && filepath.IsLocal(rel)
 }
 
-// whereabouts are the folders where a conversation began and where it ended.
-func whereabouts(transcript string) []string {
-	var list []string
-	if f, err := os.Open(transcript); err == nil {
-		start, _ := io.ReadAll(io.LimitReader(f, 256<<10))
-		f.Close()
-		list = append(list, lastField(start, "cwd"))
-	}
-	if end, err := tailOf(transcript); err == nil {
-		list = append(list, lastField(end, "cwd"))
-	}
-	return slices.DeleteFunc(list, func(s string) bool { return s == "" })
-}
-
-// onlyIn is what a folder of the project has and would be lost with it: what is not
-// committed or is on no branch, and what git ignores and is not the same in the main folder. A folder that
-// cannot be read whole is never taken for one that loses nothing.
-func onlyIn(dir, home string) []string {
-	out, err := base.GitBytes(dir, nil, "status", "--porcelain=v1", "--untracked-files=normal", "--ignored", "-z")
+// onlyIn is what a worktree has and would be lost with it: what is not committed or is in no other place, and what git
+// ignores and is not the same in the main folder. What git does not show is looked for too.
+func (o *opening) onlyIn(dir string) []string {
+	home := o.folders[0].path
+	out, err := base.GitBytes(dir, nil, "status", "--porcelain=v1", "--untracked-files=normal", "--ignored", "--ignore-submodules=none", "-z")
 	if err != nil {
-		return []string{"(git could not read it)"}
+		return []string{"git could not read it"}
 	}
 	var only []string
-	// A folder on no branch is the only one that names its commits.
-	if alone, err := base.Git(dir, "rev-list", "-1", "HEAD", "--not", "--branches", "--remotes", "--tags"); err != nil {
-		return []string{"(git could not read its commits)"}
-	} else if alone != "" {
-		only = append(only, "(commits that are on no branch)")
+	known := []string{"rev-list", "-1", "HEAD", "--not", "--remotes", "--tags"}
+	if o.mainID != "" {
+		known = append(known, o.mainID)
+	}
+	branch, _ := base.Git(dir, "symbolic-ref", "-q", "--short", "HEAD")
+	if alone, err := base.Git(dir, known...); err != nil {
+		return []string{"git could not read its commits"}
+	} else if alone != "" && (branch == "" || o.lanes[branch].state != merged) {
+		only = append(only, "commits that are in no other place")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".gitmodules")); err == nil {
+		only = append(only, "submodules, which relevio does not look into")
+	}
+	marked, err := base.GitBytes(dir, nil, "ls-files", "-v", "-z")
+	if err != nil {
+		return []string{"git could not list its files"}
+	}
+	for _, entry := range strings.Split(string(marked), "\x00") {
+		// S and the small letters are files that git was told not to look at. A sparse folder does not have them.
+		if len(entry) > 2 && (entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
+			if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(entry[2:]))); err == nil {
+				only = append(only, entry[2:]+" (git was told not to look at it)")
+			}
+		}
 	}
 	look := comparison{files: compareFiles, bytes: compareBytes}
 	for _, c := range parseStatus(string(out)) {
@@ -268,7 +420,7 @@ func (o *opening) offerTidy() error {
 		return err
 	}
 	list = slices.DeleteFunc(list, func(s over) bool { return s.declined })
-	if list, err = o.onMainNow(list); err != nil {
+	if list, _, err = o.settle(list); err != nil {
 		return err
 	}
 	ready, held := sortedOut(list)
@@ -281,15 +433,12 @@ func (o *opening) offerTidy() error {
 
 // listTidy is for when the user asks: every one, whatever they answered before.
 func (o *opening) listTidy() error {
-	list, kept, err := o.closedHere()
-	if err == nil {
-		list, err = o.onMainNow(list)
-	}
+	list, kept, unfinished, err := o.askedFor()
 	if err != nil {
 		return err
 	}
 	if len(list) == 0 {
-		o.line("TIDY\n  no session of this project is over and still on this computer: there is nothing to archive.")
+		o.line("TIDY\n  no session of this project can be archived now. %d closed but their work is not on the main branch yet.", unfinished)
 		return nil
 	}
 	ready, held := sortedOut(list)
@@ -297,9 +446,19 @@ func (o *opening) listTidy() error {
 	return nil
 }
 
+func (o *opening) askedFor() (list []over, kept, unfinished int, err error) {
+	if o.main == "" {
+		return nil, 0, 0, base.Failf("relevio does not know the main branch of this project, so it cannot tell which sessions are over. Ask the user which one it is: relevio-index.sh --main <name>")
+	}
+	if list, kept, err = o.closedHere(); err == nil {
+		list, unfinished, err = o.settle(list)
+	}
+	return list, kept, unfinished, err
+}
+
 func sortedOut(list []over) (ready, held []over) {
 	for _, s := range list {
-		if len(s.loose) == 0 {
+		if len(s.held) == 0 {
 			ready = append(ready, s)
 		} else {
 			held = append(held, s)
@@ -311,24 +470,26 @@ func sortedOut(list []over) (ready, held []over) {
 func (o *opening) showTidy(ready, held []over, kept, most int, offer string) {
 	o.line("\nTIDY\n  %d conversation(s) of this project are on this computer, and %d are over and can be archived: their handoff is written and their work is on the main branch.", kept, len(ready))
 	o.out.WriteString(offer)
+	// The names are of whoever wrote the handoff: marked as such, like every text of others.
 	for _, s := range ready[:min(most, len(ready))] {
-		o.line("  ready: %s  | %s, %s", s.id, base.Printable(s.date), base.Printable(s.session))
+		o.line("  ready: %s  %s", s.id, base.Printable(s.date))
+		o.out.WriteString(base.Quoted(cutName(s.session)))
 	}
 	if more := len(ready) - most; more > 0 {
 		o.line("  ... and %d more: relevio-open.sh --tidy names them all", more)
 	}
 	warning := ""
 	for _, s := range held {
-		var names []string
-		for _, name := range s.loose[:min(onlyShow, len(s.loose))] {
-			names = append(names, base.Printable(name))
+		o.line("  NOT ready: %s  %s", s.id, base.Printable(s.date))
+		why := strings.Join(s.held[:min(onlyShow, len(s.held))], ", ")
+		if more := len(s.held) - onlyShow; more > 0 {
+			why += fmt.Sprintf(" and %d more", more)
 		}
-		list := strings.Join(names, ", ")
-		if more := len(s.loose) - onlyShow; more > 0 {
-			list += fmt.Sprintf(" and %d more", more)
+		if s.folder != "" {
+			why = "only in " + base.Slash(s.folder) + ": " + why
 		}
-		o.line("  NOT ready: %s  | %s. Its folder %s holds what the main one does not: %s", s.id, base.Printable(s.session), base.Printable(base.Slash(s.folder)), list)
-		warning = "  Tell the user what the others hold, and that they move it out or commit it first: never archive those, and never move or delete a file for them unasked.\n"
+		o.out.WriteString(base.Quoted(cutName(s.session) + "\n" + why))
+		warning = "  Tell the user what holds the others, and that what is only there they move out or commit first: never archive those, and never move or delete a file for them unasked.\n"
 	}
 	o.out.WriteString(strings.NewReplacer("{held}", warning, "{scripts}", base.ScriptsDir(),
 		"{many}", strconv.Itoa(o.number("relevio.tidysessions", tidyMany)), "{old}", strconv.Itoa(o.number("relevio.tidydays", tidyOld))).Replace(text("tidy.txt")))
@@ -336,10 +497,7 @@ func (o *opening) showTidy(ready, held []over, kept, most int, offer string) {
 
 // declineTidy writes down a no to every session that could be archived now.
 func (o *opening) declineTidy(out *bufio.Writer) error {
-	list, _, err := o.closedHere()
-	if err == nil {
-		list, err = o.onMainNow(list)
-	}
+	list, _, _, err := o.askedFor()
 	if err != nil {
 		return err
 	}
@@ -364,4 +522,13 @@ func (r *repo) noteTidied(out *bufio.Writer, ids []string, answer string) error 
 	}
 	fmt.Fprintf(out, "relevio-open: %d session(s) written down as %q. They are not offered again.\n", len(ids), answer)
 	return nil
+}
+
+// cutName keeps the start of a text of others, on one line.
+func cutName(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if letters := []rune(s); len(letters) > nameShow {
+		return string(letters[:nameShow-1]) + "…"
+	}
+	return s
 }

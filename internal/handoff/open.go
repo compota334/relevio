@@ -117,7 +117,11 @@ func runOpen(out *bufio.Writer, args []string) error {
 		return o.declineTidy(out)
 	}
 	if tidy {
-		return o.listTidy()
+		if err := o.listTidy(); err != nil {
+			return err
+		}
+		o.showNotices()
+		return nil
 	}
 	var why error
 	if o.project, why = o.readState(); why != nil {
