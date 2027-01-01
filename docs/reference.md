@@ -124,7 +124,7 @@ change.
 | Session start (any, when there is news) | One notice slot. First the settings notice (relevio turned off automatic compaction or raised `cleanupPeriodDays`, the one time it does so); otherwise the archive's: not set up (at most once a day), failing (with its reason), interrupted, or no success in a week. Every start also launches the background sweep of its repository, silently. |
 | Session end | Nothing is said: the archiving of the session is launched, detached. |
 | Session start (resumed, and a handoff names it) | Names the handoff whose `Resume:` field carries this session's id and has the agent check it against its own conversation. If the conversation ends with that handoff, it is the archive: answer questions, avoid new work, send new work to a fresh session. If the agent kept working after it, or the handoff describes work it never did (a wrong id), it is a restart: tell the user in one line and carry on. |
-| Session start (resumed, never closed) | A restart, not the archive: the app or the computer came back mid-work. The full core, with "carry on where it stopped; being resumed is no reason to leave" in place of the kickoff line. Whether new work still fits is left to the context reports, which can see the window. |
+| Session start (resumed, and no handoff of this machine or the main branch names it) | A restart, not the archive: the app or the computer came back mid-work. The full core, with "carry on where it stopped; being resumed is no reason to leave" in place of the kickoff line. Whether new work still fits is left to the context reports, which can see the window. |
 | Session start (resumed, and the computer restarted after its last message; Linux) | One of the two rows above, plus: nothing it had running survived, so do not wait for it; check what is really there and start again only what is still needed. |
 | Session start (just auto-compacted) | Detail was destroyed: tell the user, close the agents still running, salvage what remains into a handoff now, recommend a fresh session. |
 | Closing and opening, when something was left running (Linux) | `relevio-header.sh` warns the session that closes about every process its commands left running, and `relevio-open.sh` shows the next session, under `RUNNING`, the ones that closed sessions of this project left behind. Program name, process number, age and folder only: never the arguments, which can hold a password. macOS and Windows do not say reliably whose a process is, so there the agent works from the handoff alone. |
@@ -442,10 +442,12 @@ handoff describes work this conversation never did, it is a restart, and the
 agent says so in one line and carries on. Erring towards "restart" is the cheap
 mistake: the context reports still guard a window that really is full.
 
-The search covers every branch, not only the current checkout, because a
-handoff lives on the branch that wrote it and `/revisit` gives you a resume
-command you will usually run from main. A handoff written but not yet
-committed counts too.
+The search covers every branch of this machine and the main branch, not only the
+current checkout, because a handoff lives on the branch that wrote it and
+`/revisit` gives you a resume command you will usually run from main. A handoff
+written but not yet committed counts too. One that is only on an unmerged branch
+of the remote does not close the session, because anybody who can push could have
+written it: the agent is told that it exists, and carries on.
 
 "Carry on" is about the resume, not the window: relevio's start-up message
 cannot see how full the context is, so it only says that being resumed is no
@@ -503,19 +505,36 @@ It narrows what that text can do instead:
 - **No shell syntax in filenames.** A handoff filename may hold only letters,
   digits, `.`, `_` and `-` after its date, because the kickoff reads a
   handoff by name in a shell command. Anything else fails the index loudly.
-- **No hidden text.** Bidirectional controls, zero-width spaces, Unicode tag
-  characters and control characters are refused anywhere in a handoff,
-  header or body: they can show a human reviewer one thing while the model
-  reads another. Zero-width joiners stay allowed, since emoji need them.
+- **No hidden text.** Every character that Unicode says may be left undrawn, or
+  that only gives format (zero-width and bidirectional characters, tags,
+  variation selectors, fillers), and control characters are refused anywhere in
+  a handoff, header or body: they can show a human reviewer one thing while the
+  model reads another. Real text needs a few, one at a time and only in their
+  place: the selector of an emoji, the joiner between two emoji, and the joiners
+  after a letter of a script that uses them, such as Persian or Hindi. The
+  flags of England, Scotland and Wales and the rare variants of a Chinese
+  character are written with refused ones, so they are refused too.
+- **A link is not a handoff.** relevio reads `docs/STATE.md` and the handoffs only
+  when they are plain files in folders of the project. A symbolic link could
+  take the agent to a secret, so it is refused and named as such.
+- **Somebody else cannot close your session.** Session ids are public, in the
+  handoffs. Only a handoff on this machine or on the main branch counts as the
+  one that closed a session; one that is only on another branch of the remote is
+  mentioned as what it is.
 - **Handoff text is marked.** What `/kickoff` shows from a handoff has every
   line prefixed with `|`, so a planted line cannot pass for one of relevio's
-  own.
+  own. So is the file's name in the message that opens a resumed session. Elsewhere
+  the names of files and branches are printed as they are, without spaces or
+  signs, and the agent is told that they are only names.
 - **Errors never echo.** A malformed header is reported by file, line and
   field, never by repeating the offending value, so a planted line cannot
   reach the agent in the voice of relevio's own tooling.
 - **Commands are rebuilt, not copied.** `/revisit` builds `claude --resume`
   from the session id alone; the version check in `relevio-open.sh` lets through
   only a bare `X.Y.Z` from the network.
+
+A repository can also carry Claude Code settings. Those are outside what relevio
+can defend: see [SECURITY.md](../SECURITY.md#a-repository-that-you-do-not-trust).
 
 What this does not cover is inherent to any plugin: whoever controls this
 repository controls the code that runs on every tool call of every install.

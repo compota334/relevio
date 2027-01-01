@@ -37,7 +37,10 @@ title in ZCode's own database.
 Out of the box:
 
 - `git fetch --all --prune`, to the remotes that your project already has, each time work is
-  opened with `/kickoff`.
+  opened with `/kickoff` or you ask how the project is going. `--prune` makes git forget its
+  copies (`origin/...`) of branches that were deleted there, so that they do not count as open
+  work. Your own branches and tags are never deleted: in a clone that fetches over them (a
+  mirror), relevio leaves `--prune` out.
 - At that same moment, a request to GitHub for the number of relevio's last version. And once for
   each version, the download of its program. GitHub sees your address, as with any download.
 - The handoffs that the agent pushes to your own remote with your work. In a public repository
