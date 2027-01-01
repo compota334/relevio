@@ -318,3 +318,28 @@ func TestTheAnswerSaysWhatIsReallySo(t *testing.T) {
 	put(filepath.Join(cfg, "settings.json"), `{"cleanupPeriodDays":36500}`)
 	has(due(), "You said no, but it is set here")
 }
+
+// A file that relevio cannot read is not one where it changed nothing.
+func TestSettingsThatCannotBeReadAreNotNothing(t *testing.T) {
+	_, put := trustProject(t)
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	t.Setenv("RELEVIO_MANAGED_DIR", filepath.Join(dir, "managed"))
+	for _, name := range []string{"CLAUDECODE", "AI_AGENT", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PROJECT_DIR"} {
+		t.Setenv(name, "")
+	}
+	file := filepath.Join(dir, "settings.json")
+	if got := output(runSettings, "yes", "keep-conversations"); !strings.Contains(got, "done") {
+		t.Fatal(got)
+	}
+	for content, want := range map[string]bool{"{\"cleanupPeriodDays\": 36500} // mine\n": true, "": false, "\xef\xbb\xbf{\"cleanupPeriodDays\": 36500}": false} {
+		put(file, content)
+		for _, args := range [][]string{nil, {"changed"}, {"restore"}} {
+			if got := output(runSettings, args...); strings.Contains(got, "not a valid JSON object") != want {
+				t.Errorf("%q %v: %s", content, args, got)
+			}
+			put(file, content)
+		}
+	}
+}

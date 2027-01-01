@@ -41,6 +41,11 @@ func runSettings(out *bufio.Writer, args []string) error {
 	if inProject && project == "" {
 		return base.Failf("--project is about the project of the current folder, and this one is not in a git repository.")
 	}
+	if !asked {
+		if err := settings.Readable(); err != nil {
+			return err
+		}
+	}
 	if do == "" || do == "changed" {
 		states, err := settings.Look(project)
 		if err != nil {

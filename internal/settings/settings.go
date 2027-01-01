@@ -458,6 +458,32 @@ func safeValue(raw json.RawMessage) string {
 	return string(b)
 }
 
+// Readable says why the user's file cannot be read, or nil. readObject takes such a file
+// as empty, as Claude Code does, and then "relevio changed nothing there" would be false.
+func Readable() error {
+	data, err := Place{"user", userFile()}.Read()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return base.Failf("%s cannot be read: %v", userFile(), err)
+	}
+	_, err = parseFile(userFile(), data)
+	return err
+}
+
+// parseFile is the object in a settings file: an empty file has one with nothing.
+func parseFile(file string, data []byte) (Object, error) {
+	if len(bytes.TrimSpace(withoutBOM(data))) == 0 {
+		return nil, nil
+	}
+	o, ok := Parse(data)
+	if !ok {
+		return nil, base.Failf("%s is not a valid JSON object (a comment in it is enough), so relevio can neither tell what it changed there nor write it without destroying settings. Correct it, and try again.", file)
+	}
+	return o, nil
+}
+
 // betweenReads is for the tests: it runs when the new file is ready to take its place.
 var betweenReads = func() {}
 
@@ -470,12 +496,9 @@ func update(file string, edit func(*Object) (bool, error)) error {
 		if err != nil {
 			return err
 		}
-		var o Object
-		if len(bytes.TrimSpace(withoutBOM(before))) > 0 {
-			var ok bool
-			if o, ok = Parse(before); !ok {
-				return base.Failf("%s is not a valid JSON object, and rewriting it could destroy settings. Correct it, and try again.", file)
-			}
+		o, err := parseFile(file, before)
+		if err != nil {
+			return err
 		}
 		if change, err := edit(&o); err != nil || !change {
 			return err

@@ -1504,7 +1504,7 @@ d="$(fixture '')"; ins >/dev/null; cfg="$(mktemp -d)"; echo '{"cleanupPeriodDays
 echo '// a comment' >> "$cfg/settings.json"; kept="$(sum "$cfg/settings.json")"
 for how in --restore-settings ''; do
   # shellcheck disable=SC2086  # an empty option is none
-  CLAUDE_CONFIG_DIR="$cfg" refused "uninstall${how:+ $how}: a comment in the user's settings is an error, not a silent nothing" "$UNINSTALLER" 'not valid JSON' $how
+  CLAUDE_CONFIG_DIR="$cfg" refused "uninstall${how:+ $how}: a comment in the user's settings is an error, not a silent nothing" "$UNINSTALLER" 'not a valid JSON object' $how
 done
 out="$( (cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash "$UNINSTALLER" --keep-settings) 2>&1 )"
 check "uninstall: ... and --keep-settings goes on, and says that it does not know what stays" \

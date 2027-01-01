@@ -243,18 +243,9 @@ fi
 ASKER=.claude/scripts/relevio-settings.sh
 CHANGED=""
 CONFIG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-# What relevio changed there cannot be told from a file that is not JSON, and "nothing"
-# would pass for an answer.
-unreadable() {
-  local file="$CONFIG/settings.json"
-  [ -e "$file" ] && ! json_object "$file" && { [ ! -f "$file" ] || grep -q '[^[:space:]]' "$file"; }
-}
 if [ -f "$ASKER" ] && [ "$SETTINGS_TOO" = keep ]; then
-  CHANGED="$(bash "$ASKER" changed 2>/dev/null)" && { [ -n "$CHANGED" ] || ! unreadable; } || CHANGED="(relevio could not read which ones)"
+  CHANGED="$(bash "$ASKER" changed 2>/dev/null)" || CHANGED="(relevio could not read which ones)"
 elif [ -f "$ASKER" ]; then
-  ! unreadable || fail "$CONFIG/settings.json is not valid JSON (a comment in it is enough), so relevio
-       can neither tell what it changed there nor put it back. Nothing was removed. Fix
-       it and run this again, or leave it as it is: --keep-settings"
   CHANGED="$(bash "$ASKER" changed 2>&1)" || fail "relevio could not look at what it changed in Claude Code's settings:
 $CHANGED
        Nothing was removed. To go on and leave them as they are: --keep-settings"
