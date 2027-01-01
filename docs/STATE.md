@@ -8,7 +8,7 @@ Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. 
 Goal: la 0.34.0 de seguridad, confianza y trabajo con varias sesiones, publicada. Después, los niveles de autonomía y el panel
 In charge: 01-01-27 relevio 0340 relevo entre sesiones y publicacion (claude --resume 47506619-9784-4148-ab71-25742ee3a7b1)
 Read first: 2027-01-01_relevio-0340-relevo-entre-sesiones-y-publicacion.md
-Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-confianza-y-seguridad.md@7d955cae6a7b, 2027-01-01_relevio-0340-tres-ataques-y-el-relevo.md@d2aa2d5b43a7, 2027-01-01_relevio-0340-relevo-entre-sesiones-y-publicacion.md@908cda43a54c
+Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-confianza-y-seguridad.md@7d955cae6a7b, 2027-01-01_relevio-0340-tres-ataques-y-el-relevo.md@d2aa2d5b43a7, 2027-01-01_relevio-0340-relevo-entre-sesiones-y-publicacion.md@b30e6a463f4e
 
 ## Open work
 
