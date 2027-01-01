@@ -105,6 +105,9 @@ func again(s settings.State, project string) (settings.State, error) {
 }
 
 func apply(out *bufio.Writer, s settings.State, project string) error {
+	if s.Managed != "" { // nor would the user's own hand change it
+		return fmt.Errorf("%w\nNow: %s Only whoever manages those settings can change it.", s.Apply(), meaning(s, project))
+	}
 	if err := s.Apply(); err != nil {
 		return fmt.Errorf("%w\nTo do it without relevio, the user writes this in settings.json, in Claude Code's folder: %s", err, s.ByHand())
 	}
@@ -115,7 +118,7 @@ func apply(out *bufio.Writer, s settings.State, project string) error {
 	if n.InForce {
 		fmt.Fprintf(out, "%s: done, for all the user's projects.", s.Name)
 	} else {
-		fmt.Fprintf(out, "%s: ⚠️ written in the user's settings, but NOT so here, because another file wins over them (%s). Tell the user. Where no file says otherwise, it is done.", s.Name, strings.Join(n.Against, ", "))
+		fmt.Fprintf(out, "%s: ⚠️ written in the user's settings, but NOT so here, because another file wins over them (%s). Tell the user. Where no file says otherwise, it is done.", s.Name, n.Against)
 	}
 	fmt.Fprintf(out, " %s It counts for the sessions that start from now on. To undo it: relevio-settings.sh no %s\n", meaning(n, project), s.Name)
 	return nil
@@ -168,15 +171,16 @@ func meaning(s settings.State, project string) string {
 		return "Claude Code does not summarize a conversation on its own, because a variable of this environment says so (DISABLE_COMPACT or DISABLE_AUTO_COMPACT), whatever the settings say."
 	case s.Choice == settings.Whole && s.InForce:
 		return "Claude Code does not summarize a conversation on its own: a full one stops, and relevio asks for a handoff before that."
-	case s.Choice == settings.Whole && len(s.Against) == 1 && !strings.HasPrefix(s.Against[0], "auto"):
-		return "Claude Code still summarizes a conversation on its own in one case: " + s.Against[0] + "."
 	case s.Choice == settings.Whole:
 		return "Claude Code replaces a long conversation with a summary, on its own."
 	case s.InForce:
 		return "Claude Code does not delete old conversations."
 	}
 	days := settings.Days(project)
-	text := fmt.Sprintf("When it starts, Claude Code deletes the conversations that are over %d days old. Only the ones of its desktop app stay.", days)
+	text := fmt.Sprintf("When it starts, Claude Code deletes the conversations that are over %d days old.", days)
+	if s.Managed == "" { // an organization's number is for those too
+		text += " Only the ones of its desktop app stay."
+	}
 	if n := settings.Older(days); n > 0 {
 		text += fmt.Sprintf(" ⚠️ %d on this computer are older: to save them, copy %s/projects before the next start.", n, base.ConfigDir())
 	}

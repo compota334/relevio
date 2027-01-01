@@ -214,13 +214,16 @@ func TestHowAChoiceStands(t *testing.T) {
 		"a no":                        {Keep, files{"record": record(Keep, `{"answer":"no"}`)}, ""},
 		"the organization's":          {Keep, files{"user": `{"cleanupPeriodDays":36500}`, "managed": `{"cleanupPeriodDays":14}`}, "managed"},
 		"what the plugin of 0.33 did": {Whole, files{"user": off}, "in force, old"},
-		"only one of the three":       {Whole, files{"user": `{"autoCompactEnabled":false}`}, "pending"},
+		"the one that decides":        {Whole, files{"user": `{"autoCompactEnabled":false}`}, "in force"},
+		"the other two":               {Whole, files{"user": `{"precomputeCompactionEnabled":false,"idleCompaction":false}`}, "pending"},
+		"... by the organization":     {Whole, files{"managed": `{"autoCompactEnabled":false}`}, "in force, managed"},
 		"the installer of 0.33":       {Whole, files{"project": off}, "in force, old"},
 		"told, in another project":    {Whole, files{"record": record(Whole, `{"answer":"","told":["/elsewhere"]}`)}, "pending"},
 		"told, in that project":       {Whole, files{"project": off, "record": record(Whole, `{"answer":"","told":["PROJECT"]}`)}, "in force"},
 		"... but not in this one":     {Whole, files{"project": off, "record": record(Whole, `{"answer":"","told":["/elsewhere"]}`)}, "in force, old"},
 		"a no, written again by 0.33": {Keep, files{"user": `{"cleanupPeriodDays":36500}`, "record": record(Keep, `{"answer":"no"}`)}, "in force, old"},
-		"a yes, and one key over it":  {Whole, files{"user": off, "record": record(Whole, `{"answer":"yes"}`), "managed": `{"idleCompaction":true}`}, "against idleCompaction"},
+		"a yes, and a key over it":    {Whole, files{"user": off, "record": record(Whole, `{"answer":"yes"}`), "managed": `{"idleCompaction":true}`}, "in force"},
+		"... that decides":            {Whole, files{"user": off, "record": record(Whole, `{"answer":"yes"}`), "project": `{"autoCompactEnabled":true}`}, "against autoCompactEnabled"},
 		"on by the organization":      {Whole, files{"user": off, "managed": `{"autoCompactEnabled":true}`}, "managed"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -239,10 +242,8 @@ func TestHowAChoiceStands(t *testing.T) {
 					got = append(got, f.name)
 				}
 			}
-			for _, a := range s.Against {
-				if key, file, _ := strings.Cut(a, " in "); s.Answer == Yes && !s.Edited && file == at["managed"] {
-					got = append(got, "against "+key)
-				}
+			if key, file, _ := strings.Cut(s.Against, " in "); s.Answer == Yes && !s.Edited && file == at["project"] {
+				got = append(got, "against "+key)
 			}
 			if strings.Join(got, ", ") != c.want {
 				t.Errorf("%q, want %q: %+v", strings.Join(got, ", "), c.want, s)

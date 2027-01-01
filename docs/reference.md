@@ -347,7 +347,9 @@ say yes to one and no to the other.
 | `keep-conversations` | `cleanupPeriodDays` is `36500` (100 years). You can reopen an old conversation, and they take up disk | Claude Code goes on deleting them, silently, and `claude --resume` cannot open them |
 | `no-summaries` | `autoCompactEnabled`, `precomputeCompactionEnabled` and `idleCompaction` are `false`. No detail is lost, and a full conversation stops with an error: relevio asks for a handoff before that | Claude Code summarizes a long conversation when it fills, prepares that summary in the background, and does it also after about an hour idle |
 
-`/compact` by hand works in both cases: typing it is your own decision.
+`/compact` by hand works in both cases: typing it is your own decision. `autoCompactEnabled` decides:
+with it at `false`, Claude Code does none of the three, whatever the other two say
+([settings reference](https://code.claude.com/docs/en/settings-reference), read 2027-01-01).
 
 - **Where:** your `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR`), for all your projects,
   in both ways of installing relevio. The deletion runs over every project of the computer, and a
@@ -372,7 +374,9 @@ say yes to one and no to the other.
   file and does not say "done".
 - **If you change a value by hand later,** that is your decision: relevio leaves it, also when you undo the rest.
 - **Your company wins.** If its managed settings (`managed-settings.json`, `managed-settings.d/` or
-  the admin console) decide one of them, relevio does not ask about it and says who decides.
+  the admin console) decide one of them, relevio does not ask about it, and says who decides and what is so now. Nothing you
+  write in your own files changes it. A number of days that your company sets is also for the conversations of
+  the desktop app.
 - **The file:** every other key is kept, with its order and the file's mode, and none of their
   values is printed. It is read again right before it is replaced, so that an edit made at the same
   time is not lost. One that is not valid JSON, is read-only or is a symbolic link (usually a dotfiles
@@ -404,7 +408,8 @@ Not every conversation that disappears was deleted by this setting. Claude Code 
 which transcripts were deleted even at 36500 or higher, apparently around updates and restarts
 ([anthropics/claude-code#41458](https://github.com/anthropics/claude-code/issues/41458)). relevio's
 [encrypted archive](archive.md) keeps a copy that Claude Code cannot delete. Sessions started or last
-continued in the Claude desktop app are kept at any age since Claude Code v2.1.248.
+continued in the Claude desktop app are kept at any age since Claude Code v2.1.248, unless your company
+sets `cleanupPeriodDays`.
 
 #### When summaries are on
 

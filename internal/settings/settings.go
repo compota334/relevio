@@ -37,7 +37,9 @@ var (
 	Keep = &Choice{"keep-conversations", []string{"cleanupPeriodDays"}, "36500"}
 	// Whole is turning off the three automatic compactions: when the window fills,
 	// preparing that summary in the background, and after about an hour idle.
-	// /compact by hand still works.
+	// /compact by hand still works. The first key decides: with it off, Claude Code does
+	// not do the other two, whatever they say (code.claude.com/docs/en/settings-reference
+	// and the program of 2.1.316, read 2027-01-01). They are set for the day it is on.
 	Whole = &Choice{"no-summaries", []string{"autoCompactEnabled", "precomputeCompactionEnabled", "idleCompaction"}, "false"}
 	// Choices are both, in the order they are asked.
 	Choices = []*Choice{Keep, Whole}
@@ -179,14 +181,14 @@ func today() string { return time.Now().Format("2006-01-02") }
 // State is how a choice stands.
 type State struct {
 	*Choice
-	Answer  string   // "" when there is none
-	On      string   // the day of the answer
-	InForce bool     // it is so now, in this project, whoever did it
-	Against []string // the keys that keep it from being so, each with the file that says it
-	Managed string   // the file of the organization that decides it, or ""
-	Edited  bool     // somebody changed by hand what relevio had set
-	Pending bool     // the user has to be asked
-	Old     bool     // an older relevio seems to have set it, and the user was not told
+	Answer  string // "" when there is none
+	On      string // the day of the answer
+	InForce bool   // it is so now, in this project, whoever did it
+	Against string // the key that keeps it from being so, with the file that says it, or ""
+	Managed string // the file of the organization that decides it, or ""
+	Edited  bool   // somebody changed by hand what relevio had set
+	Pending bool   // the user has to be asked
+	Old     bool   // an older relevio seems to have set it, and the user was not told
 	kept    answer
 	changed []changed
 	project bool     // the values of the older relevio are in the project's file
@@ -207,15 +209,13 @@ func Look(project string) ([]State, error) {
 	for _, c := range Choices {
 		a := record[c.Name]
 		s := State{Choice: c, Answer: a.Answer, On: base.Safe(a.On), changed: a.Changed, kept: a}
-		s.InForce = c.all(now.values, c.serves) || c == Whole && SummariesDisabled()
-		if !s.InForce {
-			for _, key := range c.keys {
-				if v, _ := now.values.Get(key); !c.serves(v) && now.from[key].File != "" {
-					s.Against = append(s.Against, key+" in "+now.from[key].File)
-				}
-			}
+		decides, at := c.keys[0], now.from[c.keys[0]]
+		v, _ := now.values.Get(decides)
+		s.InForce = c.serves(v) || c == Whole && SummariesDisabled()
+		if !s.InForce && at.File != "" {
+			s.Against = decides + " in " + at.File
 		}
-		if at := now.from[c.keys[0]]; at.Name == "managed" {
+		if at.Name == "managed" {
 			s.Managed = at.File
 		}
 		byUser := c.byOldVersion(Place{"user", userFile()})

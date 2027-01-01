@@ -31,8 +31,8 @@ with one command, and `claude --resume` opens it again. It is optional and off u
 
 Claude Code has three automatic compactions: `autoCompactEnabled` (when the
 window fills), `precomputeCompactionEnabled` and `idleCompaction` (a long
-conversation left idle for about an hour). Setting all three to `false` in
-your settings turns them off; relevio sets them for you if you say yes
+conversation left idle for about an hour). Setting the first to `false` in
+your settings turns all three off; relevio sets the three for you if you say yes
 ([details](reference.md#claude-codes-settings-only-if-you-say-yes)).
 With compaction off, an old conversation keeps its full detail and can be
 reopened weeks later. With compaction on (since Claude Code v2.1.334 it

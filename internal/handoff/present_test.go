@@ -279,7 +279,24 @@ func TestTheAnswerSaysWhatIsReallySo(t *testing.T) {
 	}
 	_ = os.Remove(".claude/settings.local.json")
 	put(filepath.Join(managed, "managed-settings.json"), `{"idleCompaction":true}`)
-	has(output(runSettings, "yes", "no-summaries"), "no-summaries: ⚠️", "in one case: idleCompaction in")
+	// With the first one off, Claude Code does not look at the others.
+	has(output(runSettings, "yes", "no-summaries"), "no-summaries: done", "does not summarize a conversation on its own")
+
+	// What the organization decides: what is so now, and no advice that would do nothing.
+	_ = os.Remove(filepath.Join(cfg, "settings.json"))
+	put(filepath.Join(managed, "managed-settings.json"), `{"autoCompactEnabled":false,"cleanupPeriodDays":10}`)
+	all := output(runSettings)
+	has(all, "no-summaries: decided by the organization", "does not summarize a conversation on its own", "over 10 days old")
+	for _, choice := range []string{"keep-conversations", "no-summaries"} {
+		got := output(runSettings, "yes", choice)
+		has(got, "REFUSED", "decided by the organization", "Nothing was changed", "Only whoever manages those settings can change it")
+		all += got
+	}
+	for _, wrong := range []string{"36500", "writes this in settings.json", "replaces a long conversation", "desktop app stay"} {
+		if strings.Contains(all, wrong) {
+			t.Errorf("%q is not so where the organization decides: %s", wrong, all)
+		}
+	}
 	_ = os.RemoveAll(managed)
 	// Both answers in one command, and a no that an older relevio wrote over.
 	has(output(runSettings, "no", "keep-conversations", "yes", "no-summaries"), "keep-conversations: no,", "no-summaries: done")
