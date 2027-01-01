@@ -82,7 +82,9 @@ it also writes a marked block to `.gitignore` so `.claude/` and
 
 If the project already has a file of its own with the name of one of relevio's (say, your own
 `.claude/commands/handoff.md`), the installer names every one of them and stops before it changes
-anything. No option overwrites them: rename yours first.
+anything. No option overwrites them: rename yours first. It also stops there, with nothing changed,
+if `.claude/settings.json` is not valid JSON (a comment in it is enough), or if a file that it has to
+write is read-only or a link: relevio neither follows a link nor replaces it. The uninstaller does the same.
 
 ### Several people in one repo, step by step
 
@@ -164,6 +166,7 @@ that is simply wrong.
 | `.claude/hooks/turn-end.sh` | Stop hook: silent, except in a session you left working alone, which it keeps from going quiet until its time is up. |
 | `.claude/hooks/session-start.sh` | SessionStart hook: tells the agent the session cycle at the start of every session (open with `/kickoff`; a hook will speak when it needs something). It names no close-out threshold and teaches no close-out procedure: those travel inside the warning that triggers them, so the agent cannot anticipate them. What it does say is that ending a session is the user's call. A conversation reopened from the archive gets the revisit rules instead, one resumed after a restart carries on, and one that just auto-compacted is told to salvage what remains into a handoff. |
 | `.claude/hooks/.gitattributes`, `.claude/scripts/.gitattributes` | They keep the line endings that bash needs, so that the hooks work for somebody who clones the project on Windows. Your own lines in them are kept. |
+| `.claude/scripts/relevio-installed.txt` | The SHA-256 of each file above that relevio copied, so that the uninstaller can tell its files from yours. |
 | `docs/handoff/` | Where handoffs live. They accumulate; the newest one is the next session's starting point. |
 | `.claude/scripts/relevio.sh` | Finds relevio's program for this system and runs it. Every other `.sh` file here is a door that goes through it. Downloads it once per version, and only runs it if its SHA-256 is the one in `relevio-checksums.txt`, which it checks again at each session start. |
 | `.claude/scripts/relevio-index.sh` | Builds the library index from the header of every handoff on every branch, inside `.git` (or in `docs/handoff/INDEX.md`, to see it on GitHub, after `git config relevio.publishIndex true`). Fails loud naming the file and field if a header is malformed. |
@@ -298,6 +301,7 @@ curl -fsSL https://raw.githubusercontent.com/compota334/relevio/main/uninstall.s
 It asks you, in the terminal, if it puts Claude Code's settings back. Where nobody can answer it
 removes nothing until you say which: add `-s -- --restore-settings` or `-s -- --keep-settings`
 after `bash`. An install of 0.33 or older has to be updated first to restore them.
+If your own `settings.json` is not valid JSON, it stops and says so, unless you add `--keep-settings`.
 
 It removes the hooks, the commands, the scripts, the settings entries and relevio's own lines in
 `.gitignore`, preserving everything else you had in those files. A file is deleted only if its

@@ -1443,6 +1443,81 @@ for v in 81f5daf 8e858db b231419 v0.24.0 v0.25.4 v0.33.0; do
   rm -rf "$d" "$old"
 done
 
+# --- Case 10d: everything is checked before the first change, and links are left alone --
+# Every file of the project and of the user, with its content, its links and its mode.
+state() { ( cd "$d" && find . -path ./.git -prune -o ! -type d -print | sort | while read -r f; do ls -ld "$f" | cut -c1-10; echo "$f $(readlink "$f")"; cksum < "$f"; done ); }
+# usage: refused <name> <script> <what it has to say> [arguments]: it fails, says it, and changes nothing
+refused() {
+  local name="$1" script="$2" says="$3" before out rc; shift 3
+  before="$(state)"; out="$( (cd "$d" && bash "$script" "$@") 2>&1 )"; rc=$?
+  check "$name" "$rc:$(contains "$out" "$says"):$([ "$(state)" = "$before" ] && echo same)" "1:yes:same"
+}
+for bad in '{ "env": {} } // mine' '{ broken' '{} {}' '{"hooks": []}'; do
+  d="$(fixture '')"; mkdir "$d/.claude"; echo "$bad" > "$d/.claude/settings.json"
+  refused "install: settings that it cannot read ($bad) stop it with nothing changed" "$INSTALLER" 'Nothing was'
+  rm "$d/.claude/settings.json"; ins --private >/dev/null; echo "$bad" > "$d/.claude/settings.json"
+  refused "uninstall: ... and the same" "$UNINSTALLER" 'Nothing was removed' --keep-settings
+  rm -rf "$d"
+done
+if [ "$WINDOWS" = yes ] || [ "$(id -u)" = 0 ]; then
+  echo "  SKIP  install, uninstall: read-only files (they can be written here)"; SKIPS=$((SKIPS + 1))
+else
+  d="$(fixture '')"; mkdir "$d/.claude"; echo '{}' > "$d/.claude/settings.json"; chmod 444 "$d/.claude/settings.json"
+  refused "install: read-only settings stop it with nothing changed" "$INSTALLER" 'read-only'
+  chmod 644 "$d/.claude/settings.json"; ins >/dev/null; chmod 444 "$d/.claude/settings.json"
+  refused "uninstall: ... and the same" "$UNINSTALLER" 'read-only' --keep-settings
+  check "install: ... but not an update that has nothing to write in them" "$(ins --update >/dev/null; echo $?)" "0"
+  rm -rf "$d"
+fi
+# CLAUDE.md of v0.17 and older.
+legacy_claude_md > "$TMPDIR/relevio.legacy.$$"
+for what in 'no end marker:/relevio:end/d' 'the end first:s/relevio:start/relevio:X/;s/relevio:end/relevio:start/;s/relevio:X/relevio:end/'; do
+  d="$(fixture '')"; ins >/dev/null; sed "${what#*:}" "$TMPDIR/relevio.legacy.$$" > "$d/CLAUDE.md"
+  refused "uninstall: an old block in CLAUDE.md with ${what%%:*} is never guessed at" "$UNINSTALLER" 'Nothing was changed' --keep-settings
+  echo '# relevio: old' > "$d/.claude/scripts/relevio.sh"
+  refused "install --update: ... and the same" "$INSTALLER" 'Nothing was changed' --update
+  rm -rf "$d"
+done
+d="$(fixture '')"; ins >/dev/null; echo mine > "$d/CLAUDE.md.tmp"; echo mine > "$d/.gitignore.tmp"
+printf 'a\r\n<!-- relevio:start -->\r\nold\r\n<!-- relevio:end -->\r\nlast' > "$d/CLAUDE.md"
+ins --private >/dev/null; uni >/dev/null
+check "uninstall: a block in a CRLF CLAUDE.md goes, with no other byte, and no file of the user's is used as a temporary one" \
+  "$(od -An -c "$d/CLAUDE.md" | tr -d ' \n'):$(cat "$d/CLAUDE.md.tmp" "$d/.gitignore.tmp" | tr '\n' ' '):$(cd "$d" && find . -name '*relevio.*' -not -path './.git/*')" 'a\r\nlast:mine mine :'
+rm -rf "$d" "$TMPDIR/relevio.legacy.$$"
+# One policy for links: what has to be written stops it, and the file they lead to is not touched.
+for link in .claude/commands/handoff.md .claude/scripts/relevio.sh .claude/hooks/.gitattributes docs/handoff/.gitkeep .gitignore CLAUDE.md; do
+  d="$(fixture '')"; mkdir -p "$d/.claude/commands" "$d/.claude/scripts" "$d/.claude/hooks" "$d/docs/handoff"
+  legacy_claude_md > "$d/AGENTS.md"
+  case "$link" in */*) ln -s ../../AGENTS.md "$d/$link" ;; *) ln -s AGENTS.md "$d/$link" ;; esac
+  refused "install: $link as a link stops it, and is neither followed nor replaced" "$INSTALLER" "$link (it is a link" --update --private
+  rm -rf "$d"
+done
+for link in .gitignore CLAUDE.md .claude/scripts/.gitattributes; do
+  d="$(fixture '')"; ins --private >/dev/null; [ "$link" != CLAUDE.md ] || legacy_claude_md > "$d/CLAUDE.md"
+  mv "$d/$link" "$d/real"; case "$link" in .claude/*) ln -s ../../real "$d/$link" ;; *) ln -s real "$d/$link" ;; esac
+  refused "uninstall: $link as a link, with lines of relevio's, stops it, and is not replaced" "$UNINSTALLER" "$link (it is a link" --keep-settings
+  rm -rf "$d"
+done
+# The user's own settings with a comment: what relevio changed there cannot be told.
+d="$(fixture '')"; ins >/dev/null; cfg="$(mktemp -d)"; echo '{"cleanupPeriodDays": 90}' > "$cfg/settings.json"
+( cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash .claude/scripts/relevio-settings.sh yes keep-conversations >/dev/null 2>&1 )
+echo '// a comment' >> "$cfg/settings.json"; kept="$(sum "$cfg/settings.json")"
+for how in --restore-settings ''; do
+  # shellcheck disable=SC2086  # an empty option is none
+  CLAUDE_CONFIG_DIR="$cfg" refused "uninstall${how:+ $how}: a comment in the user's settings is an error, not a silent nothing" "$UNINSTALLER" 'not valid JSON' $how
+done
+out="$( (cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash "$UNINSTALLER" --keep-settings) 2>&1 )"
+check "uninstall: ... and --keep-settings goes on, and says that it does not know what stays" \
+  "$(contains "$out" 'could not read which ones'):$(exists "$d/.claude"):$([ "$(sum "$cfg/settings.json")" = "$kept" ] && echo same)" "yes:no:same"
+rm "$cfg/relevio.json"
+for fine in '' '\357\273\277{}'; do  # Claude Code's own start, and the mark of some Windows editors
+  # shellcheck disable=SC2059  # the text is the format
+  printf "$fine" > "$cfg/settings.json"; ins >/dev/null
+  check "uninstall: a user's settings file that is $([ -n "$fine" ] && echo marked as UTF-8 || echo empty) does not stop it" \
+    "$( (cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash "$UNINSTALLER" --restore-settings) >/dev/null 2>&1; echo $?):$(exists "$d/.claude")" "0:no"
+done
+rm -rf "$d" "$cfg"
+
 # --- Case 11: the docs document what the agent receives ------------------
 # With relevio.md gone, the README section "What relevio says to the agent"
 # is the user-visible catalog of every injected message. If it disappears,

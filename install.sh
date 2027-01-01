@@ -22,11 +22,13 @@ SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh rele
 # What earlier versions installed there and this one does not have.
 OLD_SCRIPTS=(relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
 STAMPED=(context-warn.sh session-start.sh session-end.sh turn-end.sh)
-# Legacy markers: only ever used to REMOVE the pre-v0.18 block from CLAUDE.md.
-MARK_START="<!-- relevio:start -->"
-MARK_END="<!-- relevio:end -->"
+# Legacy markers, as grep -E reads them: only ever used to REMOVE the pre-v0.18 block from CLAUDE.md.
+MARK_START="[[:space:]]*<!-- (relevio|claude-baton):start -->[[:space:]]*"
+MARK_END="[[:space:]]*<!-- (relevio|claude-baton):end -->[[:space:]]*"
+# What is written; GI_MARK is what is looked for.
 GI_START="# >>> relevio private mode >>>"
 GI_END="# <<< relevio private mode <<<"
+GI_MARK="# >>> (relevio|claude-baton) private mode >>>"
 
 usage() {
   cat <<EOF
@@ -95,6 +97,61 @@ sum_of() { LC_ALL=C tr -d '\r' < "$1" | if command -v sha256sum >/dev/null 2>&1;
 # The numbers of the lines that are exactly $2, whatever their line ending. Files of the
 # user are cut and joined with head and tail, which keep every byte on every system.
 lines_of() { LC_ALL=C tr -d '\r\000' < "$1" | LC_ALL=C grep -nxE -- "$2" | cut -d: -f1 || true; }
+# One rule for every file that is about to be written: it is an ordinary one, in its own
+# place, that can be written. What is not goes to BLOCKED, which stops everything while
+# nothing has changed yet.
+BLOCKED=""
+must_write() {
+  local dir="$1" why=""
+  while [ ! -e "$dir" ] || [ "$dir" = "$1" ]; do
+    case "$dir" in */*) dir="${dir%/*}" ;; *) dir=.; break ;; esac
+  done
+  if not_ordinary "$1"; then why="it is a link, or not an ordinary file"
+  elif [ -e "$1" ] && [ ! -w "$1" ]; then why="it is read-only"
+  elif [ ! -w "$dir" ]; then why="its folder is read-only"; fi
+  [ -z "$why" ] || BLOCKED="$BLOCKED
+         $1 ($why)"
+}
+# One JSON object and nothing else: with a comment in it, jq cannot read the file.
+json_object() { [ -f "$1" ] && jq -es 'length == 1 and (.[0] | type == "object")' "$1" >/dev/null 2>&1; }
+# Puts the content of $2 in $1, which keeps its mode and is never half written.
+replace_file() {
+  local beside; beside="$(mktemp "$1.relevio.XXXXXX")" && cp -p "$1" "$beside" && cat "$2" > "$beside" && mv "$beside" "$1" \
+    || { rm -f "$beside"; fail "could not write $1"; }
+  rm -f "$2"
+}
+# Takes the lines $2 to $3 out of a file, and leaves every other byte.
+drop_lines() {
+  local new; new="$(mktemp)"
+  { [ "$2" -eq 1 ] || head -n "$(($2 - 1))" "$1"; tail -n "+$(($3 + 1))" "$1"; } > "$new"
+  replace_file "$1" "$new"
+}
+# The block that v0.17 and older (v0.3 and older under another name) kept in CLAUDE.md:
+# its first and last line in FROM and TO, or nothing. Without one whole pair of markers
+# nobody can tell where it ends, and a guess would delete the user's text.
+find_old_block() {
+  FROM="" TO=""
+  [ -f CLAUDE.md ] || return 0
+  FROM="$(lines_of CLAUDE.md "$MARK_START")"; TO="$(lines_of CLAUDE.md "$MARK_END")"
+  [ -n "$FROM" ] || { TO=""; return 0; }
+  case "$FROM:$TO" in
+    *[!0-9:]*|*:) ;;
+    *) [ "$FROM" -ge "$TO" ] || return 0 ;;
+  esac
+  fail "CLAUDE.md has relevio's old block, without one start marker and then one end marker, so
+       relevio cannot tell where the block ends and your text begins. Nothing was changed.
+       Take the block out by hand (from <!-- relevio:start --> to <!-- relevio:end -->, which
+       may be missing), then run this again."
+}
+# Cuts it, and deletes the file when that leaves nothing that somebody wrote.
+cut_old_block() {
+  drop_lines CLAUDE.md "$FROM" "$TO"
+  if [ -n "$(tr -d '\r' < CLAUDE.md | grep -v '^[[:space:]]*$' | grep -vx '# Instructions for agents' || true)" ]; then
+    info "updated: CLAUDE.md (relevio's old block removed; everything you wrote is untouched)"
+  else
+    rm CLAUDE.md; info "removed: CLAUDE.md (it held nothing but relevio's old block)"
+  fi
+}
 
 echo "relevio v${VERSION} installer"
 echo "Target project: $(pwd)"
@@ -107,11 +164,6 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "this directory is n
        The methodology relies on commits, pushes and handoff history.
        cd into your project, or run 'git init' first."
 
-if not_ordinary .claude/settings.json; then
-  fail ".claude/settings.json is a link, or is not an ordinary file, so relevio does not write it.
-       Nothing was installed. Put an ordinary file there, and run this again."
-fi
-
 # relevio no longer writes into CLAUDE.md, so it can no longer overwrite what
 # you wrote there. But a CLAUDE.md that already defines a session methodology
 # BY HAND still collides with the one relevio injects at session start: the
@@ -122,7 +174,7 @@ fi
 # A CLAUDE.md that names relevio, or a project where relevio is already
 # installed, is describing relevio's own cycle, not a second one: blocking it
 # would block every update of a project that writes about relevio.
-if [ "$FORCE" -ne 1 ] && [ -f CLAUDE.md ] && ! grep -qF "$MARK_START" CLAUDE.md \
+if [ "$FORCE" -ne 1 ] && [ -f CLAUDE.md ] && [ -z "$(lines_of CLAUDE.md "$MARK_START")" ] \
    && ! grep -qi 'relevio' CLAUDE.md && ! grep -qs '^# relevio v' .claude/hooks/session-start.sh \
    && grep -qEi 'docs/handoff|/kickoff|/handoff' CLAUDE.md; then
   fail "CLAUDE.md already describes a session/handoff methodology of its own.
@@ -223,16 +275,17 @@ each_file() { # usage: each_file <function>, called with the source, the destina
 }
 FOREIGN="" OLDER=""
 look_at() {
-  if not_ordinary "$2"; then FOREIGN="$FOREIGN
-         $2 (a link, or not an ordinary file)"
-  elif [ ! -e "$2" ] || cmp -s "$1" "$2"; then return 0
+  if [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$1" "$2"; then return 0; fi
+  must_write "$2"
+  if [ ! -f "$2" ] || [ -L "$2" ]; then return 0
   elif ! carries_relevio "$2"; then FOREIGN="$FOREIGN
          $2"
   else OLDER="$OLDER
          $2"; fi
 }
 each_file look_at
-if not_ordinary "$INSTALLED" || { [ -e "$INSTALLED" ] && ! carries_relevio "$INSTALLED"; }; then FOREIGN="$FOREIGN
+must_write "$INSTALLED"
+if [ -f "$INSTALLED" ] && ! carries_relevio "$INSTALLED"; then FOREIGN="$FOREIGN
          $INSTALLED"; fi
 [ -z "$FOREIGN" ] || fail "relevio installs files with these names, and the ones here are not relevio's:$FOREIGN
        Nothing was installed or changed. Rename or move them (and the lines of
@@ -243,10 +296,32 @@ if not_ordinary "$INSTALLED" || { [ -e "$INSTALLED" ] && ! carries_relevio "$INS
        (any edits you made to THESE files will be lost; your CLAUDE.md is not
        affected)."
 sum_of "$TPL/handoff.md" >/dev/null 2>&1 || fail "sha256sum or shasum is needed. Nothing was installed."
-if [ "$PRIVATE" -eq 1 ] && not_ordinary .gitignore; then
-  fail ".gitignore is a link, or is not an ordinary file: git does not read it through a link, so
-       --private would hide nothing. Nothing was installed. Put an ordinary file there."
+for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes docs/handoff/.gitkeep; do must_write "$f"; done
+[ "$PRIVATE" -eq 0 ] || must_write .gitignore
+for f in "${OLD_SCRIPTS[@]}"; do [ ! -e ".claude/scripts/$f" ] || must_write ".claude/scripts/$f"; done
+FROM=""; [ "$UPDATE" -eq 0 ] || find_old_block
+[ -z "$FROM" ] || must_write CLAUDE.md
+old_methodology() { [ -f relevio.md ] && grep -qF 'Session methodology (relevio v' relevio.md; }
+if [ "$UPDATE" -eq 1 ] && old_methodology; then must_write relevio.md; fi
+SETTINGS=".claude/settings.json"
+# The whole command: a hook of somebody else's can have the same file name.
+registered() {
+  jq -e --arg ev "$1" --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$2" \
+    '.hooks[$ev][]?.hooks[]?.command // empty | select(. == $cmd)' "$SETTINGS" >/dev/null 2>&1
+}
+if [ ! -f "$SETTINGS" ] || [ -L "$SETTINGS" ]; then must_write "$SETTINGS"
+else
+  json_object "$SETTINGS" || fail "$SETTINGS exists but is not valid JSON (a comment in it is enough). Nothing was
+       installed or changed. Fix it, then re-run."
+  jq -e '.hooks | . == null or (type == "object" and all(.[]; . == null or type == "array"))' "$SETTINGS" >/dev/null \
+    || fail "the hooks in $SETTINGS do not have the shape that Claude Code reads. Nothing was
+       installed or changed. Fix them, then re-run."
+  registered PostToolUse context-warn.sh && registered SessionStart session-start.sh \
+    && registered SessionEnd session-end.sh && registered Stop turn-end.sh || must_write "$SETTINGS"
 fi
+[ -z "$BLOCKED" ] || fail "relevio would have to write these files, and it neither follows a link nor replaces it:$BLOCKED
+       Nothing was installed or changed. Put an ordinary file that can be written in
+       each place, then run this again."
 
 install_file() {
   local src="$1" dest="$2" mode="$3"
@@ -291,14 +366,6 @@ done
 # (without it the agent never learns the cycle exists); SessionEnd/
 # session-end.sh archives each session as it closes, once the archive is set up;
 # Stop/turn-end.sh keeps a session that works alone from going quiet.
-SETTINGS=".claude/settings.json"
-# Over the file it came from, with the mode that one had.
-replace_settings() {
-  local beside="$SETTINGS.relevio.$$"
-  cp -p "$SETTINGS" "$beside" && cat "$1" > "$beside" && mv "$beside" "$SETTINGS" \
-    || { rm -f "$beside"; fail "could not write $SETTINGS"; }
-  rm -f "$1"
-}
 register_hook() {
   local event="$1" script="$2"
   local entry
@@ -309,18 +376,14 @@ register_hook() {
     info "installed: $SETTINGS ($event registered)"
     return 0
   fi
-  jq -e . "$SETTINGS" >/dev/null 2>&1 || fail "$SETTINGS exists but is not valid JSON. Fix it, then re-run."
-  # The whole command: a hook of somebody else's can have the same file name.
-  if jq -e --arg ev "$event" --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$script" \
-       '.hooks[$ev][]?.hooks[]?.command // empty | select(. == $cmd)' \
-       "$SETTINGS" >/dev/null 2>&1; then
+  if registered "$event" "$script"; then
     info "unchanged: $SETTINGS ($event already registered)"
     return 0
   fi
   local tmp; tmp="$(mktemp)"
   jq --arg ev "$event" --argjson e "$entry" \
      '.hooks[$ev] = ((.hooks[$ev] // []) + [$e])' "$SETTINGS" > "$tmp"
-  replace_settings "$tmp"
+  replace_file "$SETTINGS" "$tmp"
   info "updated: $SETTINGS ($event registered, existing settings preserved)"
 }
 register_hook PostToolUse context-warn.sh
@@ -337,54 +400,11 @@ register_hook Stop turn-end.sh
 # frozen at whatever version it was installed at. It is removed rather than
 # refreshed, because from now on CLAUDE.md belongs to the user alone.
 #
-# Balanced markers are a precondition, not an assumption: with a missing or
-# duplicated marker there is no way to tell where the old block ends, and
-# cutting blind would swallow whatever follows. Check first and refuse.
-if [ -f CLAUDE.md ] && grep -qF "$MARK_START" CLAUDE.md; then
-  if [ "$UPDATE" -eq 1 ]; then
-    n_start=$(grep -cF "$MARK_START" CLAUDE.md || true)
-    n_end=$(grep -cF "$MARK_END" CLAUDE.md || true)
-    if [ "$n_start" -ne 1 ] || [ "$n_end" -ne 1 ]; then
-      fail "CLAUDE.md contains $n_start relevio start marker(s) and $n_end end
-       marker(s). Exactly one balanced pair is needed to know where the old
-       block ends; with anything else, cutting it could delete your text.
-       Nothing was changed in CLAUDE.md. Remove the leftover block by hand
-       (everything from $MARK_START to $MARK_END), then re-run."
-    fi
-    l_start=$(grep -nF "$MARK_START" CLAUDE.md | cut -d: -f1)
-    l_end=$(grep -nF "$MARK_END" CLAUDE.md | cut -d: -f1)
-    if [ "$l_start" -ge "$l_end" ]; then
-      fail "in CLAUDE.md the relevio end marker (line $l_end) comes before the
-       start marker (line $l_start). Nothing was changed in CLAUDE.md. Fix the
-       order by hand, then re-run."
-    fi
-    awk -v s="$MARK_START" -v e="$MARK_END" \
-      'index($0,s){skip=1} !skip{print} index($0,e){skip=0}' CLAUDE.md > CLAUDE.md.tmp
-    # If nothing but relevio's own scaffolding is left, the file IS relevio's
-    # leftover (the installer created it in the first place) and an empty
-    # "Instructions for agents" heading with no instructions under it would be
-    # a lie. Anything the user wrote survives this test and keeps the file.
-    # || true: under pipefail a grep matching no lines exits 1.
-    LEFT="$(grep -v '^[[:space:]]*$' CLAUDE.md.tmp | grep -vx '# Instructions for agents' | wc -l)" || true
-    if [ "$LEFT" -eq 0 ]; then
-      rm CLAUDE.md CLAUDE.md.tmp
-      info "removed: CLAUDE.md (it held nothing but relevio's old block; the
-        methodology now lives in relevio's hooks and slash commands, and
-        CLAUDE.md is yours to create if and when you want project instructions
-        of your own)"
-    else
-      # The cut can leave a blank line where the block used to be. It is left
-      # alone: those lines are now OUTSIDE anything relevio owns, and tidying
-      # them would mean editing the user's file for cosmetics. This cannot
-      # accumulate either, since the markers are gone after this single pass.
-      mv CLAUDE.md.tmp CLAUDE.md
-      info "updated: CLAUDE.md (relevio's old block removed; everything you
-        wrote is untouched, and relevio will not write here again)"
-    fi
-  else
-    info "NOTE: CLAUDE.md still holds relevio's pre-v0.18 block. Re-run with
+# Whether it can be cut was checked at the start.
+if [ -n "$FROM" ]; then cut_old_block
+elif [ -f CLAUDE.md ] && [ -n "$(lines_of CLAUDE.md "$MARK_START")" ]; then
+  info "NOTE: CLAUDE.md still holds relevio's pre-v0.18 block. Re-run with
         --update to remove it; until then the agent sees the rules twice."
-  fi
 fi
 
 # --- 3b. Migration: drop the v0.18-0.19 relevio.md --------------------------
@@ -396,7 +416,7 @@ fi
 # provably relevio's own file (its title line); a user file that happens to
 # share the name is left alone, loudly.
 if [ -f relevio.md ]; then
-  if grep -qF 'Session methodology (relevio v' relevio.md; then
+  if old_methodology; then
     if [ "$UPDATE" -eq 1 ]; then
       rm relevio.md
       info "removed: relevio.md (obsolete since v0.20: the hooks now carry the
@@ -461,7 +481,7 @@ if [ "$PRIVATE" -eq 1 ]; then
   if [ -z "$missing" ]; then
     info "unchanged: .gitignore (.claude/ and docs/handoff/ are already ignored)"
   else
-    at=""; [ ! -f .gitignore ] || at="$(lines_of .gitignore "$GI_START")"; at="${at%%[!0-9]*}"
+    at=""; [ ! -f .gitignore ] || at="$(lines_of .gitignore "$GI_MARK")"; at="${at%%[!0-9]*}"
     new="$(mktemp)"
     if [ -n "$at" ]; then
       { head -n "$at" .gitignore
@@ -472,7 +492,8 @@ if [ "$PRIVATE" -eq 1 ]; then
       { [ ! -s .gitignore ] || { cat .gitignore; echo; }
         printf '%s\n%s%s\n' "$GI_START" "$missing" "$GI_END"; } > "$new"
     fi
-    cat "$new" > .gitignore; rm "$new"
+    [ -f .gitignore ] || : > .gitignore
+    replace_file .gitignore "$new"
     hidden .claude/hooks/session-start.sh && hidden docs/handoff/2000-01-01_x.md \
       || fail "relevio is installed, but NOT private: another line of .gitignore (one that starts
        with !) makes git see .claude/ or docs/handoff/ again. Do not commit until you take
