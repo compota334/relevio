@@ -1438,9 +1438,9 @@ rm -rf "$d" "$nosum"
 eval "$(sed -n '/^carries_relevio() {/,/^}/p' "$INSTALLER")"
 check "install: every file it installs can be told to be relevio's" \
   "$(for f in "$REPO"/templates/*.sh "$REPO"/templates/*.md "$REPO"/scripts/*; do carries_relevio "$f" || echo "$f"; done)" ""
-shared() { sed -n '/^# A link is usually/,/^# Cuts it/p; /^HOOK_JQ=/p; /^cut_old_block() {/,/^}/p' "$1"; }
+shared() { sed -n '/^# A link is usually/,/^# Cuts it/p; /^cut_old_block() {/,/^}/p' "$1"; }
 check "install and uninstall: what they share is the same in both" \
-  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "13:same"
+  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "15:same"
 # Versions with no list of what they installed: unstamped, the first stamps, relevio.md, bash, Go.
 for v in 81f5daf 8e858db b231419 v0.24.0 v0.25.4 v0.33.0; do
   git -C "$REPO" cat-file -e "$v^{commit}" 2>/dev/null || { echo "  SKIP  uninstall: what $v installed (not in this clone)"; SKIPS=$((SKIPS + 1)); continue; }
@@ -1489,7 +1489,7 @@ d="$(fixture '')"; ins >/dev/null; echo mine > "$d/CLAUDE.md.tmp"; echo mine > "
 printf 'a\r\n<!-- relevio:start -->\r\nold\r\n<!-- relevio:end -->\r\nlast' > "$d/CLAUDE.md"
 ins --private >/dev/null; uni >/dev/null
 check "uninstall: a block in a CRLF CLAUDE.md goes, with no other byte, and no file of the user's is used as a temporary one" \
-  "$(od -An -c "$d/CLAUDE.md" | tr -d ' \n'):$(cat "$d/CLAUDE.md.tmp" "$d/.gitignore.tmp" | tr '\n' ' '):$(cd "$d" && find . -name '*relevio.*' -not -path './.git/*')" 'a\r\nlast:mine mine :'
+  "$(od -An -c "$d/CLAUDE.md" | tr -d ' \n'):$(cat "$d/CLAUDE.md.tmp" "$d/.gitignore.tmp" | tr '\n' ' '):$(cd "$d" && find . -name '*relevio*' -name '*tmp*' -not -path './.git/*')" 'a\r\nlast:mine mine :'
 rm -rf "$d" "$TMPDIR/relevio.legacy.$$"
 # One policy for links: what has to be written stops it, and the file they lead to is not touched.
 for link in .claude/commands/handoff.md .claude/scripts/relevio.sh .claude/hooks/.gitattributes docs/handoff/.gitkeep .gitignore CLAUDE.md; do
@@ -1578,11 +1578,11 @@ rm -rf "$d"
 d="$(fixture '')"; printf '.claude/hooks/\ndocs/handoff/\n' > "$d/.gitignore"; ins --private >/dev/null
 check "private: part of .claude/ ignored is not all of it" "$(seen .claude/settings.json):$(seen .claude/commands/handoff.md)" "hidden:hidden"
 legacy_claude_md > "$d/CLAUDE.md"; before="$(sum_of "$d/CLAUDE.md")"; printf '#!/bin/sh\necho ran >> "%s/ran"\n' "$d" > "$d/mon"; chmod 755 "$d/mon"; git -C "$d" config core.fsmonitor "$d/mon"
-echo x > "$d/.claude/settings.json.relevio.abc123"; out="$(uni)"
+echo x > "$d/.claude/settings.json.relevio-tmp-abc123"; out="$(uni)"
 check "uninstall: CLAUDE.md is saved as it was before the old block goes, and it runs no program of the project's" \
   "$([ "$(sum_of "$(ls "$d"/.git/CLAUDE.md.before-relevio.*)")" = "$before" ] && echo same):$(contains "$out" 'saved: '):$(exists "$d/ran"):$(exists "$d/.claude")" "same:yes:no:no"
 rm -rf "$d"
-d="$(fixture '')"; ins >/dev/null; echo '{}' > "$d/.claude/settings.local.json"; echo x > "$d/.claude/hooks/turn-end.sh.relevio.a1b2c3"; uni >/dev/null
+d="$(fixture '')"; ins >/dev/null; echo '{}' > "$d/.claude/settings.local.json"; echo x > "$d/.claude/hooks/turn-end.sh.relevio-tmp-a1b2c3"; uni >/dev/null
 check "uninstall: an empty file of the user's stays, and a copy that a kill left goes" "$(cd "$d" && find .claude -type f)" ".claude/settings.local.json"
 ins >/dev/null; rm "$d"/.claude/hooks/*.sh "$d"/.claude/commands/*.md "$d"/.claude/scripts/*; rm "$d/.claude/settings.json"; mkdir -p "$d/.git/relevio"; uni >/dev/null
 check "uninstall: one that was cut once the files were gone is finished too" "$(exists "$d/.git/relevio"):$(cd "$d" && find .claude -type f)" "no:.claude/settings.local.json"
@@ -1592,6 +1592,30 @@ check "private: a line that another rule undid before the block is added in the 
 git -C "$d" worktree add -q "$d-wt" -b side 2>/dev/null; ( cd "$d-wt" && bash "$INSTALLER" >/dev/null 2>&1 ); mkdir -p "$d/.git/relevio"; main="$d"; d="$d-wt"; out="$(uni)"
 check "uninstall: the records that another worktree still uses stay, and it is said" "$(exists "$main/.git/relevio"):$(contains "$out" 'still has relevio')" "yes:yes"
 rm -rf "$d" "$main"
+# The second independent test.
+d="$(fixture '')"; echo mine > "$d/CLAUDE.md.relevio.backup"; ins --private >/dev/null; echo mine > "$d/.claude/settings.json.relevio.backup"; ins --update >/dev/null; uni >/dev/null
+check "install, uninstall: a copy of the user's with a name like a temporary one stays" "$(cat "$d/CLAUDE.md.relevio.backup" "$d/.claude/settings.json.relevio.backup" | tr '\n' ' ')" "mine mine "
+rm -rf "$d"
+d="$(fixture '')"; git -C "$d" commit -q --allow-empty -m first; main="$(git -C "$d" symbolic-ref --short HEAD)"; git -C "$d" switch -qc feat; ins --private >/dev/null; echo secret > "$d/docs/handoff/2026-01-01_s.md"
+git -C "$d" add .gitignore; git -C "$d" commit -qm ignore; git -C "$d" switch -q "$main"
+check "private: they stay hidden on a branch that does not have the block" "$(git -C "$d" symbolic-ref --short HEAD):$(exists "$d/.gitignore"):$(git -C "$d" status --porcelain)" "$main:no:"
+uni >/dev/null; check "uninstall: ... also after uninstalling there" "$(seen docs/handoff/2026-01-01_s.md):$(seen .claude/x)" "hidden:SEEN"
+out="$(ins)"; check "install: for a team, it says that the handoffs are still hidden" "$(contains "$out" 'no teammate gets')" "yes"
+rm -rf "$d"
+d="$(fixture '')"; ins >/dev/null; : > "$d/.claude/settings.local.json"
+jq '.hooks.Stop[0].hooks[0].command = "/bin/bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/turn-end.sh || true"' "$d/.claude/settings.json" > "$d/t"; mv "$d/t" "$d/.claude/settings.json"; before="$(sum_of "$d/.claude/settings.json")"
+ins --update >/dev/null; check "install: a hook inside another command is not registered twice" "$([ "$(sum_of "$d/.claude/settings.json")" = "$before" ] && echo same)" "same"
+out="$(uni)"; check "uninstall: ... and is left, and named; an empty local file does not stop it" \
+  "$(contains "$out" 'still runs .claude/hooks/turn-end.sh'):$(exists "$d/.claude/hooks/turn-end.sh"):$(jq -c '.hooks | keys' "$d/.claude/settings.json")" 'yes:no:["Stop"]'
+rm -rf "$d"
+d="$(fixture '')"; root="$d"; mkdir "$root/a" "$root/b"; d="$root/b"; ins >/dev/null; d="$root/a"; ins --private >/dev/null; mkdir -p "$root/.git/relevio"; : > "$d/.claude/settings.json"; ins >/dev/null
+check "install: settings that a cut left empty are written again" "$(jq -r '.hooks | length' "$d/.claude/settings.json")" "4"
+check "private: in a folder of a bigger repository, only that one is hidden" "$(seen docs/handoff/x.md):$(git -C "$root" check-ignore -q b/docs/handoff/x.md && echo hidden || echo SEEN)" "hidden:SEEN"
+uni >/dev/null; check "uninstall: the records stay while another folder of the repository has relevio" "$(exists "$root/.git/relevio")" "yes"
+out="$(mktemp -d)"; printf '#!/bin/sh\necho ran >> "%s/ran"\n' "$out" > "$out/relevio-settings.sh"; d="$root/b"; ln -s "$out" "$d/scripts"; cp "$UNINSTALLER" "$d/uninstall.sh"
+( cd "$d" && PATH="$out:$PATH" bash ./uninstall.sh --keep-settings ) >/dev/null 2>&1
+check "uninstall: a copy of it in the project does not run what the project puts beside it" "$(exists "$out/ran")" "no"
+rm -rf "$root" "$out"
 # A relative cache folder would be one of the project's.
 d="$(fixture '')"; ins >/dev/null; mkdir "$d/relevio"; echo mine > "$d/relevio/a"
 ( cd "$d" && XDG_CACHE_HOME=. bash "$UNINSTALLER" --keep-settings >/dev/null 2>&1 )

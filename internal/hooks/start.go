@@ -72,6 +72,9 @@ func sessionStart(p payload, out io.Writer) error {
 		if closed == "" {
 			return o.core("RESUMED, NOT ARCHIVED: this conversation was resumed, and no handoff on this machine or on the main branch names it, so it does not look like a session from the archive: most likely the app or the computer restarted in the middle of the work. If it already holds earlier work, carry on where it stopped: being resumed is not, by itself, a reason to suggest a new session. Reports on the window arrive separately, and those reports, not this message, decide whether new work still fits. If it is empty, it is simply a new session: start with "+o.kickoff+"."+restarted, where, subagent)
 		}
+		if workingAlone(o.host, o.project, o.session) {
+			restarted += " " + away + " It wrote its handoff and did not end: relevio-alone.sh close says what is left to do."
+		}
 		o.archive(false)
 		id := ""
 		if o.session != "" {
@@ -265,7 +268,8 @@ func (o *opening) recordStart() string {
 	if err != nil {
 		line += " relevio could not record when this session started (in " + dir + "), so a handoff will have to be given the start by hand; mention it to the user if a handoff comes up."
 	}
-	return line + o.opened(start, []string{state})
+	// By when it came up here, and not by its first message: a fork brings its parent's.
+	return line + o.opened(time.Now().Unix(), []string{state})
 }
 
 // begins: one that is resumed or compacted had begun before, and the user may be in it.

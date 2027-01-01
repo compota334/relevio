@@ -96,7 +96,8 @@ func (m mark) put() error {
 	if err != nil {
 		return err
 	}
-	goesOn := old.at > 0 && old.kind == m.kind && m.kind != back
+	// One that was opened and then is alone goes on with the absence of who opened it.
+	goesOn := old.at > 0 && m.kind != back && (old.kind == m.kind || old.kind == opened && m.kind == away)
 	if goesOn {
 		if m.at, m.when = old.at, old.when; m == old {
 			return nil // at the end of each turn that only waits
@@ -106,7 +107,7 @@ func (m mark) put() error {
 	if err != nil {
 		return err
 	}
-	if !goesOn {
+	if !goesOn && m.at == 0 {
 		m.when = time.Now().Unix()
 		m.at = m.when
 		for _, other := range all {
@@ -231,7 +232,7 @@ func openers(all map[string]mark, session string, start int64, states []string, 
 		// What was written when it opened, whatever became of the other since. Only in the
 		// same absence can its limit have changed, and only to an earlier one.
 		from := mark{session: mine.of, at: mine.at, until: mine.until}
-		if m := all[mine.of]; m.kind == away && m.at < mine.at {
+		if m := all[mine.of]; m.kind == away && m.at <= mine.at {
 			from = m
 		}
 		s := from.left()
@@ -297,7 +298,12 @@ func Opened(session string, start int64, states []string) error {
 		return nil
 	}
 	if from := openers(all, session, start, states, false); len(from) > 0 {
-		return mark{session: session, kind: opened, until: from[0].Until, of: from[0].Session}.put()
+		// In its place among the marks: an 'off' given since then, in any other, still counts.
+		by := all[from[0].Session]
+		if by.at == 0 {
+			by.at, by.when = from[0].Since, from[0].Since // of a relevio from before the marks
+		}
+		return mark{session: session, kind: opened, at: by.at, when: by.when, until: from[0].Until, of: from[0].Session}.put()
 	}
 	return nil
 }

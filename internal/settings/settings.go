@@ -218,7 +218,10 @@ func Look(project string) ([]State, error) {
 	var states []State
 	for _, c := range Choices {
 		a := record[c.Name]
-		if a.Doing && !c.all(user, c.serves) {
+		if a.Doing && !c.all(user, c.serves) && !slices.ContainsFunc(a.Changed, func(k changed) bool {
+			v, _ := user.Get(k.Key)
+			return string(v) == c.to
+		}) {
 			a = answer{Told: a.Told} // it was cut in between: to be asked again
 		}
 		s := State{Choice: c, Answer: a.Answer, On: base.Safe(a.On), changed: a.Changed, kept: a}
@@ -396,7 +399,11 @@ func (s State) Undo() (theirs []string, unknown bool, err error) {
 		err = update(userFile(), func(o *Object) (change bool, _ error) {
 			theirs, unknown = nil, false
 			for _, c := range s.changed {
-				if now, _ := o.Get(c.Key); string(now) != s.to {
+				now, _ := o.Get(c.Key)
+				if !c.Unknown && string(now) == string(c.Was) {
+					continue // put back already, by a no that was cut
+				}
+				if string(now) != s.to {
 					theirs = append(theirs, c.Key)
 					continue
 				}

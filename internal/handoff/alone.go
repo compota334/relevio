@@ -120,13 +120,13 @@ func runAlone(out *bufio.Writer, args []string) error {
 	case s.Mode == alone.On:
 		out.WriteString(s.Text("on"))
 		if s.From != "" {
-			fmt.Fprintf(out, "\nITS LIMIT is the one the user gave to session %s, which you take over from. If instead the user asked you here, in their own words, run off and then on again: that gives a new one.\nYOU DEPEND ON NOBODY: if that session is the one that started you, it is closing. Do not report to it nor wait for it, and detach yourself from it now, if the host has a tool for that.\n", s.From)
+			fmt.Fprintf(out, "\nITS LIMIT is the one the user gave to session %s, which you take over from. If instead the user asked you here, in their own words, run off and then on again: that gives a new one.\nYOU DEPEND ON NOBODY: if a session started you, whichever it is, it is closing. Do not report to it nor wait for it, and detach yourself from it now, if the host has a tool for that.\n", s.From)
 		}
 		return inCharge(out, session)
 	case s.Mode == alone.Over, s.Mode == alone.Stopped:
 		out.WriteString(s.Text(s.Mode))
 	case s.Mode == alone.Ended:
-		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. Give it its closing name now, if the host lets you, and end your turn, with no clock and nothing running.\n")
+		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. Give it its closing name now, if the host lets you, and end your turn, with no clock and nothing running. When the user writes here again, first run relevio-alone.sh off.\n")
 	default:
 		out.WriteString("relevio-alone: off for this session.\n")
 	}
@@ -153,29 +153,33 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 		add("still running, with nobody to watch it: stop it, or name it in the handoff (%s)\n  %s", base.HandOver, strings.Join(lines, "\n  "))
 	}
 	const noHandoff = "no handoff committed on this branch names this session: write it, or go to the folder where you committed it"
-	if _, err := base.Git(top, "rev-parse", "-q", "--verify", "HEAD"); err != nil {
-		return noHandoff, nil // a repository with no commit yet
+	// By its Resume line: two branches can hold different handoffs under one name.
+	var files []byte
+	_, err = base.Git(top, "rev-parse", "-q", "--verify", "HEAD")
+	commits := err == nil // or it is a repository with none yet
+	if commits {
+		files, err = base.GitBytes(top, nil, "grep", "--no-color", "-G", "-l", "-z", "-e", "^Resume:.*"+session, "HEAD", "--", folder+"/")
+		if err != nil && base.ExitCode(err) != 1 { // 1 is "no match"
+			return fmt.Sprintf("git could not search the handoffs: %v", err), nil
+		}
 	}
-	// Private handoffs are only in this folder: git ignores them, and they are never sent.
-	if _, err := base.Git(top, "check-ignore", "-q", folder+"/2000-01-01_x.md"); err == nil {
+	if len(files) == 0 {
+		// A private one is only in this folder: git ignores it, and it is never sent.
 		at := privateHandoff(top, session)
 		if at == 0 {
-			return "no handoff in " + folder + " names this session: write it, or go to the folder where you wrote it", nil
+			return noHandoff, nil
 		}
 		if at < since {
 			add("the handoff is from before you began to work alone: bring it up to date")
 		}
-		if later, err := base.Git(top, "log", "--no-merges", "--format=%ce", fmt.Sprintf("--since=@%d", at+1), "HEAD"); err != nil {
-			unknown("what was committed after the handoff", err)
-		} else if mineAmong(top, later) {
-			add("there are commits after the handoff: bring it up to date")
+		if commits {
+			if later, err := base.Git(top, "log", "--no-merges", "--format=%ce", fmt.Sprintf("--since=@%d", at+1), "HEAD"); err != nil {
+				unknown("what was committed after the handoff", err)
+			} else if mineAmong(top, later) {
+				add("there are commits after the handoff: bring it up to date")
+			}
 		}
 		return "", append(missing, stateLeft(session)...)
-	}
-	// By its Resume line: two branches can hold different handoffs under one name.
-	files, err := base.GitBytes(top, nil, "grep", "--no-color", "-G", "-l", "-z", "-e", "^Resume:.*"+session, "HEAD", "--", folder+"/")
-	if err != nil && base.ExitCode(err) != 1 { // 1 is "no match"
-		return fmt.Sprintf("git could not search the handoffs: %v", err), nil
 	}
 	args := []string{"--literal-pathspecs", "log", "-1", "--format=%H %ct", "HEAD", "--"}
 	named := len(args)
@@ -224,7 +228,8 @@ func mineAmong(top, committers string) bool {
 	return committers != "" && (me == "" || slices.Contains(strings.Split(committers, "\n"), me))
 }
 
-// privateHandoff is when the last handoff on disk that names the session was written, or 0.
+// privateHandoff is when the last handoff that names the session and that git ignores was
+// written, or 0.
 func privateHandoff(top, session string) (at int64) {
 	entries, _ := os.ReadDir(filepath.Join(top, folder))
 	for _, e := range entries {
@@ -235,7 +240,9 @@ func privateHandoff(top, session string) (at int64) {
 		content, _ := os.ReadFile(filepath.Join(top, folder, e.Name()))
 		for line := range strings.Lines(string(content)) {
 			if strings.HasPrefix(line, "Resume:") && strings.Contains(line, session) {
-				at = max(at, info.ModTime().Unix())
+				if _, err := base.Git(top, "check-ignore", "-q", folder+"/"+e.Name()); err == nil {
+					at = max(at, info.ModTime().Unix())
+				}
 			}
 		}
 	}
@@ -356,7 +363,7 @@ func inCharge(out *bufio.Writer, me string) error {
 	case lines == "":
 		out.WriteString("\nIN CHARGE\n  nobody else: no other open session of this project works alone.\n")
 	default:
-		fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over, look for the session you started, opened after this one: when it is here it has begun, so stop your clock and end. One opened before is another matter: if it is not the one that handed over to you and is about to end, do not lead both: read its handoff and its branch first.\n", lines)
+		fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over, look for the session you started, opened after this one: when it is here it has begun: stop your clock, detach it from this session if the host has a tool for that, and then end. One opened before is another matter: if it is not the one that handed over to you and is about to end, do not lead both: read its handoff and its branch first.\n", lines)
 	}
 	return nil
 }

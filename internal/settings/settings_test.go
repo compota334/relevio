@@ -361,11 +361,12 @@ func TestTheRestOfTheFileIsNotRewritten(t *testing.T) {
 	for before, after := range map[string]string{
 		"{\r\n\t\"a\" : [1,2],\r\n\t\"cleanupPeriodDays\" :90\r\n}": "{\r\n\t\"a\" : [1,2],\r\n\t\"cleanupPeriodDays\" :36500\r\n}",
 		"{\n    \"a\": \"<&>\",\n\n    \"b\": {}\n}\n":              "{\n    \"a\": \"<&>\",\n\n    \"b\": {},\n\n    \"cleanupPeriodDays\": 36500\n}\n",
-		`{"a":1}`:                              `{"a":1,"cleanupPeriodDays": 36500}`,
-		"\xef\xbb\xbf{}":                       "\xef\xbb\xbf{\n  \"cleanupPeriodDays\": 36500}",
-		"{\n}\n":                               "{\n  \"cleanupPeriodDays\": 36500\n}\n",
-		"{\"z\": \"}\\\",\"}":                  "{\"z\": \"}\\\",\",\"cleanupPeriodDays\": 36500}",
-		"{\"cleanupPeriodDays\": 5, \"b\": 2}": "{\"cleanupPeriodDays\": 36500, \"b\": 2}",
+		"{\n    \"a\": 1\n  , \"b\": 2\n}\n":                        "{\n    \"a\": 1\n  , \"b\": 2\n  , \"cleanupPeriodDays\": 36500\n}\n",
+		`{"a":1}`:                                                   `{"a":1,"cleanupPeriodDays": 36500}`,
+		"\xef\xbb\xbf{}":                                            "\xef\xbb\xbf{\n  \"cleanupPeriodDays\": 36500}",
+		"{\n}\n":                                                    "{\n  \"cleanupPeriodDays\": 36500\n}\n",
+		"{\"z\": \"}\\\",\"}":                                       "{\"z\": \"}\\\",\",\"cleanupPeriodDays\": 36500}",
+		"{\"cleanupPeriodDays\": 5, \"b\": 2}":                      "{\"cleanupPeriodDays\": 36500, \"b\": 2}",
 	} {
 		user, project := sandbox(t)
 		put(t, user, before)
@@ -394,7 +395,18 @@ func TestAYesThatWasCut(t *testing.T) {
 	if s := look(t, project, Keep); s.Answer != Yes || len(s.Set()) != 1 {
 		t.Errorf("the settings had it already: %+v", s)
 	}
+	// ... or one key of them, because the other was changed by hand after that.
+	put(t, RecordFile(), `{"no-summaries":{"answer":"yes","on":"2027-01-01","doing":true,"changed":[{"key":"autoCompactEnabled"},{"key":"idleCompaction"}]}}`)
+	put(t, user, `{"autoCompactEnabled": false, "idleCompaction": true}`)
+	if s := look(t, project, Whole); len(s.Set()) != 1 {
+		t.Errorf("what it changed is forgotten: %+v", s)
+	}
+	// A no that was cut after it put things back.
 	put(t, user, `{"cleanupPeriodDays": 60}`)
+	put(t, RecordFile(), `{"keep-conversations":{"answer":"yes","on":"2027-01-01","changed":[{"key":"cleanupPeriodDays","was":60}]}}`)
+	if theirs, _ := undo(t, project, Keep); len(theirs) != 0 {
+		t.Errorf("nobody changed it: %v", theirs)
+	}
 	apply(t, project, Keep)
 	if got := get(RecordFile()); strings.Contains(got, "doing") {
 		t.Errorf("it ended, and the record does not say so: %s", got)

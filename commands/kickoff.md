@@ -102,7 +102,10 @@ what git already knows.
      on it, its resume command is the way to take that option. After a switch, run
      `relevio-open.sh` again and open from what it prints.
 
-   Never switch branches without the user's yes, and never over uncommitted
+   If the message that opened this session hands work over to you and names a
+   branch, that is the yes: switch to it before anything else, and run
+   `relevio-open.sh` again from there. Otherwise never switch branches without
+   the user's yes, and in no case over uncommitted
    changes. If nobody is there to answer (an unattended run), work on the branch
    you stand on if the task allows it; otherwise finish by leaving the question.
 

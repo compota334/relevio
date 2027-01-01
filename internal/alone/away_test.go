@@ -287,3 +287,53 @@ func TestAClockThatWasAhead(t *testing.T) {
 		t.Errorf("one 'off' with the clock right is not enough: %q %v", who, err)
 	}
 }
+
+// One absence can have many sessions, one after another: an 'off' given in it counts for
+// those that come later too, and a fork takes no new time.
+func TestAnOffCountsForTheWholeAbsence(t *testing.T) {
+	dir := project(t)
+	state, _ := base.StateDir(dir)
+	now := time.Now().Unix()
+	for _, session := range []string{"here", "first"} {
+		put(t, filepath.Join(state, "sessions", session), num(now))
+	}
+	alone := func(session string) error {
+		s := of(t, dir, session)
+		err := s.Begin(dir, time.Time{})
+		if err == nil {
+			save(t, s)
+		}
+		return err
+	}
+	if err := alone("first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Return("here"); err != nil {
+		t.Fatal(err)
+	}
+	for _, session := range []string{"second", "third"} {
+		put(t, filepath.Join(state, "sessions", session), num(now))
+		if err := Opened(session, time.Now().Unix(), []string{state}); err != nil {
+			t.Fatal(err)
+		}
+		if err := alone(session); err != nil {
+			t.Fatal(err)
+		}
+		if who, err := Away("here", now, []string{state}); err != nil || who != "" {
+			t.Errorf("%s took over, and the user has to say again that they are here: %q %v", session, who, err)
+		}
+		if who, _ := Away("other", now, []string{state}); who == "" {
+			t.Errorf("%s: in any other session they are away", session)
+		}
+	}
+	// After a stop, an 'off' from any folder is enough to begin again.
+	if err := Stop(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := Return("here"); err != nil {
+		t.Fatal(err)
+	}
+	if err := alone("here"); err != nil {
+		t.Errorf("the user said that they are here after the stop: %v", err)
+	}
+}

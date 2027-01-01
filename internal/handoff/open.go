@@ -356,6 +356,19 @@ func (o *opening) baton() error {
 			return nil
 		}
 	}
+	if _, err := base.Git(o.top, "check-ignore", "-q", folder+"/2000-01-01_x.md"); err == nil {
+		// Private ones are in the folder where they were written, and nowhere else.
+		all, err := o.checkouts()
+		if err != nil {
+			return err
+		}
+		for _, c := range all {
+			if files, _ := filepath.Glob(filepath.Join(c.path, folder, "[0-9]*_*.md")); len(files) > 0 {
+				o.line("  none in this folder. This project keeps its handoffs private, outside git, and there are some in another folder of it: %s", base.Printable(c.path))
+				return nil
+			}
+		}
+	}
 	o.line("  none: no session has left a handoff in this project yet, so this is the first one")
 	return nil
 }

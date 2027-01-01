@@ -134,10 +134,10 @@ must_write() {
 }
 # One JSON object and nothing else: with a comment in it, jq cannot read the file.
 json_object() { [ -f "$1" ] && jq -es 'length == 1 and (.[0] | type == "object")' "$1" >/dev/null 2>&1; }
-# Puts the content of $2 in $1, which keeps its mode and is never half written.
+# Puts the content of $2 in $1, whole or not at all. A file that was there keeps its mode.
 replace_file() {
-  local beside; beside="$(mktemp "$1.relevio.XXXXXX")" && cp -p "$1" "$beside" && cat "$2" > "$beside" && mv "$beside" "$1" \
-    || { rm -f "$beside"; fail "could not write $1"; }
+  local beside; beside="$(mktemp "$1.relevio-tmp-XXXXXX")" && { if [ -e "$1" ]; then cp -p "$1" "$beside"; else chmod 644 "$beside"; fi; } \
+    && cat "$2" > "$beside" && mv -f "$beside" "$1" || { rm -f "$beside"; fail "could not write $1"; }
   rm -f "$2"
 }
 # Takes the lines $2 to $3 out of a file, and leaves every other byte.
@@ -149,8 +149,8 @@ drop_lines() {
 # A kill can leave the copies that are written beside a file before they take its place.
 drop_leftovers() {
   local f
-  for f in .claude/settings.json.relevio.?????? .claude/settings.local.json.relevio.?????? .gitignore.relevio.?????? CLAUDE.md.relevio.?????? \
-           .claude/hooks/*.relevio.?????? .claude/commands/*.relevio.?????? .claude/scripts/*.relevio.??????; do
+  for f in .claude/*.relevio-tmp-?????? .gitignore.relevio-tmp-?????? CLAUDE.md.relevio-tmp-?????? \
+           .claude/hooks/*.relevio-tmp-?????? .claude/commands/*.relevio-tmp-?????? .claude/scripts/*.relevio-tmp-??????; do
     if [ -f "$f" ] && [ ! -L "$f" ]; then rm -f "$f"; fi
   done
 }
@@ -160,9 +160,22 @@ save_copy() {
   copy="$(mktemp "$dir/$1.before-relevio.XXXXXX")" && cp "$1" "$copy" || fail "could not save a copy of $1, so it was left as it is"
   info "saved: $copy ($1 as it was, in case you had written something in it)"
 }
-# The hooks of relevio, in the ways that people write that command. One of somebody else's
-# can have the same file name in another folder.
-HOOK_JQ='def ours($script): (.command // "" | tostring) | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?\\.claude/hooks/" + ($script | gsub("\\."; "\\.")) + "\"?$");'
+# ours: a command that is only a hook of relevio, in the ways that people write it. names:
+# one that runs it in any other way, which only its author can take apart. One of somebody
+# else's can have the same file name in another folder.
+HOOK_JQ='def file($script): "\\.claude/hooks/" + ($script | gsub("\\."; "\\."));
+  def text: .command // "" | tostring;
+  def ours($script): text | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?" + file($script) + "\"?$");
+  def names($script): text | test("CLAUDE_PROJECT_DIR[^/]*/" + file($script) + "($|[^A-Za-z0-9._-])")
+    or contains($ENV.PWD + "/.claude/hooks/" + $script) or test("(^|[ \"'"\u0027"'])(\\./)?" + file($script) + "($|[^A-Za-z0-9._-])");'
+# A settings file with nothing in it is what Claude Code takes for no settings.
+blank() { [ -f "$1" ] && ! grep -q '[^[:space:]]' "$1"; }
+# What --private hides is also in the clone's own list, which counts on every branch: one
+# without these lines in its .gitignore would show private handoffs. From the top folder.
+EXCLUDE="$(git rev-parse --git-path info/exclude 2>/dev/null || true)"
+excluded() { # usage: excluded <folder>: its line
+  printf '/%s%s\n' "$(git rev-parse --show-prefix 2>/dev/null | sed 's/[][\\*?]/\\&/g')" "$1"
+}
 # The block that v0.17 and older (v0.3 and older under another name) kept in CLAUDE.md:
 # its first and last line in FROM and TO, or FROM empty. Without one whole pair of markers
 # nobody can tell where it ends, and a guess would delete the user's text.
@@ -336,7 +349,7 @@ if [ -f "$INSTALLED" ] && ! carries_relevio "$INSTALLED"; then FOREIGN="$FOREIGN
        affected)."
 sum_of "$TPL/handoff.md" >/dev/null 2>&1 || fail "sha256sum or shasum is needed. Nothing was installed."
 for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes docs/handoff/.gitkeep; do must_write "$f"; done
-[ "$PRIVATE" -eq 0 ] || must_write .gitignore
+[ "$PRIVATE" -eq 0 ] || { must_write .gitignore; must_write "$EXCLUDE"; }
 for f in "${OLD_SCRIPTS[@]}"; do [ ! -e ".claude/scripts/$f" ] || must_write ".claude/scripts/$f"; done
 FROM=""; [ "$UPDATE" -eq 0 ] || find_old_block
 [ -z "$FROM" ] || must_write CLAUDE.md
@@ -346,11 +359,11 @@ SETTINGS=".claude/settings.json"
 registered() { # also in the file that is only this person's
   local f
   for f in "$SETTINGS" .claude/settings.local.json; do
-    if [ -f "$f" ] && jq -e --arg ev "$1" --arg script "$2" "$HOOK_JQ"' any(.hooks[$ev][]?.hooks[]?; ours($script))' "$f" >/dev/null 2>&1; then return 0; fi
+    if [ -f "$f" ] && jq -e --arg ev "$1" --arg script "$2" "$HOOK_JQ"' any(.hooks[$ev][]?.hooks[]?; names($script))' "$f" >/dev/null 2>&1; then return 0; fi
   done
   return 1
 }
-if [ ! -f "$SETTINGS" ] || [ -L "$SETTINGS" ]; then must_write "$SETTINGS"
+if [ ! -f "$SETTINGS" ] || [ -L "$SETTINGS" ] || blank "$SETTINGS"; then must_write "$SETTINGS"
 else
   json_object "$SETTINGS" || fail "$SETTINGS exists but is not valid JSON (a comment in it is enough). Nothing was
        installed or changed. Fix it, then re-run."
@@ -370,7 +383,7 @@ install_file() {
     return 0
   fi
   # Whole or not at all: half a file would not be known as relevio's.
-  local beside; beside="$(mktemp "$dest.relevio.XXXXXX")" && cp "$src" "$beside" && chmod "$mode" "$beside" && mv -f "$beside" "$dest" \
+  local beside; beside="$(mktemp "$dest.relevio-tmp-XXXXXX")" && cp "$src" "$beside" && chmod "$mode" "$beside" && mv -f "$beside" "$dest" \
     || { rm -f "$beside"; fail "could not write $dest. Run this again once it can be written."; }
   info "installed: $dest"
 }
@@ -380,8 +393,10 @@ mkdir -p .claude/hooks .claude/commands .claude/scripts
 drop_leftovers
 # Written first: whatever a cut leaves half done can still be uninstalled.
 record() { echo "$(sum_of "$1")  $2"; }
+list="$(mktemp)"
 { echo "# relevio: what it installed here. The uninstaller deletes only what still has this content."
-  each_file record; } > "$INSTALLED"
+  each_file record; } > "$list"
+replace_file "$INSTALLED" "$list"
 each_file install_file
 for f in "${OLD_SCRIPTS[@]}"; do
   [ -f ".claude/scripts/$f" ] && [ ! -L ".claude/scripts/$f" ] && carries_relevio ".claude/scripts/$f" || continue
@@ -417,12 +432,13 @@ register_hook() {
   fi
   entry=$(jq -nc --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$script" \
     '{"matcher":"*","hooks":[{"type":"command","command":$cmd}]}')
-  if [ ! -f "$SETTINGS" ]; then
-    jq -n --arg ev "$event" --argjson e "$entry" '{"hooks":{($ev):[$e]}}' > "$SETTINGS"
+  local tmp; tmp="$(mktemp)"
+  if [ ! -f "$SETTINGS" ] || blank "$SETTINGS"; then
+    jq -n --arg ev "$event" --argjson e "$entry" '{"hooks":{($ev):[$e]}}' > "$tmp"
+    replace_file "$SETTINGS" "$tmp"
     info "installed: $SETTINGS ($event registered)"
     return 0
   fi
-  local tmp; tmp="$(mktemp)"
   jq --arg ev "$event" --argjson e "$entry" \
      '.hooks[$ev] = ((.hooks[$ev] // []) + [$e])' "$SETTINGS" > "$tmp"
   replace_file "$SETTINGS" "$tmp"
@@ -538,7 +554,6 @@ if [ "$PRIVATE" -eq 1 ]; then
       { [ ! -s .gitignore ] || { cat .gitignore; echo; }
         printf '%s\n' "$GI_START" "$missing" "$GI_END"; } > "$new"
     fi
-    [ -f .gitignore ] || : > .gitignore
     replace_file .gitignore "$new"
     [ -z "$(lacking)" ] \
       || fail "relevio is installed, but NOT private: another line of .gitignore (one that starts
@@ -547,10 +562,24 @@ if [ "$PRIVATE" -eq 1 ]; then
          git check-ignore -v --no-index .claude/hooks/session-start.sh docs/handoff/2000-01-01_x.md"
     info "updated: .gitignore (private mode: .claude/ and docs/handoff/ ignored)"
   fi
+  if [ -n "$EXCLUDE" ]; then
+    new="$(mktemp)"
+    { [ ! -s "$EXCLUDE" ] || { cat "$EXCLUDE"; [ -z "$(tail -c 1 "$EXCLUDE")" ] || echo; }
+      for f in .claude/ docs/handoff/; do
+        grep -qsxF "$(excluded "$f")" "$EXCLUDE" || excluded "$f"
+      done; } > "$new"
+    if cmp -s "$new" "$EXCLUDE"; then rm -f "$new"
+    else mkdir -p "${EXCLUDE%/*}"; replace_file "$EXCLUDE" "$new"; info "updated: $EXCLUDE (the same, on every branch of this clone)"; fi
+  fi
   TRACKED="$(git ls-files .claude docs/handoff 2>/dev/null | head -1 || true)"
   [ -n "$TRACKED" ] && info "NOTE: some of these files are already tracked by git; .gitignore does
         not untrack them. To untrack (keeping them on disk):
         git rm -r --cached .claude docs/handoff"
+fi
+
+if [ "$PRIVATE" -eq 0 ] && git check-ignore -q --no-index docs/handoff/2000-01-01_x.md 2>/dev/null; then
+  info "NOTE: git ignores docs/handoff/, so your handoffs stay on this computer and no teammate gets
+        them. If you want to share them, take its line out of .gitignore${EXCLUDE:+ and of $EXCLUDE}."
 fi
 
 # --- Done -------------------------------------------------------------------

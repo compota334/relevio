@@ -77,7 +77,8 @@ By default the installed files are left for you to commit (shared:
 every dev's agent follows the same rules and the handoff history is shared).
 Working solo, or don't want the methodology in the repo? Add `--private`:
 it also writes a marked block to `.gitignore` so `.claude/` and
-`docs/handoff/` stay local. It checks with git that they do, and fails if another rule of your
+`docs/handoff/` stay local, and the same two lines to the clone's own `.git/info/exclude`, which counts on
+every branch: one that does not have that block yet would show them. It checks with git that they do, and fails if another rule of your
 `.gitignore` shows them again.
 
 If the project already has a file of its own with the name of one of relevio's (say, your own

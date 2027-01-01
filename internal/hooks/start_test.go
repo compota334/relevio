@@ -123,11 +123,19 @@ func TestASessionOpensWithTheLimitOfTheOneThatIsAlone(t *testing.T) {
 	}
 	start("b", project)
 	start("c", none)
+	// A fork comes as one that is resumed, with the times of the conversation it copies.
+	fork := filepath.Join(dir, "fork.jsonl")
+	write(t, fork, `{"timestamp":"2026-01-01T00:00:00.000Z","cwd":"/x"}`+"\n")
+	t.Setenv("CLAUDE_PROJECT_DIR", project)
+	if err := sessionStart(parsePayload([]byte(`{"source":"resume","session_id":"fork","transcript_path":"`+filepath.ToSlash(fork)+`"}`)), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.TurnOff(); err != nil {
 		t.Fatal(err)
 	}
 	start("d", project)
 	away("b", "a")
+	away("fork", "a")
 	away("c", "a")
 	away("d", "")
 }

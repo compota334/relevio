@@ -154,12 +154,12 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 
 	// Private handoffs are never committed, and are put away all the same.
 	on()
-	if err := os.WriteFile(".gitignore", []byte("docs/handoff/\n"), 0o644); err != nil {
+	if err := os.WriteFile(".gitignore", []byte("docs/handoff/*_private.md\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	git("add", ".gitignore")
 	git("commit", "-qm", "private")
-	end("private, and not written", "no handoff in docs/handoff names this session", "--as-is")
+	end("private, and not written", "names this session", "--as-is")
 	put("docs/handoff/2027-01-02_private.md", "Resume: claude --resume s-1\n")
 	later := time.Now().Add(2 * time.Second)
 	if err := os.Chtimes("docs/handoff/2027-01-02_private.md", later, later); err != nil {
@@ -261,7 +261,8 @@ func TestStopAndStatusFromATerminal(t *testing.T) {
 	}
 	run("s-1", "ON for this session", "on")
 	// What the next session has to be told to find the work, and who lets go of whom.
-	for _, want := range []string{"the branch to switch to and the path of the handoff", "detaches itself from it", "git switch --detach", "detach it from this session"} {
+	for _, want := range []string{"the branch to switch to and the full path of the handoff", "detaches itself from it", "git switch --detach", "detach it from this session", "it has to be this same one"} {
 		run("s-1", want, "close")
 	}
+	run("s-2", "detach it from this session if the host has a tool for that, and then end", "on")
 }

@@ -79,10 +79,10 @@ must_write() {
 }
 # One JSON object and nothing else: with a comment in it, jq cannot read the file.
 json_object() { [ -f "$1" ] && jq -es 'length == 1 and (.[0] | type == "object")' "$1" >/dev/null 2>&1; }
-# Puts the content of $2 in $1, which keeps its mode and is never half written.
+# Puts the content of $2 in $1, whole or not at all. A file that was there keeps its mode.
 replace_file() {
-  local beside; beside="$(mktemp "$1.relevio.XXXXXX")" && cp -p "$1" "$beside" && cat "$2" > "$beside" && mv "$beside" "$1" \
-    || { rm -f "$beside"; fail "could not write $1"; }
+  local beside; beside="$(mktemp "$1.relevio-tmp-XXXXXX")" && { if [ -e "$1" ]; then cp -p "$1" "$beside"; else chmod 644 "$beside"; fi; } \
+    && cat "$2" > "$beside" && mv -f "$beside" "$1" || { rm -f "$beside"; fail "could not write $1"; }
   rm -f "$2"
 }
 # Takes the lines $2 to $3 out of a file, and leaves every other byte.
@@ -94,8 +94,8 @@ drop_lines() {
 # A kill can leave the copies that are written beside a file before they take its place.
 drop_leftovers() {
   local f
-  for f in .claude/settings.json.relevio.?????? .claude/settings.local.json.relevio.?????? .gitignore.relevio.?????? CLAUDE.md.relevio.?????? \
-           .claude/hooks/*.relevio.?????? .claude/commands/*.relevio.?????? .claude/scripts/*.relevio.??????; do
+  for f in .claude/*.relevio-tmp-?????? .gitignore.relevio-tmp-?????? CLAUDE.md.relevio-tmp-?????? \
+           .claude/hooks/*.relevio-tmp-?????? .claude/commands/*.relevio-tmp-?????? .claude/scripts/*.relevio-tmp-??????; do
     if [ -f "$f" ] && [ ! -L "$f" ]; then rm -f "$f"; fi
   done
 }
@@ -105,9 +105,22 @@ save_copy() {
   copy="$(mktemp "$dir/$1.before-relevio.XXXXXX")" && cp "$1" "$copy" || fail "could not save a copy of $1, so it was left as it is"
   info "saved: $copy ($1 as it was, in case you had written something in it)"
 }
-# The hooks of relevio, in the ways that people write that command. One of somebody else's
-# can have the same file name in another folder.
-HOOK_JQ='def ours($script): (.command // "" | tostring) | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?\\.claude/hooks/" + ($script | gsub("\\."; "\\.")) + "\"?$");'
+# ours: a command that is only a hook of relevio, in the ways that people write it. names:
+# one that runs it in any other way, which only its author can take apart. One of somebody
+# else's can have the same file name in another folder.
+HOOK_JQ='def file($script): "\\.claude/hooks/" + ($script | gsub("\\."; "\\."));
+  def text: .command // "" | tostring;
+  def ours($script): text | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?" + file($script) + "\"?$");
+  def names($script): text | test("CLAUDE_PROJECT_DIR[^/]*/" + file($script) + "($|[^A-Za-z0-9._-])")
+    or contains($ENV.PWD + "/.claude/hooks/" + $script) or test("(^|[ \"'"\u0027"'])(\\./)?" + file($script) + "($|[^A-Za-z0-9._-])");'
+# A settings file with nothing in it is what Claude Code takes for no settings.
+blank() { [ -f "$1" ] && ! grep -q '[^[:space:]]' "$1"; }
+# What --private hides is also in the clone's own list, which counts on every branch: one
+# without these lines in its .gitignore would show private handoffs. From the top folder.
+EXCLUDE="$(git rev-parse --git-path info/exclude 2>/dev/null || true)"
+excluded() { # usage: excluded <folder>: its line
+  printf '/%s%s\n' "$(git rev-parse --show-prefix 2>/dev/null | sed 's/[][\\*?]/\\&/g')" "$1"
+}
 # The block that v0.17 and older (v0.3 and older under another name) kept in CLAUDE.md:
 # its first and last line in FROM and TO, or FROM empty. Without one whole pair of markers
 # nobody can tell where it ends, and a guess would delete the user's text.
@@ -260,6 +273,14 @@ if [ -f .gitignore ] && PRIVATE="$(lines_of .gitignore "$GI_START")" && [ -n "$P
   done
 fi
 [ -z "$GI_OURS" ] || must_write .gitignore
+# Its .claude/ line goes, and the other stays: every branch and worktree of the clone uses it.
+EX_OURS=""
+if [ -n "$EXCLUDE" ] && [ -f "$EXCLUDE" ]; then
+  ex_line() { LC_ALL=C tr -d '\r\000' < "$EXCLUDE" | grep -nxF "$(excluded "$1")" | cut -d: -f1 | sort -rn || true; }
+  EX_OURS="$(ex_line .claude/)"
+  [ -z "$EX_OURS" ] || must_write "$EXCLUDE"
+  [ -z "$(ex_line docs/handoff/)" ] || PRIVATE="${PRIVATE:-1}"
+fi
 SETTINGS=".claude/settings.json" CLEAN="" OWN_TMP=""
 trap 'rm -f "$CLEAN"; [ -z "$OWN_TMP" ] || rm -rf "$OWN_TMP"' EXIT
 # Drop relevio's hooks and only them: an entry can hold others. Then prune what that left
@@ -285,13 +306,13 @@ for f in "$SETTINGS" .claude/settings.local.json; do
   if not_ordinary "$f"; then
     # Somebody's own link, with nothing of relevio's in it, is nobody's problem here.
     if [ "$f" = "$SETTINGS" ] || grep -qs '\.claude/hooks/' "$f"; then must_write "$f"; fi
-  elif [ -f "$f" ]; then
+  elif [ -f "$f" ] && ! blank "$f"; then
     without_hooks "$f" || fail "$f cannot be read as Claude Code's settings (a comment in it is enough).
        Nothing was removed. Fix it, and run this again."
     if names_hooks "$f"; then REGISTERED=1; must_write "$f"; fi
   fi
 done
-if [ -z "$FROM$GI_OURS$REGISTERED$KEPT$ATTRIBUTES" ] && [ "${#DELETE[@]}" -eq 0 ] && [ ! -f "$INSTALLED" ] && [ ! -f relevio.md ]; then
+if [ -z "$FROM$GI_OURS$REGISTERED$KEPT$ATTRIBUTES$EX_OURS" ] && [ "${#DELETE[@]}" -eq 0 ] && [ ! -f "$INSTALLED" ] && [ ! -f relevio.md ]; then
   fail "relevio is not installed in this project ($(pwd)), so nothing was removed. Run this from
        the folder where it was installed. To put back Claude Code's settings by hand:
        https://github.com/compota334/relevio/blob/main/docs/install.md#uninstall"
@@ -307,6 +328,8 @@ fi
 OWN=""
 own_asker() {
   local f top; top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$(pwd)"
+  # A copy of this script that somebody put in the project has the project's files beside it.
+  case "$(cd "$(dirname "${SELF:-.}")" && pwd -P)/" in "$(cd "$top" && pwd -P)"/*|"$(pwd -P)"/*) SELF="" ;; esac
   if [ -n "$SELF" ] && [ -f "$(dirname "$SELF")/scripts/relevio-settings.sh" ]; then
     OWN="$(cd "$(dirname "$SELF")/scripts" && pwd -P)"
     case "$OWN/" in "$(cd "$top" && pwd -P)"/*|"$(pwd -P)"/*) OWN="" ;; *) return 0 ;; esac
@@ -374,7 +397,7 @@ fi
 # --- 1. Hook registrations, before the files that they name ------------------
 drop_leftovers
 for f in "$SETTINGS" .claude/settings.local.json; do
-  [ -f "$f" ] && [ ! -L "$f" ] || continue
+  [ -f "$f" ] && [ ! -L "$f" ] && ! blank "$f" || continue
   # Again: putting the settings back can have changed this file too.
   without_hooks "$f" || fail "$f changed meanwhile, and cannot be read now. Fix it, and run this again."
   if [ "$(cat "$CLEAN")" = "{}" ] && { [ "$f" = "$SETTINGS" ] || names_hooks "$f"; }; then rm -f "$f"; info "removed: $f (nothing left in it)"
@@ -383,6 +406,22 @@ for f in "$SETTINGS" .claude/settings.local.json; do
     info "updated: $f (relevio hooks unregistered, rest preserved)"
   elif [ "$f" = "$SETTINGS" ]; then info "unchanged: $f (no relevio hooks registered)"; fi
 done
+
+# A command that does more than run one of them is the user's to take apart.
+still_named() {
+  local f script d
+  for f in "$SETTINGS" .claude/settings.local.json; do
+    [ -f "$f" ] && ! blank "$f" || continue
+    for d in ${DELETE[@]+"${DELETE[@]}"}; do
+      case "$d" in .claude/hooks/*) script="${d##*/}" ;; *) continue ;; esac
+      if jq -e --arg script "$script" "$HOOK_JQ"' any(.hooks[]?[]?.hooks[]?; names($script))' "$f" >/dev/null 2>&1; then
+        info "NOTE: $f still runs .claude/hooks/$script, in a command that is not written as relevio
+        does, so it was left. That file is gone: take the command out, or Claude Code shows an error"
+      fi
+    done
+  done
+}
+still_named
 
 # --- 2. Hooks and slash commands ---------------------------------------------
 for f in ${DELETE[@]+"${DELETE[@]}"}; do rm -f "$f"; info "removed: $f"; done
@@ -396,15 +435,17 @@ for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes; do
 done
 # The session records, the index and its cache live in git's own directory, never in the
 # repository's files, so nothing else would ever remove them.
-# Every worktree of the clone shares them.
-in_another_worktree() {
-  local top here; here="$(git rev-parse --show-toplevel)"
+# Every worktree of the clone shares them, and every folder of it where relevio is installed.
+in_another_folder() {
+  local top hook here; here="$(pwd -P)/.claude/hooks/session-start.sh"
   while read -r top; do
-    if [ "$top" != "$here" ] && [ -f "$top/.claude/hooks/session-start.sh" ]; then echo "$top"; return 0; fi
+    while read -r hook; do
+      if [ "$hook" != "$here" ]; then echo "${hook%/.claude/hooks/*}"; return 0; fi
+    done < <(cd "$top" 2>/dev/null && find "$(pwd -P)" -maxdepth 7 \( -name node_modules -o -name .git -o -name .venv \) -prune -o -path '*/.claude/hooks/session-start.sh' -type f -print 2>/dev/null)
   done < <(git worktree list --porcelain | tr -d '\r' | sed -n 's/^worktree //p')
   return 1
 }
-if GITCOMMON="$(git rev-parse --git-common-dir 2>/dev/null)" && [ -d "$GITCOMMON/relevio" ] && top="$(in_another_worktree)"; then
+if GITCOMMON="$(git rev-parse --git-common-dir 2>/dev/null)" && [ -d "$GITCOMMON/relevio" ] && top="$(in_another_folder)"; then
   info "KEPT: $GITCOMMON/relevio (session records, index, cache), because $top still has relevio"
 elif [ -n "$GITCOMMON" ] && [ -d "$GITCOMMON/relevio" ]; then
   rm -rf "$GITCOMMON/relevio"; info "removed: $GITCOMMON/relevio (relevio's local state: session records, index, cache)"
@@ -433,6 +474,11 @@ if [ -n "$GI_OURS" ] && [ ! -s .gitignore ]; then
   rm .gitignore; info "removed: .gitignore (it only contained the private-mode block)"
 elif [ -n "$GI_OURS" ]; then
   info "updated: .gitignore (relevio's own lines removed: its .claude/ line no longer hides that folder)"
+fi
+if [ -n "$EX_OURS" ]; then
+  # shellcheck disable=SC2086  # one argument for each number
+  drop_each "$EXCLUDE" $EX_OURS
+  info "updated: $EXCLUDE (.claude/ is no longer hidden there; docs/handoff/ is)"
 fi
 if [ -n "$GI_SHARED" ] && [ ! -d docs/handoff ]; then
   info "KEPT: the docs/handoff/ line in .gitignore. This copy of the project has no handoffs, but

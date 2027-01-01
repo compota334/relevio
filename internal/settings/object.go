@@ -87,7 +87,7 @@ func key(name string) []byte {
 // span is where one member is in the text of a file.
 type span struct {
 	key               string
-	lead              []byte // what is between the comma, or the {, and the key
+	lead              []byte // what is between the one before, or the {, and the key, with its comma
 	from, value, tail int    // where the key and the value begin, and where the value ends
 }
 
@@ -114,13 +114,9 @@ func (o Object) over(text []byte) []byte {
 		key, err := dec.Token()
 		must(err)
 		from := end + bytes.IndexByte(text[end:], '"')
-		lead := text[end:from]
-		if i := bytes.IndexByte(lead, ','); i >= 0 {
-			lead = lead[i+1:]
-		}
 		var value json.RawMessage
 		must(dec.Decode(&value))
-		spans = append(spans, span{key.(string), lead, from, at() - len(value), at()})
+		spans = append(spans, span{key.(string), text[end:from], from, at() - len(value), at()})
 		was.Set(key.(string), value)
 	}
 	var out bytes.Buffer
@@ -130,7 +126,10 @@ func (o Object) over(text []byte) []byte {
 		lead, rest = spans[len(spans)-1].lead, text[spans[len(spans)-1].tail:]
 	}
 	add := func(lead []byte, parts ...[]byte) {
-		if out.Len() > start { // not the first
+		comma := bytes.IndexByte(lead, ',')
+		if first := out.Len() == start; first {
+			lead = lead[comma+1:]
+		} else if comma < 0 {
 			out.WriteByte(',')
 		}
 		out.Write(lead)

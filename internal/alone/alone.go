@@ -297,7 +297,10 @@ func (s *State) Begin(dir string, until time.Time) error {
 		if first := openers(all, s.Session, Began(state, s.Session), []string{state}, false); len(first) > 0 {
 			from = first[0]
 		}
-		from.stopped = from.stopped || openedBeforeStop(state, s.Session)
+		_, stop := stops(state)
+		if mine := all[s.Session]; mine.kind != back || mine.when < stop {
+			from.stopped = from.stopped || openedBeforeStop(state, s.Session)
+		}
 	}
 	switch {
 	case from.Mode == Off && !from.done && !from.stopped: // nobody's: a new time
@@ -307,7 +310,7 @@ func (s *State) Begin(dir string, until time.Time) error {
 		s.begin(state, now, until)
 		return nil
 	case from.stopped:
-		return base.Failf("the user stopped, from a terminal, the sessions that worked alone." + again)
+		return base.Failf("the user stopped, from a terminal, the sessions that worked alone, and this one may have been opened by one of them." + again + " Then do no work and start no session: say so in one line, and end your turn.")
 	case !from.going():
 		return base.Failf("the time the user gave for working alone ended on %s, and a new session does not start it again: put away what there is and stop.%s", from.Limit(), again)
 	case !until.IsZero() && until.Unix() > from.Until:
