@@ -22,6 +22,7 @@ const some: Panel = {
   logo: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
   theme: { ground: '#000', raised: '#111', line: '#222', text: '#fff', soft: '#999', accent: '#f90', onAccent: '#210', tag: '#333', onTag: '#fc8' },
   age: 'measured now', seeMore: 'See %d more', seeLess: 'See less',
+  words: { which: 'Question %d of %d', answered: '%d answered', advised: 'recommended', nextKey: 'n next', backKey: 'b back', allKey: 'y yes to all (%d)', restKey: 'y the others (%d)', passKey: 'p put them (%d)', viewKey: 'v another view' },
 }
 const pane = (surface: 'terminal' | 'desktop' | 'vscode' | 'mobile', bodyRows: number) => ({
   plugin: 'relevio-panel', component: 'Pane', requestId: 'relevio-panel', surface,
@@ -31,7 +32,7 @@ const result = (stdout: string, stderr = '', exitCode = 0) => ({ value: { stdout
 
 type On = Parameters<TestBody>[1]
 function engine(on: On, answers: { isPlaced?: boolean; files: string[]; run: (argv: readonly string[]) => ReturnType<typeof result> }) {
-  const seen = { fill: '', draft: '', mode: '' as string | undefined, runs: [] as string[], sessions: [] as (string | undefined)[], clock: mock.clock(on) }
+  const seen = { closed: 0, fill: '', draft: '', mode: '' as string | undefined, runs: [] as string[], sessions: [] as (string | undefined)[], clock: mock.clock(on) }
   on('command.register', () => ({ value: { command: 'relevio-panel' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: '/p' }))
@@ -40,6 +41,10 @@ function engine(on: On, answers: { isPlaced?: boolean; files: string[]; run: (ar
   on('fs.exists', (_, e) => ({ value: answers.files.includes(e.path) }))
   on('fs.read', () => ({ value: '/plugin/scripts\n' }))
   on('ui.open', () => ({ value: (answers.isPlaced ?? true) ? { isPlaced: true as const } : { isPlaced: false as const, reason: 'no room' } }))
+  on('ui.close', () => {
+    seen.closed++
+    return { value: undefined }
+  })
   on('tool.call', () => ({ result: {} }))
   on('process.run', (_, e) => {
     if (e.argv[0] === 'bash') {
@@ -70,19 +75,29 @@ test('it draws what relevio measured on every surface, and an answer is written 
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount(pane(surface, 30))
     expect(await ui.find({ type: 'Text', text: /Path/ })).toBeDefined()
-    await ui.press({ key: '0-0-0-0-1' })
-    expect([seen.fill, seen.mode]).toEqual(['R-1: No', 'append'])
-    await ui.press({ key: '0-0-0-0-2' })
-    expect(seen.fill).toBe('R-1: ') // the person writes the rest
-    expect(await ui.find({ type: 'Text', text: /R-2 Later/ })).toBeUndefined()
-    await ui.press({ key: '0-0-0-more' })
+    // Each answer leads to the next question, and nothing is written until the person asks.
+    seen.fill = ''
+    await ui.press({ key: '0-0-0-1' })
+    expect(seen.fill).toBe('')
     expect(await ui.find({ type: 'Text', text: /R-2 Later/ })).toBeDefined()
-    await ui.press({ key: '0-0-0-more' })
+    await ui.press({ key: '0-0-0-back' })
+    expect(await ui.find({ type: 'Text', text: /R-1 Publish/ })).toBeDefined()
+    await ui.press({ key: '0-0-0-pass' })
+    expect([seen.fill, seen.mode]).toEqual(['R-1: No', 'append'])
+    // Yes to all: what has no advice stays without an answer.
+    await ui.press({ key: '0-0-0-all' })
+    expect(seen.fill).toBe('R-1: Yes')
+    // The one in the person's own words goes last, where they go on writing.
+    await ui.press({ key: '0-0-0-2' })
+    await ui.press({ key: '0-0-0-0' })
+    await ui.press({ key: '0-0-0-pass' })
+    expect(seen.fill).toBe('R-1: \nR-2: ')
     await ui.press({ key: 'view-1' })
     expect(await ui.find({ type: 'Text', text: /2 more/ })).toBeDefined()
     await ui.press({ key: 'view-0' })
     await ui.unmount()
   }
+  expect(seen.closed).toBe(12)
   const small = await $.ui.mount(pane('terminal', 12))
   expect(await small.find({ type: 'Text', text: /Path/ })).toBeUndefined()
   expect(await small.find({ type: 'Text', text: /See 2 more/ })).toBeDefined()
@@ -98,7 +113,7 @@ test('an answer never sticks to what the person was writing', async ($, on) => {
   const ui = await $.ui.mount(pane('terminal', 30))
   for (const [draft, want] of [['fix this', '\nR-1: Yes'], ['fix this\n', 'R-1: Yes'], ['', 'R-1: Yes']] as const) {
     seen.draft = draft
-    await ui.press({ key: '0-0-0-0-0' })
+    await ui.press({ key: '0-0-0-all' })
     expect(seen.fill).toBe(want)
   }
   await ui.unmount()
@@ -149,8 +164,8 @@ test('what goes wrong is said, and not drawn as an empty panel', async ($, on) =
   }
 })
 
-test('a relevio that sends no logo is said to be older, and nothing is drawn from it', async ($, on) => {
-  const { logo: _, ...old } = some
+test('a relevio that sends no words is said to be older, and nothing is drawn from it', async ($, on) => {
+  const { words: _, ...old } = some
   engine(on, { files: inProject, run: () => result(JSON.stringify(old)) })
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
   await $.command.run(asked)

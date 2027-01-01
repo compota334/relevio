@@ -36,7 +36,8 @@ THE CARDS. Pick the one that fits what is being said; one card for one subject
               "shown" and draw the others folded, and "N more" opens them right there, in the card. It never
               sends the user to ask you for them. With two questions or more, a press only marks the answer, which can
               be changed, and the one with "isOpen" opens a line to write in. One button at the foot of
-              the section says how many are answered and puts them together in the message, a line each. A path is steps in a row, a list is rows with a sign, a free text is a line. A measure gets a
+              the section says how many are answered and puts them together in the message, a line each, and another one
+              beside it does the same with what you recommend for all the others, with their number. A path is steps in a row, a list is rows with a sign, a free text is a line. A measure gets a
               bar only when it has a whole to be a part of (a percentage, 9 of 16): a temperature is a number alone. The
               age of the measure is a caption at the foot.
   menu        what the user can ask relevio for, as buttons in a few named groups. For "what can relevio do?" and for a

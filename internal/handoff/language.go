@@ -56,6 +56,8 @@ var inSpanish = map[string]string{
 	"I recommend: %s": "Recomiendo: %s", "in charge": "a cargo", "session %s": "sesión %s",
 	"%d commit(s)": "%d commit(s)", "%d%%, plugged in": "%d%%, enchufada", "%d%%, on battery": "%d%%, a batería", "battery": "batería", "processor": "procesador", "memory free": "memoria libre", "disk free": "disco libre",
 	"%d more": "%d más", "%d more, done": "%d más, listos", "See %d more": "Ver %d más", "See less": "Ver menos",
+	"Question %d of %d": "Pregunta %d de %d", "answered: %d": "contestadas: %d", "recommended": "recomendada", "n next": "s siguiente", "b back": "a anterior",
+	"y yes to all I recommend (%d)": "t sí a todo lo recomendado (%d)", "p put my answers in the message (%d)": "p pasar mis respuestas al mensaje (%d)", "y what I recommend for the others (%d)": "t lo recomendado en las que faltan (%d)", "v another view": "v otra vista",
 	"measured now": "medido recién", "notes from %s ago": "notas de hace %s", "just now": "recién", "%d min": "%d min", "%d h": "%d h", "%d days": "%d días",
 
 	"Handing over": "Pase de sesión", "Encrypted copy": "Copia cifrada", "Working alone": "Trabajar solo", "Team mode": "Modo equipo",

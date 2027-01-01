@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Item, Panel, Piece, Shown, State } from '../types'
+import type { Item, Panel, Picks, Piece, Question, Shown, State } from '../types'
 
 // relevio's program measures everything and holds the limits; this only draws it.
 
@@ -13,18 +13,16 @@ const BAR = 12 // cells of a progress bar
 // The person reads the panel, decides and closes it: it asks for all the room, and the surface gives what it can
 // spare (up to 45% of the columns beside the chat; above the prompt, what the layout leaves).
 const ROOM = 1000
-const VIEW_KEYS = 'abcdefgh' // one letter for each view
 const MORE_KEY = 'm'
-const ASKS_KEY = 'n' // the questions that did not fit
-// An answer each, in this order, until they run out (Tab and Enter reach the others); none that the views or the two above have; not j or k, which scroll.
-const ANSWER_KEYS = '123456789iloqrstuvwxyz'
 const OLDER = 'relevio is not in this project, or it is older than its panel. Install or update it, and open a new session.'
 const FOLDED = 2 // sections of a small panel until the person asks for all
 const nothing: Shown = { panel: null, problem: '' }
-const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-2' })
+const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-3' })
 const view = atom({ plugin: 'relevio-panel', key: 'view' } as const, 0, { shape: 'view-1' })
 const full = atom({ plugin: 'relevio-panel', key: 'full' } as const, false, { shape: 'full-1' })
-const asks = atom({ plugin: 'relevio-panel', key: 'asks' } as const, false, { shape: 'asks-1' })
+const noPicks: Picks = {}
+const at = atom({ plugin: 'relevio-panel', key: 'at' } as const, 0, { shape: 'at-1' }) // the question that is shown
+const picks = atom({ plugin: 'relevio-panel', key: 'picks' } as const, noPicks, { shape: 'picks-1' })
 const isWanted = atom({ plugin: 'relevio-panel', key: 'isWanted' } as const, false, { shape: 'wanted-1' })
 
 // The logo where nothing draws an SVG: before, the stroke that takes the accent, and after.
@@ -76,6 +74,17 @@ async function answer($: EngineInterface, text: string): Promise<void> {
   await $.prompt.fill({ text: `${draft === '' || draft.endsWith('\n') ? '' : '\n'}${text}`, mode: 'append' })
 }
 
+// The answers go together, a line each, and the panel closes: what is left is to read them and send. One that leaves
+// the answer to the person goes last, where the cursor is.
+async function pass($: EngineInterface, questions: Question[], chosen: Picks): Promise<void> {
+  const answers = questions.flatMap(one => one.answers.filter(answer => answer.label === chosen[one.text]))
+  if (answers.length === 0) return
+  await answer($, [...answers.filter(one => !one.isOpen), ...answers.filter(one => one.isOpen)].map(one => one.writes).join('\n'))
+  await update($, picks, () => noPicks)
+  await update($, at, () => 0)
+  await $.ui.close({ id: PANE })
+}
+
 // How many cells a text takes: two for a letter of Chinese or Japanese and for an emoji.
 const cells = (text: string) => [...text].reduce((n, c) => n + (/\p{Mn}|\u200d|[\ufe00-\ufe0f]/u.test(c) ? 0 : /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Emoji_Presentation}|[\u{20000}-\u{3fffd}]/u.test(c) ? 2 : 1), 0)
 
@@ -97,8 +106,8 @@ async function measure($: EngineInterface): Promise<void> {
       let now: Shown
       try {
         const panel = JSON.parse(await ask($, '--json')) as Panel
-        // An older relevio sends no logo, and its answers are only words: said here, and not found out while drawing.
-        now = panel.logo ? { panel, problem: '' } : { panel: null, problem: OLDER }
+        // An older relevio sends no words: said here, and not found out while drawing.
+        now = panel.words ? { panel, problem: '' } : { panel: null, problem: OLDER }
       } catch (error) {
         now = { panel: null, problem: said(error) }
       }
@@ -154,11 +163,11 @@ export const register: Register = on => {
     const { panel, problem } = await read($, shown)
     if (!panel) return <Text color={problem === '' ? 'inactive' : 'error'}>{problem === '' ? '…' : problem}</Text>
 
-    const at = Math.min(await read($, view), panel.views.length - 1)
-    const current = panel.views[at]!
+    const tab = Math.min(await read($, view), panel.views.length - 1)
+    const current = panel.views[tab]!
     const columns = e.props.bodyColumns - 4 // a card's border and its padding
     const isSmall = e.props.placement === 'widget' || e.props.scroll.bodyRows < SMALL
-    const canFold = isSmall && at === 0 && current.sections.length > FOLDED
+    const canFold = isSmall && tab === 0 && current.sections.length > FOLDED
     const isShort = canFold && !(await read($, full))
     const sections = isShort ? current.sections.slice(0, FOLDED) : current.sections
     const hidden = current.sections.length - sections.length
@@ -168,12 +177,14 @@ export const register: Register = on => {
     const isTerminal = e.surface === 'terminal'
     // A filled chip on the terminal; elsewhere the surface's own button.
     const look = (isMain: boolean) => (isTerminal ? { plain: true as const } : { variant: isMain ? ('primary' as const) : ('secondary' as const) })
-    // Where the layout takes no clicks, a key presses the button: it is written before the label, on the terminal.
-    let used = 0
-    const hasAll = await read($, asks)
-    const chip = (label: string, how: 'main' | 'tag' | 'dim', key = '') => {
+    // Where the layout takes no clicks, a key presses the button: the terminal writes it before the label by itself.
+    const chosen = await read($, picks)
+    const asked = await read($, at)
+    const { words } = panel
+    const press = (text: string) => ({ hotkey: text[0]!, label: text.slice(2) })
+    const chip = (label: string, how: 'main' | 'tag' | 'dim') => {
       if (!isTerminal) return label
-      const words = key === '' ? ` ${label} ` : ` ${key} ${label} `
+      const words = ` ${label} `
       if (how === 'dim') return <Text dimColor>{words}</Text>
       return (
         <Text backgroundColor={how === 'main' ? accent : tag} color={how === 'main' ? onAccent : onTag} weight="semibold">
@@ -194,37 +205,59 @@ export const register: Register = on => {
         case 'text':
           return <Markdown text={one.text ?? ''} />
         case 'questions': {
+          // One at a time: with several on the screen, nobody could tell which one a number answers.
           const all = one.questions ?? []
-          const questions = hasAll ? all : all.slice(0, one.shown ?? all.length)
+          const n = Math.min(asked, all.length - 1)
+          const question = all[n]
+          if (!question) return null
+          const done = all.filter(other => other.answers.some(answer => answer.label === chosen[other.text]))
+          const advice = (other: Question) => other.answers.find(answer => answer.isAdvice)?.label
+          const pick = async (label: string) => {
+            await update($, picks, was => ({ ...was, [question.text]: label }))
+            const next = [...all.slice(n + 1), ...all.slice(0, n)].find(other => !done.includes(other))
+            if (next) await update($, at, () => all.indexOf(next))
+          }
+          // What the person already chose stays; a question with no advice stays without an answer.
+          const everything = Object.fromEntries(all.flatMap(other => {
+            const label = done.includes(other) ? chosen[other.text] : advice(other)
+            return label ? [[other.text, label]] : []
+          }))
+          const left = Object.keys(everything).length - done.length
+          const button = (id: string, text: string, isMain: boolean, run: () => unknown) => {
+            const { hotkey, label } = press(text)
+            return (
+              <Button key={`${key}-${id}`} {...look(isMain)} hotkey={hotkey} onPress={run}>
+                {chip(label, isMain ? 'main' : 'tag')}
+              </Button>
+            )
+          }
           return (
             <Box flexDirection="column">
-              {questions.map((question, n) => (
-                <Box flexDirection="column">
-                  <Text weight="semibold">{question.text}</Text>
-                  {question.detail !== '' && <Text dimColor>{question.detail}</Text>}
-                  <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-                    {question.answers.map((one, i) => {
-                      // No key for the one that leaves the answer to the person: closing the panel and writing is the same.
-                      const hotkey = one.isOpen ? undefined : ANSWER_KEYS[used++]
-                      return (
-                        <Button
-                          key={`${key}-${n}-${i}`}
-                          {...look(one.isAdvice)}
-                          {...(hotkey ? { hotkey } : {})}
-                          onPress={() => answer($, one.writes)}
-                        >
-                          {chip(one.label, one.isAdvice ? 'main' : 'tag', hotkey)}
-                        </Button>
-                      )
-                    })}
-                  </Box>
-                </Box>
-              ))}
-              {one.more && (
-                <Button key={`${key}-more`} {...look(false)} hotkey={ASKS_KEY} onPress={() => update($, asks, was => !was)}>
-                  {chip(hasAll ? panel.seeLess : one.more, 'tag', ASKS_KEY)}
-                </Button>
-              )}
+              <Box flexDirection="row" columnGap={1}>
+                <Text dimColor>{words.which.replace('%d', String(n + 1)).replace('%d', String(all.length))}</Text>
+                <Text color={accent}>{all.map(other => (other === question ? '●' : done.includes(other) ? '✓' : '○')).join(' ')}</Text>
+                <Text dimColor>{words.answered.replace('%d', String(done.length))}</Text>
+              </Box>
+              <Text weight="semibold">{question.text}</Text>
+              {question.detail !== '' && <Text dimColor>{question.detail}</Text>}
+              <Box flexDirection="column" marginTop={1} marginBottom={1}>
+                {question.answers.map((answer, i) => {
+                  const isPicked = chosen[question.text] === answer.label
+                  const text = `${isPicked ? '✓ ' : ''}${answer.label}`
+                  return (
+                    <Button key={`${key}-${i}`} {...look(answer.isAdvice)} hotkey={String(i + 1)} onPress={() => pick(answer.label)}>
+                      {chip(text, answer.isAdvice ? 'main' : 'tag')}
+                      {answer.isAdvice && question.detail === '' && <Text dimColor>{` ${words.advised}`}</Text>}
+                    </Button>
+                  )
+                })}
+              </Box>
+              <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+                {all.length > 1 && button('back', words.backKey, false, () => update($, at, () => (n + all.length - 1) % all.length))}
+                {all.length > 1 && button('next', words.nextKey, false, () => update($, at, () => (n + 1) % all.length))}
+                {done.length > 0 && button('pass', words.passKey.replace('%d', String(done.length)), true, () => pass($, all, chosen))}
+                {left > 0 && button('all', (done.length > 0 ? words.restKey : words.allKey).replace('%d', String(left)), done.length === 0, () => pass($, all, everything))}
+              </Box>
             </Box>
           )
         }
@@ -308,13 +341,15 @@ export const register: Register = on => {
         <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
           {panel.views.map((one, n) => {
             const label = one.waiting > 0 ? `${one.title} ${one.waiting}` : one.title
-            const hotkey = VIEW_KEYS[n]
             return (
-              <Button key={`view-${n}`} {...look(n === at)} {...(hotkey ? { hotkey } : {})} onPress={() => update($, view, () => n)}>
-                {chip(label, n === at ? 'main' : 'dim', hotkey)}
+              <Button key={`view-${n}`} {...look(n === tab)} onPress={() => update($, view, () => n)}>
+                {chip(label, n === tab ? 'main' : 'dim')}
               </Button>
             )
           })}
+          <Button key="view" {...look(false)} hotkey={press(words.viewKey).hotkey} onPress={() => update($, view, () => (tab + 1) % panel.views.length)}>
+            {chip(press(words.viewKey).label, 'dim')}
+          </Button>
         </Box>
         {sections.map((section, s) => {
           const isTheirs = section.pieces.some(one => one.kind === 'questions')
@@ -323,7 +358,7 @@ export const register: Register = on => {
             <Box flexDirection="column">
               <Box flexDirection="column" borderStyle="round" borderColor={isTheirs ? accent : tag} paddingX={1}>
                 {!isTerminal && title}
-                {section.pieces.map((one, p) => draw(one, `${at}-${s}-${p}`))}
+                {section.pieces.map((one, p) => draw(one, `${tab}-${s}-${p}`))}
               </Box>
               {/* Over the frame's top line, and after the frame: before it, the line covers it. */}
               {isTerminal && (
@@ -338,7 +373,7 @@ export const register: Register = on => {
           <Text dimColor>{` ${panel.age}`}</Text>
           {canFold && (
             <Button key="full" {...look(false)} hotkey={MORE_KEY} onPress={() => update($, full, was => !was)}>
-              {chip(isShort ? panel.seeMore.replace('%d', String(hidden)) : panel.seeLess, 'tag', MORE_KEY)}
+              {chip(isShort ? panel.seeMore.replace('%d', String(hidden)) : panel.seeLess, 'tag')}
             </Button>
           )}
         </Box>
