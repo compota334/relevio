@@ -237,7 +237,7 @@ func TestEveryOrderOfAHandover(t *testing.T) {
 		},
 		"off": func() {
 			s := read(state, "a")
-			if err := s.TurnOff(dir); err != nil {
+			if err := s.TurnOff(); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -253,7 +253,12 @@ func TestEveryOrderOfAHandover(t *testing.T) {
 				save(t, s)
 			}
 		},
-		"opens": func() { put(t, filepath.Join(state, "sessions", "b"), num(time.Now().Unix())) },
+		"opens": func() {
+			put(t, filepath.Join(state, "sessions", "b"), num(time.Now().Unix()))
+			if err := Opened("b", time.Now().Unix(), []string{state}); err != nil {
+				t.Fatal(err)
+			}
+		},
 	}
 	orders := 0
 	var walk func(done []string)
@@ -262,7 +267,10 @@ func TestEveryOrderOfAHandover(t *testing.T) {
 		if err := os.RemoveAll(state); err != nil {
 			t.Fatal(err)
 		}
-		put(t, filepath.Join(state, "alone", "a"), "on "+num(time.Now().Unix()-5)+" "+num(limit)+" 0\n")
+		if err := os.RemoveAll(marksDir()); err != nil {
+			t.Fatal(err)
+		}
+		save(t, State{file: filepath.Join(state, "alone", "a"), Session: "a", Mode: On, Since: time.Now().Unix() - 5, Until: limit})
 		for _, name := range done {
 			steps[name]()
 		}
@@ -284,6 +292,10 @@ func TestEveryOrderOfAHandover(t *testing.T) {
 				t.Errorf("%v: it does not take over: %v", done, err)
 			}
 		}
+		// It opened while the user was away: not even their 'off' in the other one gives it more.
+		if early := at("opens"); err == nil && early >= 0 && early < at("off") && b.Until > limit {
+			t.Errorf("%v: the user was back in the other one, and it gets until %s", done, b.Limit())
+		}
 		if err == nil && at("opens") >= 0 && at("opens") < at("stop") {
 			t.Errorf("%v: it was open when the user stopped everything, and it begins", done)
 		}
@@ -301,7 +313,7 @@ func TestEveryOrderOfAHandover(t *testing.T) {
 		}
 		// The user is here, in b: it always works, with a new time.
 		b = read(state, "b")
-		if err := b.TurnOff(dir); err != nil {
+		if err := b.TurnOff(); err != nil {
 			t.Fatal(err)
 		}
 		if err := b.Begin(dir, time.Time{}); err != nil || b.Until < time.Now().Add(Default-time.Minute).Unix() {
@@ -330,11 +342,11 @@ func TestAnOldAbsenceIsNotForEver(t *testing.T) {
 	if begin() == nil {
 		t.Error("nobody said that the user is back, and it begins")
 	}
-	put(t, hereFile(state), num(now-5100))
+	put(t, filepath.Join(marksDir(), "c"), "back "+num(now-5100)+"\n")
 	if begin() == nil {
 		t.Error("the user was here before the end, not after")
 	}
-	put(t, hereFile(state), num(now-100))
+	put(t, filepath.Join(marksDir(), "c"), "back "+num(now-100)+"\n")
 	if err := begin(); err != nil {
 		t.Error(err)
 	}
@@ -355,7 +367,7 @@ func TestAStopWithAWrongClock(t *testing.T) {
 	if a.Mode != Stopped {
 		t.Errorf("not stopped: %s", a.Mode)
 	}
-	if err := a.TurnOff(dir); err != nil {
+	if err := a.TurnOff(); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Begin(dir, time.Time{}); err != nil {

@@ -191,8 +191,11 @@ sessions of the project that work alone.
 **It always has a limit.** Say "until 9 in the morning" or "for 3 hours" (`on --until 09:00`,
 `on --for 3h`). If you say nothing it is 12 hours, which covers a night from the evening to the
 next morning; 7 days is the most. A session that takes over keeps the limit of the one before, so
-a chain of them ends when the first would have, also if the first one already closed. If several
-work alone at once, a new one gets the latest of their limits. When the time is up, relevio stops pushing the
+a chain of them ends when the first would have, also if the first one already closed. relevio does not
+know which session opened another. So one that opens while any is alone, in any project, keeps that
+limit from its first moment, also if you come back to the other one before it begins; if several are
+alone, the latest of their limits. If that time is over before it begins, it does not begin. If it was
+you who opened it, say so there: after `off`, `on` gives a new limit. When the time is up, relevio stops pushing the
 agent on and tells it, once, to commit, write the handoff, start no other session and close. The
 limit is a time of day kept in `.git/relevio/`, so restarting the computer changes nothing. If its
 clock is set back to before the mode began, the time counts as over; set back less than that, the
@@ -218,7 +221,7 @@ did and the questions together. That you are away is also written in Claude Code
 project](#claude-codes-settings-only-if-you-say-yes). If it cannot be written, the mode is not turned on
 and you are told. A file goes when its conversation no longer exists and it is over a month old. For every session of a project to start this way:
 `git config relevio.alone true`. Each one then has 12 hours, or what is left to one that is already
-working alone. A session that starts when that time is over begins a new one, because the setting
+working alone, in any project. A session that starts when that time is over begins a new one, because the setting
 is your standing order.
 
 **What relevio cannot prove.** The agent runs `on`, and relevio cannot check that it was you who
@@ -359,7 +362,8 @@ say yes to one and no to the other.
     it ended or you stopped it;
   - no other session does either, because the first one may have opened it, in any project. Say in that
     session that you are there: the agent runs `off` and goes on. A session that you open once the
-    absence ended and you were back (an `off`, in any session) does not need it.
+    absence ended and you were back (an `off`, in any session) does not need it. One that you opened
+    during the absence does, also later.
 
   If it cannot be known, the answer is no, and the message says what to do. You can always run the
   command yourself, in a terminal of your own. This is a guard against mistakes, not a lock: what keeps an

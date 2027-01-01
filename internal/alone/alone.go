@@ -114,10 +114,14 @@ func Of(dir, session string) (State, error) {
 			s.stops--
 			s.Mode = Stopped
 		}
-		// The first is the one with most time left. When all are over, this is a new
-		// absence and not their successor: the setting is the user's standing order.
-		if all := others(state, session); len(all) > 0 && all[0].going() {
-			s.Until = all[0].Until
+		// When all are over, this is a new absence and not their successor: the setting is
+		// the user's standing order.
+		all, err := marks()
+		if err != nil {
+			return State{}, fmt.Errorf("%w: %v", ErrUnmarked, err)
+		}
+		if from := openers(all, session, began(state, session), []string{state}); len(from) > 0 && from[0].going() {
+			s.Until = from[0].Until
 		}
 		return s, s.Save()
 	}
@@ -233,23 +237,16 @@ func (s *State) LastTurn() error {
 }
 
 // TurnOff is for when the user is back in this session.
-func (s *State) TurnOff(dir string) error {
-	state, err := base.StateDir(dir)
-	if err != nil {
-		return err
-	}
-	if err := s.turnOff(state); err != nil {
+func (s *State) TurnOff() error {
+	if err := s.turnOff(); err != nil {
 		return err
 	}
 	return Return(s.Session)
 }
 
-func (s *State) turnOff(state string) error {
+func (s *State) turnOff() error {
 	s.Mode, s.kept, s.done, s.stopped, s.Seen = Off, true, false, false, ""
-	if err := s.Save(); err != nil {
-		return err
-	}
-	return base.ReplaceWith(hereFile(state), 0o644, []byte(strconv.FormatInt(time.Now().Unix(), 10)+"\n"))
+	return s.Save()
 }
 
 // Begin turns the mode on, until the time the user gave, or with none (zero) until
@@ -263,10 +260,16 @@ func (s *State) Begin(dir string, until time.Time) error {
 	}
 	const again = " If the user wrote to you in this conversation and asked for it, run 'relevio-alone.sh off' first, and then this again. If not, do not."
 	now := time.Now()
+	all, err := marks()
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrUnmarked, err)
+	}
 	from := *s // whose time it is
-	if !s.kept {
-		if all := before(state, s.Session); len(all) > 0 {
-			from = all[0]
+	if mine := all[s.Session]; !s.Left() && mine.kind == away {
+		from = mine.left() // its own, in another repository
+	} else if !s.kept {
+		if first := openers(all, s.Session, began(state, s.Session), []string{state}); len(first) > 0 {
+			from = first[0]
 		}
 		from.stopped = from.stopped || openedBeforeStop(state, s.Session)
 	}
@@ -315,28 +318,13 @@ func (s State) timeLeft() bool {
 	return now < s.Until && now >= s.Since-60
 }
 
-// before are the others whose time may be the one this session takes over. Not an
-// absence that had ended when the user was last here, if this session opened later:
-// somebody closed it, so it is over for good.
-func before(state, me string) []State {
-	opened, here := number(filepath.Join(state, "sessions", me)), number(hereFile(state))
-	_, stop := stops(state)
-	return slices.DeleteFunc(others(state, me), func(s State) bool {
-		ended := s.Until
-		if s.stopped {
-			ended = min(ended, stop)
-		}
-		return opened > here && here >= ended
-	})
-}
-
 // openedBeforeStop says that the user's stop was for this session too, even if it had
 // not turned the mode on yet. A stop from the future was written with a wrong clock,
 // and says nothing about when a session opened.
 func openedBeforeStop(state, session string) bool {
-	opened := number(filepath.Join(state, "sessions", session))
+	start := began(state, session)
 	_, stop := stops(state)
-	return opened > 0 && opened <= stop && stop <= time.Now().Unix()
+	return start > 0 && start <= stop && stop <= time.Now().Unix()
 }
 
 // Others are the other sessions of the project that were left working alone and were
@@ -360,25 +348,25 @@ func others(state, me string) []State {
 			all = append(all, s)
 		}
 	}
-	slices.SortFunc(all, func(a, b State) int {
-		if a.going() != b.going() {
-			if a.going() {
-				return -1
-			}
-			return 1
-		}
-		return cmp.Compare(b.Until, a.Until)
-	})
+	slices.SortFunc(all, byTimeLeft)
 	return all
+}
+
+// byTimeLeft puts first the ones with time left, and of those the one with most.
+func byTimeLeft(a, b State) int {
+	if a.going() != b.going() {
+		if a.going() {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Compare(b.Until, a.Until)
 }
 
 // The stop is one file for the whole project, not a change in each session's: a
 // session that is writing its own at that moment cannot undo it. It counts the stops,
 // and a session keeps the count it began with, so no clock decides who was stopped.
 func stopFile(state string) string { return filepath.Join(state, "alone-stopped") }
-
-// hereFile keeps when the user was last back, in any session.
-func hereFile(state string) string { return filepath.Join(state, "alone-here") }
 
 // stops is how many there were, and when the last one was.
 func stops(state string) (count, at int64) {
@@ -389,9 +377,9 @@ func stops(state string) (count, at int64) {
 	return count, at
 }
 
-// number is the first word of a file, or 0.
-func number(file string) int64 {
-	content, _ := os.ReadFile(file)
+// began is when a session opened, as the repository it opened in keeps it, or 0.
+func began(state, session string) int64 {
+	content, _ := os.ReadFile(filepath.Join(state, "sessions", session))
 	n, _ := strconv.ParseInt(append(base.Words(string(content)), "")[0], 10, 64)
 	return n
 }

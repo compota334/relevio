@@ -91,7 +91,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 			return err
 		}
 	case "off":
-		if err := s.TurnOff("."); err != nil {
+		if err := s.TurnOff(); err != nil {
 			return base.Failf("the mode could not be written down: %v", err)
 		}
 	case "end":

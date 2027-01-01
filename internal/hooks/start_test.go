@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/welcome"
 )
 
@@ -80,6 +82,54 @@ func TestTheSessionStartAsksForTheWelcomeOnce(t *testing.T) {
 	if got := start("a-4"); !strings.Contains(got, ask) {
 		t.Error("nobody is told of the settings that an older installer left here")
 	}
+}
+
+// A session that opens while another one is alone may be its next one: that is written down
+// when it opens, in a repository or in none, and the other one's 'off' does not undo it.
+func TestASessionOpensWithTheLimitOfTheOneThatIsAlone(t *testing.T) {
+	dir := sandbox(t)
+	project, none := dir+"/project", dir+"/none"
+	for _, name := range []string{project, none} {
+		if err := os.MkdirAll(name, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("git", "init", "-q", project).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	start := func(session, where string) {
+		t.Helper()
+		t.Setenv("CLAUDE_PROJECT_DIR", where)
+		if err := sessionStart(parsePayload([]byte(`{"source":"startup","session_id":"`+session+`","transcript_path":"/x.jsonl"}`)), &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	away := func(session, want string) {
+		t.Helper()
+		if got, err := alone.Away(session, 0, nil); err != nil || got != want {
+			t.Errorf("%s: %q %v, want %q", session, got, err, want)
+		}
+	}
+	start("a", project)
+	s, err := alone.Of(project, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Begin(project, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	start("b", project)
+	start("c", none)
+	if err := s.TurnOff(); err != nil {
+		t.Fatal(err)
+	}
+	start("d", project)
+	away("b", "a")
+	away("c", "a")
+	away("d", "")
 }
 
 // Anybody who can push chooses the name of a file, and the ids of sessions are public.

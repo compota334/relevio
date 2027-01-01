@@ -228,6 +228,9 @@ func (o *opening) recordStart() string {
 	line := "SESSION ID: this conversation's id is " + o.session + ". relevio's handoff command asks for it; nothing needs doing with it now."
 	state, err := base.StateDir(o.project)
 	if err != nil {
+		if o.source != "resume" && o.source != "compact" {
+			line += o.opened(time.Now().Unix(), nil)
+		}
 		return line // not a git repository: there is nowhere to keep it
 	}
 	dir := state + "/sessions"
@@ -258,7 +261,18 @@ func (o *opening) recordStart() string {
 	if err != nil {
 		line += " relevio could not record when this session started (in " + dir + "), so a handoff will have to be given the start by hand; mention it to the user if a handoff comes up."
 	}
-	return line
+	return line + o.opened(start, []string{state})
+}
+
+// opened passes on to this session the limit of one that the user left working alone.
+func (o *opening) opened(start int64, states []string) string {
+	if !isClaude(o.host) {
+		return ""
+	}
+	if err := alone.Opened(o.session, start, states); err != nil {
+		return " relevio could not write down that the user is away (" + base.Printable(err.Error()) + "): tell the user."
+	}
+	return ""
 }
 
 // hostMark goes at the end of a Codex session's start record. The script that writes
