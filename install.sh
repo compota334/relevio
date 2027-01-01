@@ -95,7 +95,7 @@ carries_relevio() {
 }
 # Without the \r that a Windows checkout adds.
 sum_of() {
-  local sum; sum="$(LC_ALL=C tr -d '\r' < "$1" | if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi)"
+  local sum; sum="$(LC_ALL=C tr -d '\r' < "$1" | if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi)" || return 1
   echo "${sum%% *}"
 }
 # The numbers of the lines that are exactly $2, whatever their line ending. Files of the

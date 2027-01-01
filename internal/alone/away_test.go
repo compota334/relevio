@@ -175,3 +175,22 @@ func read1(t *testing.T, file string) string {
 	}
 	return string(b)
 }
+
+// An absence that ended stays ended: a 'stop' later does not bring it back for the sessions
+// that opened once the user was here again.
+func TestAnEndDoesNotMove(t *testing.T) {
+	dir := project(t)
+	state, now := filepath.Join(dir, ".git", "relevio"), time.Now().Unix()
+	a := State{file: filepath.Join(state, "alone", "a"), Session: "a", Since: now - 9000, Until: now + 90_000, done: true, Mode: Off}
+	save(t, a)
+	put(t, filepath.Join(marksDir(), "a"), "away "+num(now-9000)+" "+num(now+90_000)+" "+num(now-5000)+" "+state+"\n")
+	put(t, filepath.Join(marksDir(), "here"), "back "+num(now-4000)+" 0 0\n")
+	for range 2 {
+		if who, err := Away("d", now-3000, []string{state}); err != nil || who != "" {
+			t.Errorf("the user was back before it opened: %q %v", who, err)
+		}
+		if err := Stop(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

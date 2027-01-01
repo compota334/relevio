@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
@@ -30,7 +31,8 @@ func nobodyThere() (why string, away bool) {
 	}
 	const alreadyAlone = "the user left this session working alone"
 	known, opened, states := false, int64(0), []string(nil)
-	for _, dir := range []string{os.Getenv("CLAUDE_PROJECT_DIR"), ".", startedIn(session)} {
+	began, at := startedIn(session)
+	for _, dir := range []string{os.Getenv("CLAUDE_PROJECT_DIR"), ".", began} {
 		if dir == "" {
 			continue
 		}
@@ -59,6 +61,9 @@ func nobodyThere() (why string, away bool) {
 		}
 		known, states = true, append(states, state)
 	}
+	if len(states) == 0 {
+		opened = at // no repository has a record of when it opened
+	}
 	switch who, err := alone.Away(session, opened, states); {
 	case err != nil:
 		return err.Error(), false
@@ -75,23 +80,28 @@ func nobodyThere() (why string, away bool) {
 // ifBack is how the user goes on where an absence stopped something.
 const ifBack = "If the user, and not another session, wrote to you in this conversation, they are here: run relevio-alone.sh off in the folder of this session's project, and then this again."
 
-// startedIn is the folder a session began in, as its transcript says, or "".
-func startedIn(session string) string {
+// startedIn is the folder a session began in and when, in seconds, as its transcript says,
+// or "" and 0.
+func startedIn(session string) (dir string, at int64) {
 	f, err := os.Open(transcripts(base.ConfigDir())[session])
 	if err != nil {
-		return ""
+		return "", 0
 	}
 	defer f.Close()
 	lines := json.NewDecoder(bufio.NewReader(io.LimitReader(f, 8<<20)))
 	for {
 		var line struct {
-			Dir string `json:"cwd"`
+			Dir string    `json:"cwd"`
+			At  time.Time `json:"timestamp"`
 		}
 		if err := lines.Decode(&line); err != nil {
-			return ""
+			return "", 0
 		}
 		if line.Dir != "" {
-			return base.Slash(line.Dir)
+			if !line.At.IsZero() {
+				at = line.At.Unix()
+			}
+			return base.Slash(line.Dir), at
 		}
 	}
 }

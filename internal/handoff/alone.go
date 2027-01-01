@@ -66,13 +66,19 @@ func runAlone(out *bufio.Writer, args []string) error {
 		out.WriteString(alone.Text("off"))
 		return nil
 	}
+	here, _ := os.Getwd()
+	stranger := base.Failf("relevio has no record of this session in the repository of %s, so the mode would be read and kept where nobody looks. Run it from the folder of this session's project. If this is that folder, the session began before relevio could record it: a new one can work alone.", base.Printable(here))
+	// Before asking for the mode: where the project's setting turns it on, asking is enough
+	// to begin it, and this session may only be passing through. 'off' leaves none on.
+	if !isRecorded(session) && (do == "on" || do != "off" && !alone.Glance(here, session).Left()) {
+		return stranger
+	}
 	s, err := alone.Of(".", session)
 	if err != nil {
 		return err
 	}
-	if (do == "on" || s.Mode == alone.Off) && !isRecorded(session) {
-		here, _ := os.Getwd()
-		return base.Failf("relevio has no record of this session in the repository of %s, so the mode would be read and kept where nobody looks. Run it from the folder of this session's project. If this is that folder, the session began before relevio could record it: a new one can work alone.", base.Printable(here))
+	if s.Mode == alone.Off && !isRecorded(session) {
+		return stranger
 	}
 	wasNotAlone := do == "off" && !s.Left() && !alone.Marked(session)
 	switch do {
@@ -116,7 +122,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 	case s.Mode == alone.On:
 		out.WriteString(s.Text("on"))
 		if s.From != "" {
-			fmt.Fprintf(out, "\nITS LIMIT is the one the user gave to session %s, which you take over from. If instead the user asked you here, in their own words, run off and then on again: that gives a new one.\n", s.From)
+			fmt.Fprintf(out, "\nITS LIMIT is the one the user gave to session %s, which you take over from. If instead the user asked you here, in their own words, run off and then on again: that gives a new one.\nYOU DEPEND ON NOBODY: that session is closing. Do not report to it nor wait for it, and if it is the one that started you, detach yourself from it now, if the host has a tool for that.\n", s.From)
 		}
 		return inCharge(out, session)
 	case s.Mode == alone.Over, s.Mode == alone.Stopped:

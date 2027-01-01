@@ -180,6 +180,12 @@ func (s State) mark() mark {
 	if s.Mode == Ended || s.done {
 		end = min(end, time.Now().Unix())
 	}
+	if s.stopped || s.Mode == Ended || s.done {
+		// It ended once: a later stop, or its last turn, does not make it last longer.
+		if old, err := readMark(s.Session); err == nil && old.kind == away {
+			end = min(end, old.end)
+		}
+	}
 	return mark{session: s.Session, kind: away, until: s.Until, end: end, of: base.Slash(state)}
 }
 

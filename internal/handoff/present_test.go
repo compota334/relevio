@@ -230,6 +230,29 @@ func TestAnAbsenceIsOfTheUserAndNotOfAFolder(t *testing.T) {
 	run("OFF for", runAlone, "off")
 	can("outside, and back", true)
 
+	// ... and needs none if the absence ended, the user was back, and it opened after that.
+	clean()
+	put(filepath.Join(cfg, "relevio-alone", "a"), fmt.Sprintf("away %d %d %d /x\n", now-900, now-500, now-500))
+	put(filepath.Join(cfg, "relevio-alone", "here"), fmt.Sprintf("back %d 0 0\n", now-400))
+	began := func(at int64) {
+		put(filepath.Join(cfg, "projects", "p", "g.jsonl"), fmt.Sprintf("{\"cwd\":%q,\"timestamp\":%q}\n", filepath.ToSlash(none), time.Unix(at, 0).UTC().Format("2006-01-02T15:04:05.000Z")))
+	}
+	as("g", none)
+	began(now - 300)
+	can("outside, opened after the user was back", true)
+	began(now - 600)
+	can("outside, opened before", false)
+
+	// Asking in a project whose sessions start alone is not being left alone there.
+	clean()
+	opens("h", x, now)
+	git("-C", y, "config", alone.Setting, "true")
+	as("h", y)
+	run("no record of this session", runAlone, "status")
+	as("h", x)
+	can("it only passed through the other project", true)
+	git("-C", y, "config", "--unset", alone.Setting)
+
 	// Left by a relevio from before the marks.
 	clean()
 	opens("b", x, now)

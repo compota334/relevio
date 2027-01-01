@@ -1426,6 +1426,12 @@ d="$(fixture '')"; ins >/dev/null
 find "$d/.claude" -type f ! -name settings.json | while read -r f; do awk '{ printf "%s\r\n", $0 }' "$f" > "$d/t" && cat "$d/t" > "$f"; done; rm "$d/t"
 uni >/dev/null; check "uninstall: a checkout with Windows line endings goes whole" "$(exists "$d/.claude")" "no"
 rm -rf "$d"
+d="$(fixture '')"; nosum="$(mktemp -d)"
+for c in bash git jq head tail tr cut grep sed dirname cat mktemp cp mv rm mkdir chmod cmp touch ls; do ln -s "$(command -v "$c")" "$nosum/$c" 2>/dev/null; done
+out="$( (cd "$d" && PATH="$nosum" bash "$INSTALLER") 2>&1 )"; rc=$?
+check "install: with nothing that computes SHA-256 it stops before the first change" \
+  "$rc:$(contains "$out" 'sha256sum or shasum is needed'):$(exists "$d/.claude")" "1:yes:no"
+rm -rf "$d" "$nosum"
 # The next update recognizes each of today's files by its first lines.
 eval "$(sed -n '/^carries_relevio() {/,/^}/p' "$INSTALLER")"
 check "install: every file it installs can be told to be relevio's" \
