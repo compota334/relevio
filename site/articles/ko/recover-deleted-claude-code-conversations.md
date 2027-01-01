@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d1c784fd47e9. If they differ, the English one is right. -->
+<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d141cad0a356. If they differ, the English one is right. -->
 ---
 title: "삭제된 Claude Code 대화 복구하는 방법"
 published: false
@@ -99,7 +99,7 @@ cd ~/work/my-repo && claude --resume <session-id>
 
 미리 밝히자면, 저는 이런 식으로 대화를 잃은 뒤 MIT 라이선스의 무료 Claude Code 플러그인 [relevio](https://compota334.github.io/relevio/ko/)를 만들었습니다. 이 문제에 대해서는 두 가지를 합니다.
 
-사용자 설정의 `cleanupPeriodDays`를 36500으로 바꾸고, 원래 값이 무엇이었는지 알려 줍니다.
+동의하면 사용자 설정의 `cleanupPeriodDays`를 36500으로 바꾸며, 원래 값으로 되돌릴 수도 있습니다.
 
 또 원하면 `~/.claude` 바깥인 `~/.relevio/`에 모든 대화를 [age](https://age-encryption.org)로 암호화해 보관하는 아카이브를 제공합니다. 세션이 끝날 때마다 보관하고, 세션을 시작할 때마다 빠진 것이 없는지 훑어서 챙깁니다. `restore <id>`는 무엇이든 옮기기 전에 모든 파일을 검사하고, 위 목록의 규칙을 지키며, 실행할 `cd ... && claude --resume <id>` 줄을 출력합니다([아카이브 작동 방식](https://github.com/compota334/relevio/blob/main/docs/archive.md)).
 

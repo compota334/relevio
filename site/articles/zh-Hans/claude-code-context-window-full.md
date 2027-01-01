@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-context-window-full.md a52e6712028f. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-context-window-full.md d7802c929947. If they differ, the English one is right. -->
 ---
 title: "Claude Code 上下文已满（Prompt is too long）怎么解决"
 published: false
@@ -61,7 +61,7 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/claude-code
 
 ## 如果想让工具代劳
 
-手动做上面这些让我烦了，于是我做了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费、开源的 Claude Code 插件。它在智能体第一次调用工具时，以及之后大约每增加 10%，告诉智能体窗口用了多少（已用和剩余的 token 数）。到 80% 时，它把用交接文档收尾的检查清单交给智能体，在 85%、90% 和 95% 时再次提醒，到 99% 时让智能体停下，直到你确认。它还会关闭 Claude Code 的三种自动压缩并调大 `cleanupPeriodDays`，同时告诉你原来的值。`/relevio:kickoff` 从最新的交接文档开启下一个会话。
+手动做上面这些让我烦了，于是我做了 [relevio](https://compota334.github.io/relevio/zh-hans/)，一个免费、开源的 Claude Code 插件。它在智能体第一次调用工具时，以及之后大约每增加 10%，告诉智能体窗口用了多少（已用和剩余的 token 数）。到 80% 时，它把用交接文档收尾的检查清单交给智能体，在 85%、90% 和 95% 时再次提醒，到 99% 时让智能体停下，直到你确认。你同意后，它还会关闭 Claude Code 的三种自动压缩并调大 `cleanupPeriodDays`，也可以恢复原来的值。`/relevio:kickoff` 从最新的交接文档开启下一个会话。
 
 它做不到的事：扩大上下文窗口，或修复上面那些自动压缩的 bug。它只是保证会话是有计划地结束，而不是突然中断。
 

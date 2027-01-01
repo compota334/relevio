@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md 0878694caaf8. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md daa0c4ee1834. If they differ, the English one is right. -->
 # Preguntas frecuentes sobre relevio
 
 Parte de la documentación de [relevio](README.es.md). El sitio web usa esta página tal como está.
@@ -11,7 +11,7 @@ Claude Code borra toda conversación más antigua que `cleanupPeriodDays`, que p
 son 30 días, sin avisar y en todos los proyectos de la máquina. Después de eso,
 `claude --resume` ya no puede abrirla. Puedes subir ese valor tú mismo en
 `~/.claude/settings.json` (por ejemplo `"cleanupPeriodDays": 36500`, 100
-años); relevio lo hace por ti y te dice qué valor tenía antes. Un error de Claude Code
+años); relevio lo hace por ti si le dices que sí, y puede devolver el valor que tenía antes. Un error de Claude Code
 aún sin corregir puede seguir borrando algunas conversaciones, por eso relevio también
 ofrece una [copia cifrada](../archive.md) que conserva
 todas y cada una.
@@ -33,13 +33,13 @@ con un solo comando, y `claude --resume` la abre otra vez. Es opcional y está d
 Claude Code tiene tres compactaciones automáticas: `autoCompactEnabled` (cuando se llena
 la ventana), `precomputeCompactionEnabled` e `idleCompaction` (una conversación larga que
 queda inactiva cerca de una hora). Si pones las tres en `false` en tu configuración, se
-desactivan; relevio lo hace por ti
-([detalles](../reference.md#claude-codes-automatic-compaction-is-turned-off)).
+desactivan; relevio lo hace por ti si le dices que sí
+([detalles](../reference.md#claude-codes-settings-only-if-you-say-yes)).
 Con la compactación desactivada, una conversación vieja conserva todo su detalle y se puede
-reabrir semanas después. Si otro archivo de configuración la vuelve a activar (desde
-Claude Code v2.1.334, en ese caso resume cerca de los 400K tokens en la mayoría de los modelos
-de 1M), relevio dice qué archivo es y adelanta sus avisos para que lleguen antes del resumen
-([detalles](../reference.md#when-something-turns-it-back-on)).
+reabrir semanas después. Con la compactación activada (desde
+Claude Code v2.1.334 resume cerca de los 400K tokens en la mayoría de los modelos
+de 1M), relevio adelanta sus avisos para que lleguen antes del resumen
+([detalles](../reference.md#when-summaries-are-on)).
 
 ### ¿Qué pasa cuando se llena la ventana de contexto?
 

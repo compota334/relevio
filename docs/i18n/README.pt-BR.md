@@ -1,4 +1,4 @@
-<!-- Translated from README.md 99dabbc479cf. If they differ, the English one is right. -->
+<!-- Translated from README.md 0c2fbbf522e2. If they differ, the English one is right. -->
 # relevio
 
 **Memória compartilhada para o Claude Code.** No fim de cada sessão, o agente escreve o que foi
@@ -17,8 +17,8 @@ e guarda todas as conversas, com um backup criptografado se você quiser.
 | Hoje | Com o relevio |
 |---|---|
 | Toda sessão começa sem saber onde a anterior parou, e você explica de novo | Ela lê a anotação que a última sessão deixou e diz a você em que pé as coisas estavam |
-| Uma conversa longa é trocada por um resumo, e o que vocês combinaram se perde | Nada é resumido automaticamente. Antes de a conversa encher, o agente escreve o que importa, e você abre uma nova que continua dali |
-| O Claude Code apaga as conversas do terminal depois de 30 dias | Essa exclusão é desativada. Se uma se perder mesmo assim, por um bug ou um disco quebrado, um backup criptografado pode trazê-la de volta |
+| Uma conversa longa é trocada por um resumo, e o que vocês combinaram se perde | Você diz sim uma vez, e nada é resumido automaticamente. Antes de a conversa encher, o agente escreve o que importa, e você abre uma nova que continua dali |
+| O Claude Code apaga as conversas do terminal depois de 30 dias | Você diz sim uma vez, e essa exclusão é desativada. Se uma se perder mesmo assim, por um bug ou um disco quebrado, um backup criptografado pode trazê-la de volta |
 | Duas pessoas, ou dois agentes, mudam os mesmos arquivos sem saber | Antes da primeira edição, o agente procura outras branches com commits nesses arquivos e avisa você |
 | Você sai, e o agente para na primeira pergunta | Ele continua com o que consegue e guarda as perguntas para você, todas juntas |
 
@@ -111,12 +111,12 @@ para usá-lo no ZCode ou no Codex: [docs/install.md](../install.md).
 
 ## O que ele muda no seu computador
 
-- **Dois hábitos do Claude Code, em todos os seus projetos:** ele para de apagar conversas antigas
-  e para de trocar as longas por um resumo. O relevio avisa quando muda esses hábitos. São quatro
-  linhas em `~/.claude/settings.json`, que continuam lá se você desinstalar:
-  [quais são](../reference.md#claude-codes-automatic-compaction-is-turned-off). Se a sua
-  empresa gerencia essas configurações, as da empresa prevalecem.
-- **Quando uma conversa enche, ela para** em vez de ser resumida. É por isso que o agente é orientado a
+- **Dois hábitos do Claude Code, em todos os seus projetos, e só se você disser que sim.** Na
+  primeira sessão ele pergunta: o Claude Code pode parar de apagar conversas antigas, e parar de
+  trocar as longas por um resumo? Você pode aceitar só uma, e mudar de ideia depois. São quatro
+  linhas em `~/.claude/settings.json`: [quais são](../reference.md#claude-codes-settings-only-if-you-say-yes).
+  Se a sua empresa gerencia essas configurações, as da empresa prevalecem.
+- **Sem resumos automáticos, uma conversa cheia para.** É por isso que o agente é orientado a
   escrever o handoff bem antes. Você ainda pode digitar `/compact` quando quiser.
 - **Um programa de cerca de 7 MB**, baixado das releases deste repositório e usado só se a
   impressão digital (checksum) dele for a publicada.
@@ -125,8 +125,9 @@ para usá-lo no ZCode ou no Codex: [docs/install.md](../install.md).
   não instale o plugin: use o
   [instalador por script com `--private`](../install.md#option-2-script-installer-one-repo-shared-with-your-team),
   que os deixa fora do git com algumas linhas no `.gitignore`. Nunca os dois no mesmo projeto.
-- **Para tirar:** `claude plugin uninstall relevio@relevio`. Seus handoffs e seu backup
-  ficam. O relevio é gratuito e de código aberto, sob a licença MIT.
+- **Para tirar:** primeiro diga "desfaça as configurações do relevio" em uma sessão, e depois
+  `claude plugin uninstall relevio@relevio`. Seus handoffs e seu backup ficam:
+  [o que mais fica](../install.md#uninstall). O relevio é gratuito e de código aberto, sob a licença MIT.
 
 ## Como ele se compara
 
@@ -163,8 +164,8 @@ perca. [Mais sobre o modo equipe](../reference.md#team-mode-a-project-led-by-one
 ## Quando não é para você
 
 - Suas sessões são curtas e sem relação entre si: não há nada para passar adiante.
-- Você quer que uma mesma conversa continue sozinha quando enche: o relevio desativa o resumo
-  automático de propósito e começa uma sessão nova a partir do handoff.
+- Você quer que uma mesma conversa continue sozinha quando enche: você pode deixar o resumo
+  automático ligado, mas o relevio foi feito para começar uma sessão nova a partir do handoff.
 - Você quer algo que inicie e comande uma frota de agentes: o relevio não faz isso.
 - Você quer buscar em tudo o que já fez: uma ferramenta de memória como o claude-mem faz isso.
 

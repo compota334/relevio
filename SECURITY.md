@@ -30,7 +30,7 @@ check runs on every change. To use the one you built, set `RELEVIO_BIN` to its p
 
 ## What to know before you install it
 
-- It changes four settings of Claude Code and does not put them back when you uninstall it. The
-  plugin does it for all your projects; the script installer, only one of the four. [Which ones](docs/reference.md#claude-codes-automatic-compaction-is-turned-off).
+- It asks to change four settings of Claude Code, for all your projects, and changes none until you
+  say yes. It keeps what was there and [puts it back](docs/install.md#uninstall) when you ask. [Which ones](docs/reference.md#claude-codes-settings-only-if-you-say-yes).
 - It reads handoffs that other people wrote. [What it does about that](docs/reference.md#security-text-written-by-other-people).
 - What it reads, keeps and sends: [docs/privacy.md](docs/privacy.md).

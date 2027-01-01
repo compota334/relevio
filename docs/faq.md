@@ -10,7 +10,7 @@ Claude Code deletes every conversation older than `cleanupPeriodDays`, which
 is 30 days by default, silently and for every project on the machine. After
 that, `claude --resume` cannot open it. You can raise it yourself in
 `~/.claude/settings.json` (for example `"cleanupPeriodDays": 36500`, 100
-years); relevio does that for you and tells you the value it had before. An
+years); relevio does that for you if you say yes, and can put back the value it had before. An
 open Claude Code bug can still delete some conversations, so relevio also
 offers an [encrypted archive](archive.md) that keeps a
 copy of each one.
@@ -32,13 +32,13 @@ with one command, and `claude --resume` opens it again. It is optional and off u
 Claude Code has three automatic compactions: `autoCompactEnabled` (when the
 window fills), `precomputeCompactionEnabled` and `idleCompaction` (a long
 conversation left idle for about an hour). Setting all three to `false` in
-your settings turns them off; relevio sets them for you
-([details](reference.md#claude-codes-automatic-compaction-is-turned-off)).
+your settings turns them off; relevio sets them for you if you say yes
+([details](reference.md#claude-codes-settings-only-if-you-say-yes)).
 With compaction off, an old conversation keeps its full detail and can be
-reopened weeks later. If another settings file turns compaction back on
-(since Claude Code v2.1.334 it then summarizes near 400K tokens on most 1M
-models), relevio says which file and moves its warnings ahead of the summary
-([details](reference.md#when-something-turns-it-back-on)).
+reopened weeks later. With compaction on (since Claude Code v2.1.334 it
+summarizes near 400K tokens on most 1M
+models), relevio moves its warnings ahead of the summary
+([details](reference.md#when-summaries-are-on)).
 
 ### What happens when the context window fills up?
 

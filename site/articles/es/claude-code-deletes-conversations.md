@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-deletes-conversations.md 178139858e98. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-deletes-conversations.md 86c17428e01e. If they differ, the English one is right. -->
 ---
 title: "Claude Code borra conversaciones a los 30 días: cómo evitarlo"
 published: false
@@ -56,7 +56,7 @@ Una transcripción conservada solo sirve si todavía tiene el detalle. Cuando un
 
 ## Si prefieres no ocuparte de esto a mano
 
-Perdía sesiones de esta manera una y otra vez, así que creé [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito y de código abierto para Claude Code. En la primera sesión pone `cleanupPeriodDays` en 36500, desactiva las tres compactaciones y te dice cuáles eran los valores anteriores. Además hace que el agente termine cada sesión con una nota de handoff fechada en tu repo, que la siguiente sesión lee primero, y puede guardar fuera de `~/.claude` una copia cifrada de cada conversación que puedes restaurar para que `claude --resume` la abra de nuevo.
+Perdía sesiones de esta manera una y otra vez, así que creé [relevio](https://compota334.github.io/relevio/es/), un plugin gratuito y de código abierto para Claude Code. En la primera sesión te pregunta, y si le dices que sí pone `cleanupPeriodDays` en 36500 y desactiva las tres compactaciones. Puede devolver los valores anteriores. Además hace que el agente termine cada sesión con una nota de handoff fechada en tu repo, que la siguiente sesión lee primero, y puede guardar fuera de `~/.claude` una copia cifrada de cada conversación que puedes restaurar para que `claude --resume` la abra de nuevo.
 
 Lo que no puede hacer: pisar un valor que tu organización fije en la configuración administrada, ni recuperar una conversación que se borró antes de que configuraras la copia cifrada.
 

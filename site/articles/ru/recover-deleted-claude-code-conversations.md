@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d1c784fd47e9. If they differ, the English one is right. -->
+<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d141cad0a356. If they differ, the English one is right. -->
 ---
 title: "Как восстановить удалённые разговоры Claude Code"
 published: false
@@ -99,7 +99,7 @@ cd ~/work/my-repo && claude --resume <session-id>
 
 Сразу оговорюсь: это мой проект. Потеряв так свои разговоры, я сделал [relevio](https://compota334.github.io/relevio/ru/), бесплатный плагин для Claude Code под лицензией MIT. Против этой проблемы он делает две вещи.
 
-Он задаёт `cleanupPeriodDays` равным 36500 в пользовательских настройках и сообщает, каким было значение раньше.
+Если вы согласитесь, он задаёт `cleanupPeriodDays` равным 36500 в пользовательских настройках, а потом может вернуть прежнее значение.
 
 Ещё он предлагает необязательный зашифрованный архив всех разговоров в `~/.relevio/`, вне `~/.claude`, зашифрованный [age](https://age-encryption.org). Каждая сессия архивируется, когда заканчивается, а при каждом запуске новой проверяется, не пропущено ли что-нибудь. `restore <id>` проверяет все файлы, прежде чем что-то переносить, соблюдает правила из списка выше и выводит строку `cd ... && claude --resume <id>`, которую надо выполнить ([как работает архив](https://github.com/compota334/relevio/blob/main/docs/archive.md)).
 

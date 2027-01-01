@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d1c784fd47e9. If they differ, the English one is right. -->
+<!-- Translated from site/articles/recover-deleted-claude-code-conversations.md d141cad0a356. If they differ, the English one is right. -->
 ---
 title: "Como recuperar conversas apagadas do Claude Code"
 published: false
@@ -99,7 +99,7 @@ Mais sobre a limpeza em si: [O Claude Code apaga conversas após 30 dias: a corr
 
 Transparência: criei o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito para o Claude Code, sob a licença MIT, depois de perder conversas dessa forma. Para esse problema, ele faz duas coisas.
 
-Ele define `cleanupPeriodDays` como 36500 nas suas configurações de usuário e informa qual era o valor anterior.
+Se você disser que sim, ele define `cleanupPeriodDays` como 36500 nas suas configurações de usuário, e pode devolver o valor anterior.
 
 Ele também oferece um histórico criptografado opcional de todas as conversas em `~/.relevio/`, fora de `~/.claude`, criptografado com [age](https://age-encryption.org). Cada sessão é arquivada quando termina, e cada início de sessão faz uma varredura atrás das que tenham ficado de fora. `restore <id>` confere cada arquivo antes de mover qualquer coisa, segue as regras da lista acima e imprime a linha `cd ... && claude --resume <id>` para você executar ([como o histórico funciona](https://github.com/compota334/relevio/blob/main/docs/archive.md)).
 

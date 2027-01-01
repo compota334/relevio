@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md f5010aa0ff7f. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md e57fb7d211f4. If they differ, the English one is right. -->
 ---
 title: "Claude Code 세션 간 메모리 유지: 도구 8개 비교"
 published: false
@@ -87,7 +87,7 @@ Claude에게 저장소에서 설치해 달라고 하거나, 스킬 파일을 `.c
 
 제가 만든 것이니, 그 점을 감안하고 읽어 주세요([README](https://github.com/compota334/relevio)). 모든 세션은 글로 쓴 핸드오프로 끝나며, 세션당 날짜가 붙은 파일 하나가 `docs/handoff/`에 저장되고 git에 커밋됩니다. 헤더(날짜, 브랜치, 커밋 범위, 건드린 영역, `claude --resume` 명령)는 모델이 쓰는 것이 아니라 git에서 계산하며, 자동 생성되는 색인이 모든 브랜치의 핸드오프를 나열합니다. 이 색인은 커밋에 포함되지 않습니다.
 
-또한 Claude Code의 기본값 두 가지를 바꿉니다. `cleanupPeriodDays`를 36500으로 설정해 대화가 30일 뒤에 삭제되지 않게 하고, 세 가지 자동 압축을 끕니다. 약 10%마다 에이전트에게 컨텍스트 사용량을 토큰 단위로 알려 주며, 80%가 되면 마무리 체크리스트가 전달됩니다. 선택 사항인 아카이브는 모든 대화의 age 암호화 사본을 `~/.relevio/`에 보관합니다.
+또한 사용자가 동의하면 Claude Code의 기본값 두 가지를 바꿉니다. `cleanupPeriodDays`를 36500으로 설정해 대화가 30일 뒤에 삭제되지 않게 하고, 세 가지 자동 압축을 끕니다. 약 10%마다 에이전트에게 컨텍스트 사용량을 토큰 단위로 알려 주며, 80%가 되면 마무리 체크리스트가 전달됩니다. 선택 사항인 아카이브는 모든 대화의 age 암호화 사본을 `~/.relevio/`에 보관합니다.
 
 시작할 때 `/relevio:kickoff`는 내 브랜치의 최신 핸드오프를 읽고 거기서부터 이어 가며, 마지막 작업이 다른 브랜치에 남아 있을 때만 어느 브랜치를 이어 갈지 묻습니다. 팀에서는 브랜치마다 각자의 흐름이 됩니다([팀 안내](https://github.com/compota334/relevio/blob/main/docs/teams.md)). Linux, macOS, Windows에서 실행되며 git 저장소가 필요합니다. Claude Code 외에 ZCode에서 작동하고, Codex에서는 실험적으로 작동합니다. MIT.
 
@@ -96,7 +96,7 @@ Claude에게 저장소에서 설치해 달라고 하거나, 스킬 파일을 `.c
 - 지난 세션을 검색하고 싶은 경우. relevio에는 의미 검색도 전문 검색도 없습니다. `/relevio:revisit`은 핸드오프 색인을 통해 세션을 찾습니다. claude-mem에는 키워드 검색과 의미 검색이 있습니다.
 - 저절로 쓰이는 메모리를 원하는 경우. relevio는 세션이 끝날 때만, 사용자가 요청하거나 80% 경고가 에이전트를 재촉할 때 핸드오프를 씁니다. 자동 메모리, claude-mem, claude-remember는 작업하는 동안 기록합니다.
 - git 저장소가 아닌 곳에서 작업하는 경우. relevio의 핸드오프는 git 안에 있습니다.
-- 긴 세션이 알아서 계속 이어지기를 원하는 경우. relevio는 압축을 일부러 끄므로, 윈도우가 가득 찬 세션은 요약되지 않고 멈춥니다([이유](https://compota334.github.io/relevio/ko/articles/claude-code-disable-auto-compact/)).
+- 긴 세션이 알아서 계속 이어지기를 원하는 경우. relevio는 압축을 끄도록 권하며, 끄면 윈도우가 가득 찬 세션은 요약되지 않고 멈춥니다([이유](https://compota334.github.io/relevio/ko/articles/claude-code-disable-auto-compact/)).
 - Claude Code와 ZCode 외에 Cursor, OpenCode 같은 다른 에이전트를 쓰는 경우. relevio의 Codex 지원은 실험적입니다. Linux의 실제 Codex 안에서 모의 모델로 시험해 봤을 뿐 아직 일상 작업에서는 써 보지 않았고, 암호화 아카이브는 Codex 대화를 보관하지 않습니다. claude-mem은 Codex, Cursor, OpenCode 등을 지원합니다.
 
 ## 섞어 쓰기

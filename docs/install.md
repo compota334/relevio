@@ -84,8 +84,8 @@ it also writes a marked block to `.gitignore` so `.claude/` and
 1. **One person** runs the installer above in the repo, commits `.claude/` and pushes. Nobody
    else installs anything.
 2. **The others** pull and open a new Claude Code session. relevio is on. The first session on
-   each computer downloads its program, and sets `cleanupPeriodDays` in that person's own
-   settings, for all their projects. On Linux it needs `curl`, and on Windows, Git for Windows.
+   each computer downloads its program, and asks that person about Claude Code's settings,
+   which are their own and not the repo's. On Linux it needs `curl`, and on Windows, Git for Windows.
 3. **Everybody** works on a branch of their own, and says "write the handoff" at the end. The
    agent commits it and pushes it with the work.
 4. To go on from someone else's work, open a session on their branch and type `/kickoff`.
@@ -168,6 +168,7 @@ that is simply wrong.
 | `.claude/scripts/relevio-header.sh` | Prints a session's handoff header with the mechanical fields (date, dev, branch, commits, areas, resume) computed, so the agent writes only the title, topics and summary. |
 | `.claude/scripts/relevio-alone.sh` | Turns on and off, for one session, working alone while you are away. The agent runs it when you say you are leaving, and when you are back. |
 | `.claude/scripts/relevio-welcome.sh` | What the agent shows you the first time, after an update, or when you ask "what is relevio?": what is on in this project and what to say to turn on the rest. |
+| `.claude/scripts/relevio-settings.sh` | Shows, applies and undoes what relevio changes in [Claude Code's own settings](reference.md#claude-codes-settings-only-if-you-say-yes), after you said yes. |
 | `.claude/scripts/relevio-state.sh` | Team mode, for a project where one agent leads others, and only if it is asked for: keeps the project's state in `docs/STATE.md` and says what in it is old. |
 | `.claude/scripts/relevio-migrate.sh` | One-time conversion of pre-v0.22 handoff headers. Run once per repo when upgrading. |
 | `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget, the copy off this machine and the timestamps. See [Archiving every conversation](archive.md). |
@@ -262,14 +263,41 @@ carries a handoff is the commit that should carry its migration.
 
 ## Uninstall
 
+What relevio changed in Claude Code's settings counts for all your projects, so put it back while
+relevio is still there. Once back, Claude Code deletes old conversations again the next time it
+starts: **copy `~/.claude/projects` first** if you want to keep them.
+
+### The plugin
+
+Claude Code runs nothing when a plugin is uninstalled, so the order matters:
+
+1. In a session, say "undo relevio's settings". The agent shows you what changes, and runs
+   `relevio-settings.sh restore` after your yes.
+2. `claude plugin uninstall relevio@relevio`
+3. Close your open sessions, and delete what stays outside your projects:
+   `rm -rf ~/.cache/relevio ~/.claude/relevio.json` (its program, and your answers).
+4. In each project, `rm -rf .git/relevio` (the index and the session records).
+
+If it is already uninstalled, take the lines out of `~/.claude/settings.json` by hand:
+[which ones](reference.md#claude-codes-settings-only-if-you-say-yes). What they had before is in
+`~/.claude/relevio.json`.
+
+### The script installer
+
 ```bash
 cd /path/to/your/project
 curl -fsSL https://raw.githubusercontent.com/compota334/relevio/main/uninstall.sh | bash
 ```
 
-Removes the hooks, the commands, the scripts, the settings entries and the private-mode
+It asks you, in the terminal, if it puts Claude Code's settings back. Where nobody can answer it
+removes nothing until you say which: add `-s -- --restore-settings` or `-s -- --keep-settings`
+after `bash`. An install of 0.33 or older has to be updated first to restore them.
+
+It removes the hooks, the commands, the scripts, the settings entries and the private-mode
 `.gitignore` block, preserving everything else you had in those files (plus
 the legacy `relevio.md` of v0.18-0.19 installs, removed only when its title
 line proves it is relevio's). `docs/handoff/` is always KEPT: it is your
 project's history. So is `~/.relevio`, the encrypted archive and its keys,
-shared by every project: delete it yourself only if you want it gone.
+shared by every project: delete it yourself only if you want it gone. The downloaded program in
+`~/.cache/relevio` is removed, and a project that still uses relevio downloads it again. Your
+answers, in `~/.claude/relevio.json`, stay, and the uninstaller says so.

@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/back-up-claude-code-conversations.md ae02228f45bc. If they differ, the English one is right. -->
+<!-- Translated from site/articles/back-up-claude-code-conversations.md c19541150dd9. If they differ, the English one is right. -->
 ---
 title: "Como fazer backup criptografado das conversas do Claude Code"
 published: false
@@ -67,7 +67,7 @@ Apague `restored` quando terminar. Experimente tudo isso uma vez antes de precis
 
 ## Se você quer que façam isso por você
 
-Eu desenvolvo o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito para o Claude Code. Ele aumenta os 30 dias para você. Se você disser "configure a cópia criptografada", ele também:
+Eu desenvolvo o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito para o Claude Code. Se você disser que sim, ele aumenta os 30 dias para você. Se você disser "configure a cópia criptografada", ele também:
 
 - começa pelas conversas que você já tem e adiciona cada nova quando a sessão dela termina, com age, no seu computador, incluindo os subagentes e os resultados de ferramentas;
 - guarda um arquivo para cada conversa, para você poder trazer de volta só uma;

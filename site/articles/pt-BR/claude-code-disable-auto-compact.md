@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md ae691b441823. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
 ---
 title: "Como desativar o auto-compact no Claude Code (as três configurações)"
 published: false
@@ -51,7 +51,7 @@ A conversa antiga continua inteira no disco, então você pode reabri-la com `cl
 
 ## Se você quer que configurem isso para você
 
-Escrevi o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito e de código aberto para o Claude Code, para que os passos acima sejam o padrão. Ele define as três chaves como `false` e aumenta o `cleanupPeriodDays`, informando os valores que elas tinham antes. Informa ao agente o uso do contexto em tokens a cada 10%, mais ou menos, e, em 80%, entrega a ele a lista de passos para encerrar com um handoff. `/relevio:handoff` escreve um e `/relevio:kickoff` começa a próxima sessão a partir do mais recente. Há também um histórico criptografado opcional que guarda uma cópia de cada conversa fora de `~/.claude`.
+Escrevi o [relevio](https://compota334.github.io/relevio/pt-br/), um plugin gratuito e de código aberto para o Claude Code, para que os passos acima sejam o padrão. Se você disser que sim, ele define as três chaves como `false` e aumenta o `cleanupPeriodDays`, e pode devolver os valores que tinham antes. Informa ao agente o uso do contexto em tokens a cada 10%, mais ou menos, e, em 80%, entrega a ele a lista de passos para encerrar com um handoff. `/relevio:handoff` escreve um e `/relevio:kickoff` começa a próxima sessão a partir do mais recente. Há também um histórico criptografado opcional que guarda uma cópia de cada conversa fora de `~/.claude`.
 
 ```
 /plugin marketplace add compota334/relevio

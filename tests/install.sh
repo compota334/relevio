@@ -708,7 +708,7 @@ check "compaction: ... measures against an estimate, and says so" \
 check "compaction: ... and gives the fix to who had asked for no summaries" \
   "$(contains "$out" '"autoCompactEnabled": false in that file')" "yes"
 check "compaction: ... with the first report still in the same message" \
-  "$(contains "$out" 'This is your first report')" "yes"
+  "$(contains "$out" 'CONTEXT: 12% of your context window used')" "yes"
 check "compaction: the note is said once per session" \
   "$(cwc 150000 auto | grep -c 'auto-compact) are ON')" "0"
 echo '{"autoCompactEnabled": true, "modelSettings": {"claude-opus-5-5[1m]": {"autoCompactWindow": "400k"}}}' > "$rd/proj/.claude/settings.local.json"

@@ -60,7 +60,7 @@ If you also want old conversations to stay reopenable with full detail through `
 
 ## If you want that done for you
 
-I got tired of doing the above by hand, so I built [relevio](https://compota334.github.io/relevio/), a free, open source Claude Code plugin. It tells the agent how full its window is, in used and free tokens, on its first tool call and then about every 10%. At 80% it hands the agent the checklist for closing with a dated handoff, it warns again at 85, 90 and 95%, and at 99% it stops the agent until you confirm. It also turns off Claude Code's three automatic compactions and raises `cleanupPeriodDays`, telling you the values they had before. `/relevio:kickoff` opens the next session from the latest handoff.
+I got tired of doing the above by hand, so I built [relevio](https://compota334.github.io/relevio/), a free, open source Claude Code plugin. It tells the agent how full its window is, in used and free tokens, on its first tool call and then about every 10%. At 80% it hands the agent the checklist for closing with a dated handoff, it warns again at 85, 90 and 95%, and at 99% it stops the agent until you confirm. If you say yes, it also turns off Claude Code's three automatic compactions and raises `cleanupPeriodDays`, and it can put back the values they had before. `/relevio:kickoff` opens the next session from the latest handoff.
 
 What it doesn't do: make the context window bigger, or fix the auto-compact bugs above. It just makes sure the session ends on purpose instead of by surprise.
 

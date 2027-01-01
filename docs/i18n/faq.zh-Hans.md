@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md 0878694caaf8. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md daa0c4ee1834. If they differ, the English one is right. -->
 # 常见问题解答
 
 本页是 [relevio](README.zh-Hans.md) 文档的一部分，网站直接使用这一页的内容。
@@ -7,7 +7,7 @@
 
 ### Claude Code 为什么会删除我以前的对话？
 
-Claude Code 会删除所有早于 `cleanupPeriodDays` 的对话，默认是 30 天。删除时没有任何提示，而且对这台机器上的所有项目都生效。删除之后，`claude --resume` 就打不开它了。你可以自己在 `~/.claude/settings.json` 里调大这个值（例如 `"cleanupPeriodDays": 36500`，即 100 年）；relevio 会替你改好，并告诉你原来的值是多少。Claude Code 有一个尚未修复的 bug，仍有可能删掉部分对话，所以 relevio 还提供[加密备份](../archive.md)，为每个对话保留一份副本。
+Claude Code 会删除所有早于 `cleanupPeriodDays` 的对话，默认是 30 天。删除时没有任何提示，而且对这台机器上的所有项目都生效。删除之后，`claude --resume` 就打不开它了。你可以自己在 `~/.claude/settings.json` 里调大这个值（例如 `"cleanupPeriodDays": 36500`，即 100 年）；你同意后，relevio 会替你改好，也可以恢复原来的值。Claude Code 有一个尚未修复的 bug，仍有可能删掉部分对话，所以 relevio 还提供[加密备份](../archive.md)，为每个对话保留一份副本。
 
 ### 怎么备份我的 Claude Code 对话？
 
@@ -15,7 +15,7 @@ Claude Code 会删除所有早于 `cleanupPeriodDays` 的对话，默认是 30 �
 
 ### 怎么关闭 Claude Code 的自动压缩（auto-compact）？
 
-Claude Code 有三种自动压缩：`autoCompactEnabled`（窗口写满时）、`precomputeCompactionEnabled` 和 `idleCompaction`（较长的对话闲置约一小时后）。在设置里把这三项都设为 `false` 就能关闭；relevio 会替你设置好（[详情](../reference.md#claude-codes-automatic-compaction-is-turned-off)）。关闭压缩后，旧对话会保留全部细节，几周后仍然可以重新打开。如果另一个设置文件又把压缩打开了（从 Claude Code v2.1.334 起，在多数 1M 模型上，这种情况下会在接近 400K token 时生成摘要），relevio 会指出是哪个文件，并把自己的提醒提前到摘要发生之前（[详情](../reference.md#when-something-turns-it-back-on)）。
+Claude Code 有三种自动压缩：`autoCompactEnabled`（窗口写满时）、`precomputeCompactionEnabled` 和 `idleCompaction`（较长的对话闲置约一小时后）。在设置里把这三项都设为 `false` 就能关闭；你同意后，relevio 会替你设置好（[详情](../reference.md#claude-codes-settings-only-if-you-say-yes)）。关闭压缩后，旧对话会保留全部细节，几周后仍然可以重新打开。如果压缩是打开的（从 Claude Code v2.1.334 起，在多数 1M 模型上会在接近 400K token 时生成摘要），relevio 会把自己的提醒提前到摘要发生之前（[详情](../reference.md#when-summaries-are-on)）。
 
 ### 上下文窗口写满了会怎样？
 

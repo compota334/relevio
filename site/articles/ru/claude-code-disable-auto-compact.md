@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-disable-auto-compact.md ae691b441823. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-disable-auto-compact.md c1a5cb9fa532. If they differ, the English one is right. -->
 ---
 title: "Как отключить auto-compact в Claude Code: все три настройки"
 published: false
@@ -51,7 +51,7 @@ canonical_url: https://compota334.github.io/relevio/ru/articles/claude-code-disa
 
 ## Если хочется, чтобы это настроили за вас
 
-Я написал [relevio](https://compota334.github.io/relevio/ru/), бесплатный плагин для Claude Code с открытым исходным кодом, чтобы описанные шаги выполнялись по умолчанию. Он задаёт всем трём ключам `false` и увеличивает `cleanupPeriodDays`, сообщая вам прежние значения. Он передаёт агенту расход контекста в токенах примерно через каждые 10 %, а на 80 % даёт список шагов для завершения сессии с handoff. `/relevio:handoff` пишет такую записку, а `/relevio:kickoff` начинает следующую сессию с последней. Есть и необязательный зашифрованный архив, который хранит копию каждого разговора вне `~/.claude`.
+Я написал [relevio](https://compota334.github.io/relevio/ru/), бесплатный плагин для Claude Code с открытым исходным кодом, чтобы описанные шаги выполнялись по умолчанию. Если вы согласитесь, он задаёт всем трём ключам `false` и увеличивает `cleanupPeriodDays`, а потом может вернуть прежние значения. Он передаёт агенту расход контекста в токенах примерно через каждые 10 %, а на 80 % даёт список шагов для завершения сессии с handoff. `/relevio:handoff` пишет такую записку, а `/relevio:kickoff` начинает следующую сессию с последней. Есть и необязательный зашифрованный архив, который хранит копию каждого разговора вне `~/.claude`.
 
 ```
 /plugin marketplace add compota334/relevio

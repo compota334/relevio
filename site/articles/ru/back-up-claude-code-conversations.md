@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/back-up-claude-code-conversations.md ae02228f45bc. If they differ, the English one is right. -->
+<!-- Translated from site/articles/back-up-claude-code-conversations.md c19541150dd9. If they differ, the English one is right. -->
 ---
 title: "Как сделать резервную копию разговоров Claude Code с шифрованием"
 published: false
@@ -67,7 +67,7 @@ age -d claude-chats-2026-12-31.tar.gz.age | tar -xzf - -C restored
 
 ## Если хочется, чтобы это делалось за вас
 
-Я делаю [relevio](https://compota334.github.io/relevio/ru/), бесплатный плагин для Claude Code. Он сам увеличивает этот 30-дневный срок. А если сказать «настрой зашифрованную копию», он ещё и:
+Я делаю [relevio](https://compota334.github.io/relevio/ru/), бесплатный плагин для Claude Code. Если вы согласитесь, он сам увеличит этот 30-дневный срок. А если сказать «настрой зашифрованную копию», он ещё и:
 
 - начинает с разговоров, которые у вас уже есть, и добавляет каждый новый, когда его сессия заканчивается: шифрует их с помощью age на вашем компьютере, вместе с субагентами и результатами инструментов;
 - хранит по одному файлу на разговор, так что можно вернуть только один;

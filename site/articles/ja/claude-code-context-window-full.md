@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-context-window-full.md a52e6712028f. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-context-window-full.md d7802c929947. If they differ, the English one is right. -->
 ---
 title: "Claude CodeのPrompt is too long（コンテキスト上限）の直し方"
 published: false
@@ -61,7 +61,7 @@ canonical_url: https://compota334.github.io/relevio/ja/articles/claude-code-cont
 
 ## 自動で任せたい場合
 
-上の作業を手でやるのに疲れたので、私は[relevio](https://compota334.github.io/relevio/ja/)を作りました。無料でオープンソースの、Claude Codeプラグインです。ウィンドウがどれだけ埋まっているかを、使用済みと空きのトークン数で、最初のツール呼び出しのときと、その後は約10%ごとにエージェントに伝えます。80%になると、日付入りの引き継ぎメモでセッションを締めるためのチェックリストをエージェントに渡し、85%、90%、95%で再び警告し、99%では、あなたが確認するまでエージェントを止めます。また、Claude Codeの3つの自動コンパクトをオフにして`cleanupPeriodDays`を引き上げ、変更前の値も伝えます。`/relevio:kickoff`を使えば、最新の引き継ぎメモから次のセッションを始められます。
+上の作業を手でやるのに疲れたので、私は[relevio](https://compota334.github.io/relevio/ja/)を作りました。無料でオープンソースの、Claude Codeプラグインです。ウィンドウがどれだけ埋まっているかを、使用済みと空きのトークン数で、最初のツール呼び出しのときと、その後は約10%ごとにエージェントに伝えます。80%になると、日付入りの引き継ぎメモでセッションを締めるためのチェックリストをエージェントに渡し、85%、90%、95%で再び警告し、99%では、あなたが確認するまでエージェントを止めます。また、あなたが同意すれば、Claude Codeの3つの自動コンパクトをオフにして`cleanupPeriodDays`を引き上げます。変更前の値に戻すこともできます。`/relevio:kickoff`を使えば、最新の引き継ぎメモから次のセッションを始められます。
 
 できないこともあります。コンテキストウィンドウを大きくすることと、上で挙げた自動コンパクトのバグを直すことです。セッションが不意に終わるのではなく、意図したタイミングで終わるようにするだけです。
 

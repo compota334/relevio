@@ -16,8 +16,8 @@ English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.p
 | Today | With relevio |
 |---|---|
 | Each session begins without knowing where the last one stopped, and you explain it again | It reads the note the last session left, and tells you where things stood |
-| A long conversation is replaced by a summary, and what you agreed gets lost | Nothing is summarized on its own. Before the conversation is full, the agent writes down what matters, and you open a new one that goes on from there |
-| Claude Code deletes conversations from the terminal after 30 days | That deletion is turned off. If one is lost anyway, because of a bug or a broken disk, an encrypted backup can bring it back |
+| A long conversation is replaced by a summary, and what you agreed gets lost | Say yes once, and nothing is summarized on its own. Before the conversation is full, the agent writes down what matters, and you open a new one that goes on from there |
+| Claude Code deletes conversations from the terminal after 30 days | Say yes once, and that deletion is turned off. If one is lost anyway, because of a bug or a broken disk, an encrypted backup can bring it back |
 | Two people, or two agents, change the same files without knowing | Before its first edit, the agent looks for other branches with commits on those files, and tells you |
 | You leave, and the agent stops at the first question | It goes on with what it can, and keeps its questions for you, together |
 
@@ -109,12 +109,12 @@ the main one. To share relevio in one repo with other people, or to use it on ZC
 
 ## What it changes on your computer
 
-- **Two habits of Claude Code, for all your projects:** it stops deleting old conversations,
-  and it stops replacing long ones with a summary. relevio tells you when it changes them. They
-  are four lines in `~/.claude/settings.json`, which stay if you uninstall:
-  [which ones](docs/reference.md#claude-codes-automatic-compaction-is-turned-off). If your
-  company manages those settings, the company's win.
-- **A full conversation stops** instead of being summarized. That is why the agent is told to
+- **Two habits of Claude Code, for all your projects, and only if you say yes.** In the first
+  session it asks you: may Claude Code stop deleting old conversations, and stop replacing long
+  ones with a summary? You can accept only one, and change your mind later. They are four lines in
+  `~/.claude/settings.json`: [which ones](docs/reference.md#claude-codes-settings-only-if-you-say-yes).
+  If your company manages those settings, the company's win.
+- **Without automatic summaries, a full conversation stops.** That is why the agent is told to
   write the handoff well before. You can still type `/compact` when you want.
 - **A program of about 7 MB**, downloaded from this repo's releases and used only if its
   fingerprint is the published one.
@@ -122,8 +122,9 @@ the main one. To share relevio in one repo with other people, or to use it on ZC
   In a client's repo, or if you want them only for you, do not install the plugin: use the
   [script installer with `--private`](docs/install.md#option-2-script-installer-one-repo-shared-with-your-team),
   which keeps them out of git with a few lines in `.gitignore`. Never both in one project.
-- **To take it out:** `claude plugin uninstall relevio@relevio`. Your handoffs and your backup
-  stay. relevio is free and open source, under the MIT license.
+- **To take it out:** first say "undo relevio's settings" in a session, then
+  `claude plugin uninstall relevio@relevio`. Your handoffs and your backup stay:
+  [what else does](docs/install.md#uninstall). relevio is free and open source, under the MIT license.
 
 ## How it compares
 
@@ -160,8 +161,8 @@ Code or the tool you already use. relevio keeps what they know from getting lost
 ## When it is not for you
 
 - Your sessions are short and unrelated: there is nothing to hand over.
-- You want one conversation to go on by itself when it is full: relevio turns the automatic
-  summary off on purpose, and starts a fresh session from the handoff.
+- You want one conversation to go on by itself when it is full: you can leave the automatic
+  summary on, but relevio is made to start a fresh session from the handoff.
 - You want something that launches and directs a fleet of agents: relevio does not.
 - You want search over everything you ever did: a memory tool such as claude-mem does that.
 
