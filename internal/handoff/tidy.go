@@ -206,6 +206,7 @@ func (o *opening) tidy(asked bool) error {
 	o.line("    bash \"%s/relevio-open.sh\" --tidied <id> [<id> ...]    the ones that were archived", base.ScriptsDir())
 	o.line("    bash \"%s/relevio-open.sh\" --tidied no                  they said no to these: they are not offered again", base.ScriptsDir())
 	o.line("    git config relevio.tidy never                          they never want the offer. They can still say \"tidy my sessions\"")
+	o.line("  It is offered from %d conversations, or when one that is over closed %d days ago. If they want other numbers: git config relevio.tidySessions <n>, git config relevio.tidyDays <n> (with --global, for all their projects).", many, old)
 	return nil
 }
 
