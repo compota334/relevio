@@ -421,7 +421,7 @@ func drawing(in language, kind string, lines []string) (p panelPiece, wrong []st
 			for _, answer := range answers {
 				tooLong(answer, panelLabel, bad)
 			}
-			q.offer(in, q.Text+" ", answers...)
+			q.offer(in, in.about(q.Text), answers...)
 			p.Questions = append(p.Questions, q)
 		}
 		if n := len(p.Questions); n > panelQuestions {
@@ -634,6 +634,9 @@ func (q *panelQuestion) offer(in language, names string, answers ...string) {
 	q.Answers = append(q.Answers, panelAnswer{Label: in.say("In my own words"), Writes: names, IsOpen: true})
 }
 
+// about names a question that has no ID. Its own words never begin the message: there, a "/" or a "!" is a command.
+func (in language) about(question string) string { return in.say("About \"%s\": ", question) }
+
 // contrary is the other side of a recommendation that begins with yes or no, "" when it is
 // about something else.
 func (in language) contrary(advice string) string {
@@ -659,7 +662,7 @@ func (r *repo) asked(in language) (panelPiece, error) {
 			q := panelQuestion{Text: cut(strings.TrimSpace(id+" "+row["Question"]), panelText)}
 			names := id + ": "
 			if id == "" {
-				names = q.Text + " "
+				names = in.about(q.Text)
 			}
 			var answers []string
 			if advice := cut(row["Recommended"], panelText); !none(row["Recommended"]) {
@@ -686,15 +689,23 @@ func (r *repo) asked(in language) (panelPiece, error) {
 	return p, nil
 }
 
-// workers are the open sessions of this project that are not over. One that wrote its handoff is, though its
-// window is often left open, except the one that leads and one that left something running.
-func (r *repo) workers(s *projectState, running []base.Launched) (ids []string, err error) {
+// panelStill is how long a session that wrote its handoff has to be still to count as over: many go on after it.
+const panelStill = 15 * time.Minute
+
+// workers are the open sessions of this project that are not over. One that wrote its handoff is, though its window
+// is often left open, unless it leads, it is the one that asks, it went on since, or it left something running (which
+// only Linux can tell).
+func (r *repo) workers(s *projectState, running []base.Launched, files map[string]string) (ids []string, err error) {
 	o := &opening{repo: r}
+	isRecent := func(id string) bool {
+		info, err := os.Stat(files[id])
+		return err == nil && time.Since(info.ModTime()) < panelStill
+	}
 	for id := range o.openNow() {
 		if !o.recorded(id) {
 			continue
 		}
-		isBusy := s != nil && s.leads(id) || slices.ContainsFunc(running, func(one base.Launched) bool { return one.Session == id })
+		isBusy := id == os.Getenv("CLAUDE_CODE_SESSION_ID") || s != nil && s.leads(id) || isRecent(id) || slices.ContainsFunc(running, func(one base.Launched) bool { return one.Session == id })
 		if !isBusy {
 			if o.local == nil { // the first one that needs the handoffs, which are on every branch
 				if err := r.known(); err != nil {
@@ -724,12 +735,11 @@ func (r *repo) working(in language) (panelPiece, error) {
 	if err != nil {
 		return panelPiece{}, err
 	}
-	running := base.LaunchedBySessions()
-	ids, err := r.workers(s, running)
+	running, files := base.LaunchedBySessions(), transcripts(base.ConfigDir())
+	ids, err := r.workers(s, running, files)
 	if err != nil {
 		return panelPiece{}, err
 	}
-	files := transcripts(base.ConfigDir())
 	p := panelPiece{Kind: "tree"}
 	for _, id := range ids {
 		row := panelItem{State: "active", Label: cut(titleOf(files[id]), panelMeasured)}
@@ -747,7 +757,7 @@ func (r *repo) working(in language) (panelPiece, error) {
 		}
 	}
 	if len(p.Items) == 0 {
-		return nothingIn(in.say("no session is open")), nil
+		return nothingIn(in.say("nobody is working now")), nil
 	}
 	return p.shorten(in), nil
 }

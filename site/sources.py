@@ -91,8 +91,8 @@ def read_home(lang):
     words = LANGS[lang]
     md = renderer(lang, "../" * home_of(lang).count("/"))
     path, lines, first = document("README", lang)
-    if not translations.is_named(lines[0]):
-        fail(path + " does not start with relevio's logo in a '# ' heading")
+    if translations.text_of("README", lang).split("\n")[0] != translations.heading(lang):
+        fail(path + " does not start with " + translations.heading(lang))
     lead = " ".join(x.strip() for x in lines[2:lines.index("", 2)])
     demo = next((m.group(1) for x in lines for m in [re.match(r"!\[([^\]]+)\]\(docs/assets/demo\.gif\)$", x)] if m), None)
     if not demo:

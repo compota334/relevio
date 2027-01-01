@@ -300,6 +300,8 @@ else:
     if [h for h, _ in lost.links] != want or any(not x.startswith("/relevio/") for x in lost.loaded): bad["lost"].append("its links do not start at /relevio/")
     if "/relevio/site.js" not in lost.loaded: bad["lost"].append("without site.js it shows every language at once")
 
+script = read(SITE, "site.js")
+if script.count("'relevio-theme'") != 1 or "dataset.theme = 'light'" not in script or "theme.hidden = false" not in script: bad["theme"].append("site.js does not change the theme, or forgets it")
 if LOGO not in read(SITE, "404.html") or "relevio-theme" not in read(SITE, "404.html"): bad["theme"].append("404.html has no logo, or forgets what the reader chose")
 
 sys.stdout.reconfigure(encoding="utf-8")  # Windows has its own, without these alphabets

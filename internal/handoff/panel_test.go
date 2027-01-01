@@ -137,7 +137,7 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 	// A project with nothing: no commits, no state.
 	empty, err := run()
 	must(err)
-	for _, want := range []string{"nothing waits for you", "no session is open", "nothing is open", "nothing yet"} {
+	for _, want := range []string{"nothing waits for you", "nobody is working now", "nothing is open", "nothing yet"} {
 		if !strings.Contains(empty, want) {
 			t.Errorf("%q is not in:\n%s", want, empty)
 		}
@@ -228,7 +228,7 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 
 	// What the agent asks by itself has the same buttons.
 	if _, sections, _ := parsePanel("<!-- language: es -->\n## A\n```questions\n- Blue? | Dark\n- Name?\n```\n"); !slices.Equal(sections[0].Pieces[0].Questions[0].Answers,
-		[]panelAnswer{{"Dark", "Blue? Dark", true, false}, {"Con mis palabras", "Blue? ", false, true}}) || len(sections[0].Pieces[0].Questions[1].Answers) != 1 {
+		[]panelAnswer{{"Dark", `Sobre "Blue?": Dark`, true, false}, {"Con mis palabras", `Sobre "Blue?": `, false, true}}) || len(sections[0].Pieces[0].Questions[1].Answers) != 1 {
 		t.Errorf("the agent's own questions: %+v", sections[0].Pieces[0].Questions)
 	}
 
@@ -243,6 +243,15 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 	put(folder+"/2026-01-02_closed.md", "Session: x\nResume: claude --resume "+other+"\n")
 	if got := workers(); got != 1 {
 		t.Errorf("a session that wrote its handoff: %d rows", got)
+	}
+	talk := filepath.Join(dir, "cfg", "projects", "p", other+".jsonl")
+	put(talk, "{}\n")
+	if got := workers(); got != 2 {
+		t.Errorf("one that went on after its handoff: %d rows", got)
+	}
+	must(os.Chtimes(talk, time.Now(), time.Now().Add(-time.Hour)))
+	if got := workers(); got != 1 {
+		t.Errorf("one that is still since its handoff: %d rows", got)
 	}
 	for advice, want := range map[string]string{"Sí, todo": "No", "yes": "No", "No: later": "Sí", "Nothing": "", "Si hay tiempo": "", "Blue": ""} {
 		if got := spanish.contrary(advice); got != want {

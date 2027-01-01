@@ -16,12 +16,12 @@ const ROOM = 1000
 const VIEW_KEYS = 'abcdefgh' // one letter for each view
 const MORE_KEY = 'm'
 const ASKS_KEY = 'n' // the questions that did not fit
-// An answer each, in this order, and none that the views or the two above have; not j or k, which scroll.
+// An answer each, in this order, until they run out (Tab and Enter reach the others); none that the views or the two above have; not j or k, which scroll.
 const ANSWER_KEYS = '123456789iloqrstuvwxyz'
 const OLDER = 'relevio is not in this project, or it is older than its panel. Install or update it, and open a new session.'
 const FOLDED = 2 // sections of a small panel until the person asks for all
 const nothing: Shown = { panel: null, problem: '' }
-const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-1' })
+const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-2' })
 const view = atom({ plugin: 'relevio-panel', key: 'view' } as const, 0, { shape: 'view-1' })
 const full = atom({ plugin: 'relevio-panel', key: 'full' } as const, false, { shape: 'full-1' })
 const asks = atom({ plugin: 'relevio-panel', key: 'asks' } as const, false, { shape: 'asks-1' })
@@ -97,8 +97,8 @@ async function measure($: EngineInterface): Promise<void> {
       let now: Shown
       try {
         const panel = JSON.parse(await ask($, '--json')) as Panel
-        // An older relevio sends no colors: said here, and not found out while drawing.
-        now = panel.theme ? { panel, problem: '' } : { panel: null, problem: OLDER }
+        // An older relevio sends no logo, and its answers are only words: said here, and not found out while drawing.
+        now = panel.logo ? { panel, problem: '' } : { panel: null, problem: OLDER }
       } catch (error) {
         now = { panel: null, problem: said(error) }
       }
@@ -296,7 +296,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        {Svg && panel.logo && <Svg source={panel.logo} alt="relevio" height={40} />}
+        {Svg && panel.logo && <Svg source={panel.logo} alt="relevio" width={122} height={40} />}
         {isTerminal &&
           (isSmall ? [['relevi', 'o']] : LOGO).map(([most, last], n) => (
             <Box key={`logo-${n}`} flexDirection="row" columnGap={isSmall ? 0 : 1}>

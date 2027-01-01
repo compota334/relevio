@@ -149,8 +149,8 @@ test('what goes wrong is said, and not drawn as an empty panel', async ($, on) =
   }
 })
 
-test('a relevio that sends no colors is said to be older, and nothing is drawn from it', async ($, on) => {
-  const { theme: _, ...old } = some
+test('a relevio that sends no logo is said to be older, and nothing is drawn from it', async ($, on) => {
+  const { logo: _, ...old } = some
   engine(on, { files: inProject, run: () => result(JSON.stringify(old)) })
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
   await $.command.run(asked)
