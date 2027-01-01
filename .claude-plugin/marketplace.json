@@ -11,7 +11,7 @@
       "name": "relevio",
       "source": "./",
       "description": "Shared memory for Claude Code. At the end of each session, the agent writes down what was done, what is pending and why, in your repo. The next one starts from there: yours, a teammate's or another agent's. relevio also warns when two branches change the same files, and keeps every conversation, with an encrypted backup if you want it.",
-      "version": "0.34.0",
+      "version": "0.35.0",
       "icon": "https://raw.githubusercontent.com/compota334/relevio/main/icon.png",
       "author": {
         "name": "compota334",

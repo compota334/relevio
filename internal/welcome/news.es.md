@@ -1,5 +1,12 @@
 Lo mismo que news.md, en el mismo orden, para el panel. Una prueba compara las entradas.
 
+## 0.35.0
+- new: El panel es un tablero con los colores de relevio: dibujado dentro del chat en la app de escritorio, y al lado del chat en la terminal. Decí "mostrame el panel".
+- new: Lo que te espera trae todas sus respuestas, y no solo la recomendada. En la terminal va una pregunta por vez, y una tecla acepta todo lo que recomienda el agente. Nada se envía sin vos.
+- new: Cuando un proyecto tiene muchas conversaciones, relevio ofrece archivar las que terminaron, y solo las que no pierden nada. Decí "ordená mis sesiones", o "no me lo ofrezcas más".
+- new: Podés pedir todo con tus palabras, como "¿quién tocó este archivo?" o "volví". No hace falta saber ningún comando.
+- new: relevio tiene logo. El sitio es oscuro, y un botón del menú lo pasa a claro.
+
 ## 0.34.0
 - new: relevio pregunta antes de cambiar los ajustes de Claude Code, recuerda tu respuesta y vuelve a poner lo que había si cambiás de idea o lo desinstalás. Decí "¿qué es relevio?".
 - new: Un agente puede pasarle el mando de los otros a uno nuevo, por sí solo. Decí "pasale el mando a una sesión nueva".
