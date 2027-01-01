@@ -1,4 +1,4 @@
-<!-- Translated from README.md fe6af19fdbbf. If they differ, the English one is right. -->
+<!-- Translated from README.md 6bb589c0e289. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Claude Code를 위한 공유 메모리.** 세션이 끝날 때마다 에이전트가 무엇을 끝냈고, 무엇이
