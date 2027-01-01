@@ -57,6 +57,11 @@ def file_of(kind, lang):
     return "%s/%s%s.md" % (ARTICLES, "" if lang == "en" else lang + "/", kind)
 
 
+def is_named(line):
+    """Whether the first line of a README is its title, which is relevio's logo."""
+    return re.fullmatch(r'# <picture>.*<img src="(docs|\.\.)/assets/logo-light\.svg" alt="relevio".*</picture>', line) is not None
+
+
 def fingerprint(source):
     return hashlib.sha256(read(source).encode()).hexdigest()[:12]
 
@@ -211,8 +216,8 @@ def problems(skip=()):
             bad += left_in_english(path, text_of(kind, lang), read(source)) + link_problems(kind, lang)
             if kind not in DOCS:
                 bad += article_problems(kind, lang)
-        if exists(file_of("README", lang)) and text_of("README", lang).split("\n")[0] != "# relevio":
-            bad.append(file_of("README", lang) + " does not start with '# relevio'")
+        if exists(file_of("README", lang)) and not is_named(text_of("README", lang).split("\n")[0]):
+            bad.append(file_of("README", lang) + " does not start with relevio's logo in a '# ' heading")
         # A translation of an article that is gone, or in a folder with another name.
         folder = os.path.join(ROOT, ARTICLES, lang)
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:

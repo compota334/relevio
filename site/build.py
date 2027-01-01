@@ -47,6 +47,20 @@ NAV_ANCHORS = ["get", "install", "faq"]
 TOC_FROM = 4  # headings that an article needs to get a table of contents
 RELATED = 4
 esc = html.escape
+# Before the page is painted: a light page that flashes dark first is worse than either.
+THEME = ("<script>try{if(localStorage.getItem('relevio-theme')==='light')document.documentElement.dataset.theme='light'}"
+         "catch(e){}</script>")
+
+
+def logo():
+    """relevio's logo, inside the page: it takes the colors of the theme that the reader chose."""
+    with open(os.path.join(ROOT, "docs", "assets", "logo-dark.svg"), encoding="utf-8") as f:
+        text = f.read().strip()
+    for color, name in (("#F3EDE2", "--text"), ("#F59E0B", "--accent")):
+        if color not in text:
+            fail("docs/assets/logo-dark.svg has no %s" % color)
+        text = text.replace(color, "var(%s)" % name)
+    return text
 
 
 def jsonld(obj):
@@ -95,6 +109,7 @@ class Site:
     def __init__(self, docs, posts):
         self.docs, self.posts = docs, posts
         self.style = open(os.path.join(SITE, "style.css"), encoding="utf-8").read()
+        self.logo = logo()
         self.seen = {}
 
     def languages(self, path):
@@ -110,12 +125,12 @@ class Site:
         langs = "".join('<a href="%s" lang="%s" hreflang="%s"%s>%s</a>' % (
             (root + home_of(one) + path) or "./", one, one, ' aria-current="true"' if one == lang else "", LANGS[one]["name"])
             for one in self.languages(path))
-        return ('<a class="skip" href="#content">%s</a>\n<nav class="top" aria-label="%s"><a class="home" href="%s">relevio<span>.</span></a>'
-                % (esc(LANGS[lang]["skip"]), esc(LANGS[lang]["menu"]), home or "./")
+        return ('<a class="skip" href="#content">%s</a>\n<nav class="top" aria-label="%s"><a class="home" href="%s">%s</a>'
+                % (esc(LANGS[lang]["skip"]), esc(LANGS[lang]["menu"]), home or "./", self.logo)
                 + "".join('<a href="%s#%s">%s</a>' % (home, a, esc(LANGS[lang][a])) for a in NAV_ANCHORS)
                 + '<a href="%s"%s>%s</a>' % (home + INDEX, ' aria-current="page"' if path == INDEX else "", esc(LANGS[lang]["articles"]))
-                + '<a href="%s">GitHub</a><details class="langs"><summary><span class="sr">%s: </span>%s</summary><div>%s</div></details></nav>'
-                % (REPO, esc(LANGS[lang]["language"]), LANGS[lang]["name"], langs))
+                + '<a href="%s">GitHub</a><span class="set"><button class="theme" type="button" data-light="%s" data-dark="%s" hidden></button><details class="langs"><summary><span class="sr">%s: </span>%s</summary><div>%s</div></details></span></nav>'
+                % (REPO, esc(LANGS[lang]["theme_light"]), esc(LANGS[lang]["theme_dark"]), esc(LANGS[lang]["language"]), LANGS[lang]["name"], langs))
 
     def page(self, template, lang, path, title, description, data, fills, article=None):
         """A whole page: the shared head and foot, with the stylesheet inlined,
@@ -139,7 +154,7 @@ class Site:
                 "{{ALTERNATES}}": "".join('<link rel="alternate" hreflang="%s" href="%s">\n' % one for one in self.alternates(path)),
                 "{{OGTYPE}}": "article" if article else "website", "{{PAGE}}": PAGE, "{{ROOT}}": root,
                 "{{OGMORE}}": "".join('<meta property="%s" content="%s">\n' % (k, esc(v)) for k, v in og),
-                "{{JSONLD}}": jsonld(data), "{{STYLE}}": self.style}),
+                "{{JSONLD}}": jsonld(data), "{{STYLE}}": self.style, "{{THEME}}": THEME}),
             "{{NAV}}": self.nav(root, lang, path),
             "{{FOOT}}": fill("foot.html", {"{{ROOT}}": root, "{{HOME}}": root + home_of(lang), "{{REPO}}": REPO,
                                            **words(lang, "foot", "foot_link", "markdown")}),
@@ -259,7 +274,7 @@ class Site:
         """404.html, in every language: GitHub Pages has one for the whole site."""
         base = "/%s/" % NAME
         return fill("404.html", {
-            "{{TITLE}}": esc(LANGS["en"]["lost_title"]) + " - relevio", "{{BASE}}": base, "{{STYLE}}": self.style,
+            "{{TITLE}}": esc(LANGS["en"]["lost_title"]) + " - relevio", "{{BASE}}": base, "{{STYLE}}": self.style, "{{THEME}}": THEME, "{{LOGO}}": self.logo,
             "{{SECTIONS}}": "\n".join(
                 '<section lang="{0}"><h1>{1}</h1><p>{2}</p><div class="cta"><a class="btn primary" href="{3}">{4}</a>'
                 '<a class="btn" href="{3}{5}">{6}</a></div></section>'.format(

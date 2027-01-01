@@ -1,5 +1,5 @@
-<!-- Translated from README.md 0c2fbbf522e2. If they differ, the English one is right. -->
-# relevio
+<!-- Translated from README.md e64bfb12e692. If they differ, the English one is right. -->
+# <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Memória compartilhada para o Claude Code.** No fim de cada sessão, o agente escreve o que foi
 feito, o que falta e por quê, no seu repositório. A próxima sessão parte dali: a sua, a de alguém da sua

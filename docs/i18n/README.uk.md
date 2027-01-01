@@ -1,5 +1,5 @@
-<!-- Translated from README.md 0c2fbbf522e2. If they differ, the English one is right. -->
-# relevio
+<!-- Translated from README.md e64bfb12e692. If they differ, the English one is right. -->
+# <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Спільна пам'ять для Claude Code.** Наприкінці кожної сесії агент записує у вашому репозиторії,
 що зроблено, що залишилося і чому. Наступна сесія починає з цього місця: ваша, колеги по команді

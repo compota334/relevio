@@ -1,5 +1,5 @@
-<!-- Translated from README.md 0c2fbbf522e2. If they differ, the English one is right. -->
-# relevio
+<!-- Translated from README.md e64bfb12e692. If they differ, the English one is right. -->
+# <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Memoria compartida para Claude Code.** Al final de cada sesión, el agente escribe en tu repo
 qué se hizo, qué falta y por qué. La siguiente parte de ahí: la tuya, la de alguien de tu

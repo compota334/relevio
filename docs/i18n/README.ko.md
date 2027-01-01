@@ -1,5 +1,5 @@
-<!-- Translated from README.md 0c2fbbf522e2. If they differ, the English one is right. -->
-# relevio
+<!-- Translated from README.md e64bfb12e692. If they differ, the English one is right. -->
+# <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Claude Code를 위한 공유 메모리.** 세션이 끝날 때마다 에이전트가 무엇을 끝냈고, 무엇이
 남았고, 왜 그런지를 저장소 안에 적어 둡니다. 다음 세션은 거기서부터 시작합니다. 내 세션이든,

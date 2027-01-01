@@ -14,6 +14,7 @@ line per topic, "<topic>: ok" or "<topic>: <what is wrong>":
   search     titles, hreflang, Open Graph, structured data, sitemap, IndexNow
   agents     llms.txt, llms-full.txt and the Markdown of each page
   lost       404.html
+  theme      the colors and the logo are relevio's, and a button changes to light
 """
 import collections
 import html.parser
@@ -27,7 +28,7 @@ REPO, SITE, INDEXNOW = sys.argv[1:4]
 BASE = "https://compota334.github.io/relevio/"
 BLOB = "https://github.com/compota334/relevio/blob/main/"
 VERSION = json.loads(open(os.path.join(sys.argv[1], ".claude-plugin", "plugin.json"), encoding="utf-8").read())["version"]
-TOPICS = ("pages", "selector", "links", "words", "search", "agents", "lost")
+TOPICS = ("pages", "selector", "links", "words", "search", "agents", "lost", "theme")
 bad = {t: [] for t in TOPICS}
 
 
@@ -86,6 +87,12 @@ class Page(html.parser.HTMLParser):
         if tag == "h1": self.h1.append("")
         if tag == "time": self.text.append(a["datetime"])
 
+    def handle_startendtag(self, tag, attrs):
+        # Of a drawing: it closes itself, and nothing else with it.
+        was = len(self.open)
+        self.handle_starttag(tag, attrs)
+        del self.open[was:]
+
     def handle_endtag(self, tag):
         while self.open and self.open.pop()[0] != tag:
             pass
@@ -134,6 +141,15 @@ def dead(url):
 def dead_links(md):
     return [u for u in re.findall(r"\]\(([^)\s]+)\)", re.sub(r"(?ms)^ *```.*?^ *```", "", md)) if not u.startswith("https://") or dead(u)]
 
+
+LOGO = re.search(r' d="[^"]+"', read(REPO, "docs", "assets", "logo-dark.svg")).group(0)
+# What the program draws with (panelTheme in panel.go, in its order) is what the site has.
+NAMES = ("bg", "panel", "line", "text", "muted", "accent", "on-accent", "tag", "on-tag")
+style = read(REPO, "site", "style.css")
+for name, rule in (("dark", ":root{"), ("light", ":root[data-theme=light]{")):
+    ours = re.findall(r"#[0-9A-F]{6}", re.search(name + r"Theme += panelTheme\{(.*)\}", read(REPO, "internal", "handoff", "panel.go")).group(1))
+    css = dict(re.findall(r"--([\w-]+):(#\w+)", style.split(rule, 1)[1].split("}", 1)[0]))
+    if ours != [css.get(n) for n in NAMES]: bad["theme"].append("the %s colors are not the ones of panel.go" % name)
 
 pages = {}
 for lang in LANGS:
@@ -188,6 +204,10 @@ for name, (lang, path, page) in pages.items():
     raw = read(SITE, name, "index.html")
     if raw.count('class="copy"') != raw.count('data-copied="%s" data-failed="%s">%s</button>' % (ui["copied"], ui["copy_failed"], ui["copy"])) or not path and 'class="copy"' not in raw:
         say("words", "a copy button is not in the language")
+
+    if raw.count('data-light="%s" data-dark="%s" hidden></button>' % (ui["theme_light"], ui["theme_dark"])) != 1: say("theme", "no button for it in the language")
+    if raw.find("relevio-theme") not in range(raw.find("<style>")): say("theme", "what the reader chose comes after the styles, and the page flashes")
+    if LOGO not in raw: say("theme", "the menu does not have the logo")
 
     m = {k: v[0] for k, v in page.meta.items()}
     for what, value in (("title", page.title), ("description", m.get("description"))):
@@ -279,6 +299,8 @@ else:
     want = ["/relevio/" + home(one) + p for one in LANGS for p in ("", "articles/")]
     if [h for h, _ in lost.links] != want or any(not x.startswith("/relevio/") for x in lost.loaded): bad["lost"].append("its links do not start at /relevio/")
     if "/relevio/site.js" not in lost.loaded: bad["lost"].append("without site.js it shows every language at once")
+
+if LOGO not in read(SITE, "404.html") or "relevio-theme" not in read(SITE, "404.html"): bad["theme"].append("404.html has no logo, or forgets what the reader chose")
 
 sys.stdout.reconfigure(encoding="utf-8")  # Windows has its own, without these alphabets
 for t in TOPICS:

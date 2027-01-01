@@ -1,4 +1,4 @@
-# relevio
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg"><img src="docs/assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Shared memory for Claude Code.** At the end of each session, the agent writes down what was
 done, what is pending and why, in your repo. The next one starts from there: yours, a

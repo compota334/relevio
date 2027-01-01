@@ -1765,7 +1765,7 @@ PY
   # Every page in every language, as a browser, a search engine and an AI
   # agent read it: tests/check_site.py says what each topic covers.
   msg="$(python3 -I "$REPO/tests/check_site.py" "$REPO" "$out/site" "$out/indexnow.json" 2>&1)"
-  for t in pages selector links words search agents lost; do
+  for t in pages selector links words search agents lost theme; do
     check "site: $t" "$(printf '%s\n' "$msg" | grep "^$t: " || printf '%s' "$msg" | tail -1)" "$t: ok"
   done
   check "translations: they are up to date and keep the code, the links and the structure" \

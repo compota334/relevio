@@ -1,7 +1,7 @@
-:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--line:#30363d;--text:#e6edf3;--soft:#c9d1d9;--muted:#9198a1;--green:#3fb950;--on-green:#04260f;--link:#58a6ff;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Helvetica,Arial,sans-serif}
-@media (prefers-color-scheme:light){
-:root{color-scheme:light;--bg:#fff;--panel:#f6f8fa;--line:#d1d9e0;--text:#1f2328;--soft:#32383f;--muted:#59636e;--green:#1a7f37;--on-green:#fff;--link:#0969da}
-}
+/* relevio's colors: internal/handoff/panel.go has them, and tests/check_site.py compares. Dark for everybody, and light for
+   who chose it with the button of the menu. */
+:root{color-scheme:dark;--bg:#15130F;--panel:#24211A;--line:#3B3527;--text:#F3EDE2;--muted:#A39C8C;--accent:#F59E0B;--on-accent:#2A1A00;--tag:#3B3527;--on-tag:#FCD98A;--link:var(--accent);--soft:color-mix(in srgb,var(--text) 86%,var(--bg));--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Helvetica,Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light;--bg:#FAF7F2;--panel:#FFFFFF;--line:#E5DFD4;--text:#141414;--muted:#6B655B;--accent:#E8590C;--on-accent:#1F0D04;--tag:#FFE8D6;--on-tag:#7A2E05;--link:var(--on-tag)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:16px}
@@ -13,7 +13,7 @@ body{margin:0;background:var(--bg);color:var(--soft);font:17px/1.65 var(--sans);
 body:lang(zh-Hans),body:lang(ja){line-height:1.85;line-break:strict;text-autospace:normal}
 body:lang(ko){line-height:1.75;word-break:keep-all}
 a[lang]{font-family:var(--sans)}
-main,nav.top,footer{max-width:760px;margin:0 auto;padding-inline:20px}
+main,nav.top,.alone,footer{max-width:760px;margin:0 auto;padding-inline:20px}
 main{padding-block:44px 40px}
 main:focus{outline:0}
 p,li{text-wrap:pretty}
@@ -38,8 +38,13 @@ nav.top{position:relative;padding-top:14px;display:flex;flex-wrap:wrap;align-ite
 nav.top a,.langs summary{padding:6px 0;color:var(--muted);text-decoration:none}
 nav.top a:hover,.langs summary:hover,nav.top [aria-current]{color:var(--text)}
 nav.top a:hover{text-decoration:underline}
-nav.top .home{color:var(--text);font-size:19px;font-weight:700;margin-right:auto}
-nav.top .home span{color:var(--green)}
+nav.top .home{color:var(--text);margin-right:auto}
+.alone{padding-top:20px}
+:is(.home,.alone) svg{display:block;height:26px;width:auto}
+.theme{padding:6px 0;background:none;border:0;color:var(--muted);font:inherit;cursor:pointer}
+.theme:hover{color:var(--text)}
+.theme::before{content:"";display:block;width:15px;height:15px;border:1.5px solid;border-radius:50%;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.set{display:flex;align-items:center;gap:16px}
 .langs summary{cursor:pointer;list-style:none}
 .langs summary::before{content:"\1F310\FE0E\A0"}
 .langs summary::after{content:"\A0\25BE"}
@@ -48,13 +53,13 @@ nav.top .home span{color:var(--green)}
 .langs div a{display:block;padding:8px 16px}
 .langs div [aria-current]{font-weight:600}
 
-.kicker{margin:0 0 12px;color:var(--green);font-size:15px;font-weight:600}
+.kicker{margin:0 0 12px;color:var(--link);font-size:15px;font-weight:600}
 .lead{font-size:clamp(18px,2.4vw,21px);line-height:1.6;margin:18px 0 0}
 .lead:lang(zh-Hans),.lead:lang(ja){line-height:1.8}
 .lead strong{color:var(--text)}
 .cta{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 0}
 .btn{display:inline-block;padding:10px 18px;border-radius:8px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600}
-.btn.primary{background:var(--green);border-color:var(--green);color:var(--on-green)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn:hover{border-color:var(--muted)}
 .demo{margin:40px 0 0}
 .demo video{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
@@ -125,8 +130,11 @@ footer a{color:inherit}
 .toc a{color:var(--muted);text-decoration:none}
 .toc a:hover{color:var(--text);text-decoration:underline}
 }
+@media (min-width:641px){
+nav.top{justify-content:flex-end}
+}
 @media (max-width:640px){
-main,nav.top,footer{padding-inline:16px}
+main,nav.top,.alone,footer{padding-inline:16px}
 main{padding-top:32px}
 nav.top{gap:0 16px}
 .langs div{right:16px}
