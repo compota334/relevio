@@ -88,8 +88,34 @@ type panelView struct {
 	Sections []panelSection `json:"sections"`
 }
 
+// panelTheme is relevio's colors, here and nowhere else: the pane beside the chat gets them with the data, and the
+// guide for drawing in the chat is filled from them.
+type panelTheme struct {
+	Ground   string `json:"ground"`
+	Raised   string `json:"raised"`
+	Line     string `json:"line"`
+	Text     string `json:"text"`
+	Soft     string `json:"soft"`
+	Accent   string `json:"accent"`
+	OnAccent string `json:"onAccent"`
+	Tag      string `json:"tag"`
+	OnTag    string `json:"onTag"`
+}
+
+var (
+	darkTheme  = panelTheme{"#15130F", "#24211A", "#3B3527", "#F3EDE2", "#A39C8C", "#F59E0B", "#2A1A00", "#3B3527", "#FCD98A"}
+	lightTheme = panelTheme{"#FAF7F2", "#FFFFFF", "#E5DFD4", "#141414", "#6B655B", "#E8590C", "#FFF4EC", "#FFE8D6", "#7A2E05"}
+)
+
+// line is the theme as the guide gives it.
+func (t panelTheme) line() string {
+	return fmt.Sprintf("ground %s   raised %s   line %s   text %s   soft text %s   accent %s\n                       text on accent %s   tag ground %s with text %s",
+		t.Ground, t.Raised, t.Line, t.Text, t.Soft, t.Accent, t.OnAccent, t.Tag, t.OnTag)
+}
+
 type panel struct {
 	Views []panelView `json:"views"`
+	Theme panelTheme  `json:"theme"`
 	Age   string      `json:"age"`
 	More  string      `json:"seeMore"` // with %d
 	Less  string      `json:"seeLess"`
@@ -117,7 +143,7 @@ func runPanel(out *bufio.Writer, args []string) error {
 		return errHelp
 	}
 	if do == "draw" {
-		out.WriteString(text("panel-draw.txt"))
+		out.WriteString(strings.NewReplacer("{dark}", darkTheme.line(), "{light}", lightTheme.line()).Replace(text("panel-draw.txt")))
 		return nil
 	}
 	r, err := openRepo()
@@ -163,25 +189,9 @@ func runPanel(out *bufio.Writer, args []string) error {
 	return nil
 }
 
-// readKept reads a file of relevio's folder inside git's. A link there was put by
-// somebody else: one to a device would never end.
-func readKept(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	switch {
-	case err != nil:
-		return nil, reason(err)
-	case !info.Mode().IsRegular():
-		return nil, errors.New("it is a link or a device, and not a file")
-	case info.Size() > biggest:
-		return nil, errors.New("it is too big")
-	}
-	b, err := os.ReadFile(path)
-	return b, reason(err)
-}
-
 // readPanel is what the agent wrote and when, or relevio's own panel.
 func readPanel(file string) (content string, written time.Time, err error) {
-	b, err := readKept(file)
+	b, err := readPlain(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return panelDefault(computerLanguage()), time.Time{}, nil
 	}
@@ -474,19 +484,20 @@ func (r *repo) buildPanel(content string, written time.Time) (*panel, error) {
 		}
 	}
 	// What waits for the user goes first, wherever the file has it.
-	slices.SortStableFunc(now.Sections, func(a, b panelSection) int {
-		return map[bool]int{true: 0, false: 1}[asks(a)] - map[bool]int{true: 0, false: 1}[asks(b)]
-	})
+	rank := func(s panelSection) int {
+		if asks(s) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(now.Sections, func(a, b panelSection) int { return rank(a) - rank(b) })
 	have, err := r.whatIsOn(in)
 	if err != nil {
 		return nil, err
 	}
-	p := &panel{Views: []panelView{now, have, whatIsNew(in)}, Age: in.say("measured now"), More: in.say("See %d more"), Less: in.say("See less")}
-	if !written.IsZero() {
-		p.Age += " · " + in.say("notes from %s ago", in.age(time.Since(written)))
-		if time.Since(written) < time.Minute {
-			p.Age = in.say("measured now")
-		}
+	p := &panel{Views: []panelView{now, have, whatIsNew(in)}, Theme: darkTheme, Age: in.say("measured now"), More: in.say("See %d more"), Less: in.say("See less")}
+	if old := time.Since(written); !written.IsZero() && old >= time.Minute {
+		p.Age += " · " + in.say("notes from %s ago", in.age(old))
 	}
 	return p, nil
 }

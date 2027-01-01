@@ -13,7 +13,8 @@ export type Piece = {
 }
 export type Section = { title: string; pieces: Piece[] }
 export type View = { title: string; waiting: number; sections: Section[] }
-export type Panel = { views: View[]; age: string; seeMore: string; seeLess: string }
+export type Theme = { ground: string; raised: string; line: string; text: string; soft: string; accent: string; onAccent: string; tag: string; onTag: string }
+export type Panel = { views: View[]; theme: Theme; age: string; seeMore: string; seeLess: string }
 
 export type Shown = { panel: Panel | null; problem: string }
 

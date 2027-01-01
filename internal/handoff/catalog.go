@@ -122,7 +122,13 @@ func (r *repo) readOwn(path string) ([]byte, error) {
 	if err := r.ownFolder(filepath.ToSlash(filepath.Dir(path))); err != nil {
 		return nil, err
 	}
-	info, err := os.Lstat(r.file(path))
+	return readPlain(r.file(path))
+}
+
+// readPlain reads a file that somebody else may have put there, by its whole path: never
+// through a link, which can lead to a secret or to a device that never ends.
+func readPlain(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
 	switch {
 	case err != nil:
 		return nil, reason(err)
@@ -131,7 +137,7 @@ func (r *repo) readOwn(path string) ([]byte, error) {
 	case info.Size() > biggest:
 		return nil, errors.New("it is too big")
 	}
-	b, err := os.ReadFile(r.file(path))
+	b, err := os.ReadFile(path)
 	return b, reason(err)
 }
 

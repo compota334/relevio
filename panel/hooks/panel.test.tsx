@@ -16,6 +16,7 @@ const some: Panel = {
     },
     { title: 'What is on', waiting: 0, sections: [{ title: 'Here', pieces: [{ kind: 'tree', more: '2 more', items: [{ state: 'done', label: 'copy', detail: 'on', depth: 0 }, { state: 'active', label: 'x', detail: '', depth: 1 }] }] }] },
   ],
+  theme: { ground: '#000', raised: '#111', line: '#222', text: '#fff', soft: '#999', accent: '#f90', onAccent: '#210', tag: '#333', onTag: '#fc8' },
   age: 'measured now', seeMore: 'See %d more', seeLess: 'See less',
 }
 const pane = (surface: 'terminal' | 'desktop' | 'vscode' | 'mobile', bodyRows: number) => ({

@@ -9,10 +9,8 @@ card is taken in at a glance. For the board, read the data from "relevio-panel.s
 lines are broken to fit a box: each section keeps its title and its place, and what waits for the user goes first.
 
 THE THEME, the same for every card, so that relevio looks like one thing
-  dark, the default    ground #15130F   raised #24211A   line #3B3527   text #F3EDE2   soft text #A39C8C   accent #F59E0B
-                       text on accent #2A1A00   tag ground #3B3527 with text #FCD98A
-  light                ground #FAF7F2   raised #FFFFFF   line #E5DFD4   text #141414   soft text #6B655B   accent #E8590C
-                       text on accent #FFF4EC   tag ground #FFE8D6 with text #7A2E05
+  dark, the default    {dark}
+  light                {light}
   Draw dark. Draw light only when the user asked for it.
   - The card paints its own ground, with rounded corners: it never depends on the color of the chat around it.
   - The card takes all the width the chat gives it: no width of its own and no greatest width, which leave an empty

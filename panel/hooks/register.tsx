@@ -15,6 +15,7 @@ const BAR = 12 // cells of a progress bar
 const ROOM = 1000
 const VIEW_KEYS = 'abcdefgh' // one letter for each view
 const MORE_KEY = 'm'
+const FOLDED = 2 // sections of a small panel until the person asks for all
 const nothing: Shown = { panel: null, problem: '' }
 const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-1' })
 const view = atom({ plugin: 'relevio-panel', key: 'view' } as const, 0, { shape: 'view-1' })
@@ -22,16 +23,13 @@ const full = atom({ plugin: 'relevio-panel', key: 'full' } as const, false, { sh
 const isWanted = atom({ plugin: 'relevio-panel', key: 'isWanted' } as const, false, { shape: 'wanted-1' })
 
 const SIGN: Record<State, string> = { done: '✓', active: '●', blocked: '!', todo: '○' }
-// relevio's dark theme, as "relevio-panel.sh draw" gives it. The accent is for what waits for the person and for
-// the answer that is recommended; what is painted carries its ground and its letter, so any terminal shows it.
-const ACCENT = '#F59E0B'
-const ON_ACCENT = '#2A1A00'
-const TAG = '#3B3527'
-const ON_TAG = '#FCD98A'
-const COLOR = { done: 'text', active: ACCENT, blocked: 'error', todo: 'inactive' } as const
+// The colors come with the data (panel.theme): relevio's program owns them. The accent is for what waits for the
+// person and for the answer that is recommended; what is painted carries its ground and its letter, so any terminal
+// shows it.
 
 // Where relevio is: where its session start wrote down, inside .git, which no branch can
 // change; else in the project.
+let found = '' // relevio's script, once it was found: each look would ask git and the disk for it again
 async function script($: EngineInterface, root: string): Promise<string> {
   const git = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root })
   if (git.exitCode !== 0) throw new Error('This folder is not inside a git repository, and relevio works in one.')
@@ -47,11 +45,15 @@ async function script($: EngineInterface, root: string): Promise<string> {
 
 async function ask($: EngineInterface, ...args: string[]): Promise<string> {
   const root = await $.session.root()
-  const ran = await $.process.run(['bash', await script($, root), ...args], {
+  found ||= await script($, root)
+  const ran = await $.process.run(['bash', found, ...args], {
     cwd: root,
     env: { CLAUDE_CODE_SESSION_ID: await $.session.id() },
   })
-  if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `relevio-panel.sh ended with ${ran.exitCode}`)
+  if (ran.exitCode !== 0) {
+    found = '' // it may have moved: an update, or another session's install
+    throw new Error(ran.stderr.trim() || `relevio-panel.sh ended with ${ran.exitCode}`)
+  }
   return ran.stdout
 }
 
@@ -139,22 +141,29 @@ export const register: Register = on => {
     const current = panel.views[at]!
     const columns = e.props.bodyColumns - 4 // a card's border and its padding
     const isSmall = e.props.placement === 'widget' || e.props.scroll.bodyRows < SMALL
-    const isShort = isSmall && at === 0 && !(await read($, full))
-    const sections = isShort ? current.sections.slice(0, 2) : current.sections
+    const canFold = isSmall && at === 0 && current.sections.length > FOLDED
+    const isShort = canFold && !(await read($, full))
+    const sections = isShort ? current.sections.slice(0, FOLDED) : current.sections
     const hidden = current.sections.length - sections.length
+    const { accent, onAccent, tag, onTag } = panel.theme
+    const color = { done: 'text', active: accent, blocked: 'error', todo: 'inactive' } as const
 
     const isTerminal = e.surface === 'terminal'
     // A filled chip on the terminal; elsewhere the surface's own button.
     const look = (isMain: boolean) => (isTerminal ? { plain: true as const } : { variant: isMain ? ('primary' as const) : ('secondary' as const) })
     // Where the layout takes no clicks, a key presses the button: it is written before the label, on the terminal.
     let digit = 0
-    const chip = (label: string, isMain: boolean, key = '') =>
-      isTerminal ? (
-        <Text backgroundColor={isMain ? ACCENT : TAG} color={isMain ? ON_ACCENT : ON_TAG} weight="semibold">{key === '' ? ` ${label} ` : ` ${key} ${label} `}</Text>
-      ) : (
-        label
+    const chip = (label: string, how: 'main' | 'tag' | 'dim', key = '') => {
+      if (!isTerminal) return label
+      const words = key === '' ? ` ${label} ` : ` ${key} ${label} `
+      if (how === 'dim') return <Text dimColor>{words}</Text>
+      return (
+        <Text backgroundColor={how === 'main' ? accent : tag} color={how === 'main' ? onAccent : onTag} weight="semibold">
+          {words}
+        </Text>
       )
-    const mark = (one: Item) => <Text color={COLOR[one.state]}>{SIGN[one.state]}</Text>
+    }
+    const mark = (one: Item) => <Text color={color[one.state]}>{SIGN[one.state]}</Text>
     const name = (one: Item) => (
       <Text dimColor={one.state === 'todo'} weight={one.state === 'active' ? 'semibold' : 'regular'} wrap="truncate-end">
         {one.label}
@@ -184,7 +193,7 @@ export const register: Register = on => {
                           {...(hotkey ? { hotkey } : {})}
                           onPress={() => answer($, `${question.text} ${one}`)}
                         >
-                          {chip(one, i === 0, hotkey)}
+                          {chip(one, i === 0 ? 'main' : 'tag', hotkey)}
                         </Button>
                       )
                     })}
@@ -248,7 +257,7 @@ export const register: Register = on => {
                   <Box flexDirection="row" columnGap={1}>
                     <Text>{bar.label}</Text>
                     <Box flexDirection="row">
-                      <Text color={bar.value >= bar.max ? 'text' : ACCENT}>{'▰'.repeat(filled)}</Text>
+                      <Text color={bar.value >= bar.max ? 'text' : accent}>{'▰'.repeat(filled)}</Text>
                       <Text dimColor>{'▱'.repeat(BAR - filled)}</Text>
                     </Box>
                     <Text dimColor>{`${bar.value}/${bar.max}`}</Text>
@@ -265,7 +274,7 @@ export const register: Register = on => {
         {isTerminal && (
           <Box flexDirection="row">
             <Text>●━━</Text>
-            <Text color={ACCENT}>▶● </Text>
+            <Text color={accent}>▶● </Text>
             <Text weight="semibold">relevio</Text>
           </Box>
         )}
@@ -275,22 +284,17 @@ export const register: Register = on => {
             const hotkey = VIEW_KEYS[n]
             return (
               <Button key={`view-${n}`} {...look(n === at)} {...(hotkey ? { hotkey } : {})} onPress={() => update($, view, () => n)}>
-                {n === at ? chip(label, true, hotkey) : isTerminal ? <Text dimColor>{hotkey ? ` ${hotkey} ${label} ` : ` ${label} `}</Text> : label}
+                {chip(label, n === at ? 'main' : 'dim', hotkey)}
               </Button>
             )
           })}
         </Box>
         {sections.map((section, s) => {
           const isTheirs = section.pieces.some(one => one.kind === 'questions')
-          const color = isTheirs ? ACCENT : TAG
-          const title = isTerminal ? (
-            <Text backgroundColor={color} color={isTheirs ? ON_ACCENT : ON_TAG} weight="semibold">{` ${section.title} `}</Text>
-          ) : (
-            <Text color={isTheirs ? ACCENT : 'inactive'}>{section.title}</Text>
-          )
+          const title = isTerminal ? chip(section.title, isTheirs ? 'main' : 'tag') : <Text color={isTheirs ? accent : 'inactive'}>{section.title}</Text>
           return (
             <Box flexDirection="column">
-              <Box flexDirection="column" borderStyle="round" borderColor={color} paddingX={1}>
+              <Box flexDirection="column" borderStyle="round" borderColor={isTheirs ? accent : tag} paddingX={1}>
                 {!isTerminal && title}
                 {section.pieces.map((one, p) => draw(one, `${at}-${s}-${p}`))}
               </Box>
@@ -305,9 +309,9 @@ export const register: Register = on => {
         })}
         <Box flexDirection="row" columnGap={1}>
           <Text dimColor>{` ${panel.age}`}</Text>
-          {(hidden > 0 || (isSmall && at === 0 && !isShort)) && (
+          {canFold && (
             <Button key="full" {...look(false)} hotkey={MORE_KEY} onPress={() => update($, full, was => !was)}>
-              {chip(isShort ? panel.seeMore.replace('%d', String(hidden)) : panel.seeLess, false, MORE_KEY)}
+              {chip(isShort ? panel.seeMore.replace('%d', String(hidden)) : panel.seeLess, 'tag', MORE_KEY)}
             </Button>
           )}
         </Box>
