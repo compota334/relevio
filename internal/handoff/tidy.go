@@ -177,14 +177,20 @@ func whereabouts(transcript string) []string {
 }
 
 // onlyIn is what a folder of the project has and would be lost with it: what is not
-// committed, and what git ignores and is not the same in the main folder. A folder that
+// committed or is on no branch, and what git ignores and is not the same in the main folder. A folder that
 // cannot be read whole is never taken for one that loses nothing.
 func onlyIn(dir, home string) []string {
-	out, err := base.GitBytes(dir, nil, "status", "--porcelain=v1", "--ignored", "-z")
+	out, err := base.GitBytes(dir, nil, "status", "--porcelain=v1", "--untracked-files=normal", "--ignored", "-z")
 	if err != nil {
 		return []string{"(git could not read it)"}
 	}
 	var only []string
+	// A folder on no branch is the only one that names its commits.
+	if alone, err := base.Git(dir, "rev-list", "-1", "HEAD", "--not", "--branches", "--remotes", "--tags"); err != nil {
+		return []string{"(git could not read its commits)"}
+	} else if alone != "" {
+		only = append(only, "(commits that are on no branch)")
+	}
 	look := comparison{files: compareFiles, bytes: compareBytes}
 	for _, c := range parseStatus(string(out)) {
 		path := filepath.FromSlash(strings.TrimSuffix(c.path, "/"))

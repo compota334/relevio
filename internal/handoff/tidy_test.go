@@ -65,6 +65,15 @@ func TestOnlyInNamesWhatWouldBeLost(t *testing.T) {
 	if want := []string{".env", ".gitignore", "note.txt", "out/"}; !slices.Equal(got, want) {
 		t.Errorf("a folder and a file that differ: got %q, want %q", got, want)
 	}
+	// What a setting of git hides, and a commit that only this folder names.
+	git(home, "config", "status.showUntrackedFiles", "no")
+	git(other, "switch", "-q", "--detach")
+	git(other, "commit", "-q", "--allow-empty", "-m", "alone")
+	got = onlyIn(other, home)
+	slices.Sort(got)
+	if want := []string{"(commits that are on no branch)", ".env", ".gitignore", "note.txt", "out/"}; !slices.Equal(got, want) {
+		t.Errorf("hidden files and lost commits: got %q, want %q", got, want)
+	}
 	few := comparison{files: 1, bytes: 1 << 20}
 	if few.isCopy(filepath.Join(other, "deps"), filepath.Join(home, "deps")) {
 		t.Error("what was not looked at whole passed for a copy")
