@@ -110,11 +110,15 @@ func runPanel(out *bufio.Writer, args []string) error {
 	if len(args) > 0 {
 		do = args[0]
 	}
-	if len(args) > 1 || !slices.Contains([]string{"show", "--json", "guide", "set", "reset", "-h", "--help"}, do) {
-		return base.Failf("unknown argument: %s (usage: relevio-panel.sh [--json|guide|set|reset])", base.Printable(args[len(args)-1]))
+	if len(args) > 1 || !slices.Contains([]string{"show", "--json", "guide", "draw", "set", "reset", "-h", "--help"}, do) {
+		return base.Failf("unknown argument: %s (usage: relevio-panel.sh [--json|guide|draw|set|reset])", base.Printable(args[len(args)-1]))
 	}
 	if do == "-h" || do == "--help" {
 		return errHelp
+	}
+	if do == "draw" {
+		out.WriteString(text("panel-draw.txt"))
+		return nil
 	}
 	r, err := openRepo()
 	if err != nil {
