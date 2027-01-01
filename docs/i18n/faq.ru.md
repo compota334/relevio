@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md daa0c4ee1834. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md df1a12b7a7e2. If they differ, the English one is right. -->
 # Часто задаваемые вопросы
 
 Часть документации [relevio](README.ru.md). Сайт берёт эту страницу как есть.
@@ -32,8 +32,8 @@ Google Drive, Dropbox, Backblaze B2 или S3: через папку, котор
 
 В Claude Code есть три автоматических сжатия: `autoCompactEnabled` (когда окно
 заполняется), `precomputeCompactionEnabled` и `idleCompaction` (когда длинный
-разговор простаивает около часа). Чтобы их отключить, задайте всем трём
-значение `false` в настройках; relevio сделает это за вас, если вы согласны
+разговор простаивает около часа). Чтобы отключить все три, задайте первой
+значение `false` в настройках; relevio задаст все три за вас, если вы согласны
 ([подробнее](../reference.md#claude-codes-settings-only-if-you-say-yes)).
 Без сжатия старый разговор сохраняет все детали, и его можно открыть снова
 через несколько недель. Если сжатие включено

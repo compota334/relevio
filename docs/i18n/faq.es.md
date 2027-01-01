@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md daa0c4ee1834. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md df1a12b7a7e2. If they differ, the English one is right. -->
 # Preguntas frecuentes sobre relevio
 
 Parte de la documentación de [relevio](README.es.md). El sitio web usa esta página tal como está.
@@ -32,8 +32,8 @@ con un solo comando, y `claude --resume` la abre otra vez. Es opcional y está d
 
 Claude Code tiene tres compactaciones automáticas: `autoCompactEnabled` (cuando se llena
 la ventana), `precomputeCompactionEnabled` e `idleCompaction` (una conversación larga que
-queda inactiva cerca de una hora). Si pones las tres en `false` en tu configuración, se
-desactivan; relevio lo hace por ti si le dices que sí
+queda inactiva cerca de una hora). Si pones la primera en `false` en tu configuración, se
+desactivan las tres; relevio pone las tres por ti si le dices que sí
 ([detalles](../reference.md#claude-codes-settings-only-if-you-say-yes)).
 Con la compactación desactivada, una conversación vieja conserva todo su detalle y se puede
 reabrir semanas después. Con la compactación activada (desde

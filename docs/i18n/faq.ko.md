@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md daa0c4ee1834. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md df1a12b7a7e2. If they differ, the English one is right. -->
 # 자주 묻는 질문
 
 [relevio](README.ko.md) 문서의 일부입니다. 웹사이트는 이 페이지를 그대로 가져다 씁니다.
@@ -30,7 +30,7 @@ relevio를 쓴다면 "암호화 사본 설정해 줘"라고 말하세요. 이미
 
 Claude Code에는 자동 압축이 세 가지 있습니다. `autoCompactEnabled`(윈도우가 가득 찰 때),
 `precomputeCompactionEnabled`, 그리고 `idleCompaction`(긴 대화를 한 시간쯤 방치했을
-때)입니다. 설정에서 셋 다 `false`로 바꾸면 꺼집니다. 동의하면 relevio가 대신 설정해 줍니다
+때)입니다. 설정에서 첫 번째를 `false`로 바꾸면 셋 다 꺼집니다. 동의하면 relevio가 셋 다 대신 설정해 줍니다
 ([자세히](../reference.md#claude-codes-settings-only-if-you-say-yes)).
 압축을 꺼 두면 오래된 대화도 세부 내용이 그대로 남아, 몇 주 뒤에도 다시 열 수 있습니다.
 압축이 켜져 있으면(Claude Code v2.1.334부터는 대부분의 1M 모델에서

@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md daa0c4ee1834. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md df1a12b7a7e2. If they differ, the English one is right. -->
 # よくある質問
 
 このページは[relevio](README.ja.md)のドキュメントの一部です。Webサイトにもこの内容がそのまま使われます。
@@ -15,7 +15,7 @@ relevioを使っているなら、「暗号化コピーを設定して」と言�
 
 ### Claude Codeの自動コンパクト（auto-compact）をオフにするには？
 
-Claude Codeの自動コンパクトは3種類あります。`autoCompactEnabled`（ウィンドウがいっぱいになったとき）、`precomputeCompactionEnabled`、`idleCompaction`（長い会話を1時間ほど放置したとき）です。設定で3つとも`false`にするとオフになります。relevioは、あなたが同意すればこれを代わりに設定します（[詳細](../reference.md#claude-codes-settings-only-if-you-say-yes)）。コンパクトをオフにしておけば、古い会話も細部まですべて残り、数週間後でも開き直せます。コンパクトがオンの場合（Claude Code v2.1.334以降、ほとんどの1Mモデルでは400Kトークン付近で要約されます）、relevioは要約より先に届くように警告を早めます（[詳細](../reference.md#when-summaries-are-on)）。
+Claude Codeの自動コンパクトは3種類あります。`autoCompactEnabled`（ウィンドウがいっぱいになったとき）、`precomputeCompactionEnabled`、`idleCompaction`（長い会話を1時間ほど放置したとき）です。設定で1つ目を`false`にすると、3つともオフになります。relevioは、あなたが同意すれば3つとも代わりに設定します（[詳細](../reference.md#claude-codes-settings-only-if-you-say-yes)）。コンパクトをオフにしておけば、古い会話も細部まですべて残り、数週間後でも開き直せます。コンパクトがオンの場合（Claude Code v2.1.334以降、ほとんどの1Mモデルでは400Kトークン付近で要約されます）、relevioは要約より先に届くように警告を早めます（[詳細](../reference.md#when-summaries-are-on)）。
 
 ### コンテキストウィンドウがいっぱいになるとどうなりますか？
 

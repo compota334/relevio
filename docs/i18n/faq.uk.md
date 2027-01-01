@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md daa0c4ee1834. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md df1a12b7a7e2. If they differ, the English one is right. -->
 # Поширені запитання
 
 Частина документації [relevio](README.uk.md). Сайт бере цю сторінку як є.
@@ -32,8 +32,8 @@ Drive, Dropbox, Backblaze B2 або S3: через папку, яку один �
 
 Claude Code має три автоматичні стиснення: `autoCompactEnabled` (коли вікно
 заповнюється), `precomputeCompactionEnabled` та `idleCompaction` (коли довга
-розмова простоює близько години). Щоб їх вимкнути, задайте всім трьом значення
-`false` у налаштуваннях; relevio зробить це за вас, якщо ви згодні
+розмова простоює близько години). Щоб вимкнути всі три, задайте першій значення
+`false` у налаштуваннях; relevio задасть усі три за вас, якщо ви згодні
 ([докладніше](../reference.md#claude-codes-settings-only-if-you-say-yes)).
 Без стиснення стара розмова зберігає всі подробиці, і її можна знову відкрити
 за кілька тижнів. Якщо стиснення ввімкнене (починаючи

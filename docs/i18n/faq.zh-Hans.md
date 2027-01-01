@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md daa0c4ee1834. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md df1a12b7a7e2. If they differ, the English one is right. -->
 # 常见问题解答
 
 本页是 [relevio](README.zh-Hans.md) 文档的一部分，网站直接使用这一页的内容。
@@ -15,7 +15,7 @@ Claude Code 会删除所有早于 `cleanupPeriodDays` 的对话，默认是 30 �
 
 ### 怎么关闭 Claude Code 的自动压缩（auto-compact）？
 
-Claude Code 有三种自动压缩：`autoCompactEnabled`（窗口写满时）、`precomputeCompactionEnabled` 和 `idleCompaction`（较长的对话闲置约一小时后）。在设置里把这三项都设为 `false` 就能关闭；你同意后，relevio 会替你设置好（[详情](../reference.md#claude-codes-settings-only-if-you-say-yes)）。关闭压缩后，旧对话会保留全部细节，几周后仍然可以重新打开。如果压缩是打开的（从 Claude Code v2.1.334 起，在多数 1M 模型上会在接近 400K token 时生成摘要），relevio 会把自己的提醒提前到摘要发生之前（[详情](../reference.md#when-summaries-are-on)）。
+Claude Code 有三种自动压缩：`autoCompactEnabled`（窗口写满时）、`precomputeCompactionEnabled` 和 `idleCompaction`（较长的对话闲置约一小时后）。在设置里把第一项设为 `false`，三种就都会关闭；你同意后，relevio 会替你把三项都设置好（[详情](../reference.md#claude-codes-settings-only-if-you-say-yes)）。关闭压缩后，旧对话会保留全部细节，几周后仍然可以重新打开。如果压缩是打开的（从 Claude Code v2.1.334 起，在多数 1M 模型上会在接近 400K token 时生成摘要），relevio 会把自己的提醒提前到摘要发生之前（[详情](../reference.md#when-summaries-are-on)）。
 
 ### 上下文窗口写满了会怎样？
 
