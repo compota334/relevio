@@ -15,14 +15,14 @@ func TestTheLastHandoffOfANight(t *testing.T) {
 	git, put := trustProject(t)
 	write := func(name string, at int64) {
 		t.Helper()
-		put("docs/handoff/2026-12-01_"+name+".md", strings.Replace(aHandoff, "Date: 2026-12-02", "Date: 2026-12-01", 1))
+		put("docs/handoff/2026-12-01_"+name+".md", aHandoff)
 		git("add", "-A", "docs")
 		t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("@%d +0000", at))
 		git("commit", "-qm", name)
 	}
-	write("search-page", 1_790_000_000)
-	write("payments", 1_790_001_000)
-	write("invoices", 1_790_002_000)
+	write("search-page", 1_796_100_000)
+	write("payments", 1_796_101_000)
+	write("invoices", 1_796_102_000)
 	got := output(runOpen, "--offline")
 	order := []string{"file: docs/handoff/2026-12-01_invoices.md", "also: docs/handoff/2026-12-01_payments.md", "also: docs/handoff/2026-12-01_search-page.md"}
 	from := 0
@@ -33,6 +33,37 @@ func TestTheLastHandoffOfANight(t *testing.T) {
 		}
 		from += i
 	}
+
+	// The board and the recap name the same one.
+	third := strings.Replace(aHandoff, "Date: 2026-12-01", "Date: 2026-12-03", 1)
+	git("switch", "-qc", "lane")
+	for i, name := range []string{"zeta", "alpha"} {
+		put("docs/handoff/2026-12-03_"+name+".md", strings.Replace(strings.Replace(third, "Branch: main", "Branch: lane", 1), "1. x", "1. left by "+name, 1))
+		git("add", "-A", "docs")
+		t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("@%d +0000", 1_796_300_000+i*2000))
+		git("commit", "-qm", name)
+	}
+	if got := output(runIndex, "--stdout"); !strings.Contains(got, "2026-12-03_alpha.md |") {
+		t.Errorf("the board: %s", got)
+	}
+	if got := output(runRecap, "--since", "2026-11-30"); !strings.Contains(got, "left by alpha") || strings.Contains(got, "left by zeta") {
+		t.Errorf("the recap: %s", got)
+	}
+	// A merge brings many at once, and is not when they were written.
+	git("switch", "-q", "main")
+	put("docs/handoff/2026-12-03_other.md", third)
+	git("add", "-A", "docs")
+	t.Setenv("GIT_COMMITTER_DATE", "@1796301000 +0000")
+	git("commit", "-qm", "other")
+	t.Setenv("GIT_COMMITTER_DATE", "@1796309000 +0000")
+	git("merge", "-q", "--no-ff", "-m", "merge", "lane")
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "file: docs/handoff/2026-12-03_alpha.md") {
+		t.Errorf("after a merge: %s", got)
+	}
+	git("reset", "-q", "--hard", "HEAD~1")
+	git("rm", "-q", "docs/handoff/2026-12-03_other.md")
+	git("commit", "-qm", "without")
+	git("branch", "-qD", "lane")
 
 	// Private ones are not in git: by the hour of the file.
 	git("rm", "-rq", "--cached", "docs/handoff")

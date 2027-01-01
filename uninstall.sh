@@ -112,7 +112,7 @@ HOOK_JQ='def file($script): "\\.claude/hooks/" + ($script | gsub("\\."; "\\."));
   def text: .command // "" | tostring;
   def ours($script): text | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?" + file($script) + "\"?$");
   def names($script): text | test("CLAUDE_PROJECT_DIR[^/]*/" + file($script) + "($|[^A-Za-z0-9._-])")
-    or contains($ENV.PWD + "/.claude/hooks/" + $script) or test("(^|[ \"'"\u0027"'])(\\./)?" + file($script) + "($|[^A-Za-z0-9._-])");'
+    or contains($ENV.PWD + "/.claude/hooks/" + $script) or test("(^|[ \"\u0027])(\\./)?" + file($script) + "($|[^A-Za-z0-9._-])");'
 # A settings file with nothing in it is what Claude Code takes for no settings.
 blank() { [ -f "$1" ] && ! grep -q '[^[:space:]]' "$1"; }
 # What --private hides is also in the clone's own list, which counts on every branch: one
@@ -328,11 +328,12 @@ fi
 OWN=""
 own_asker() {
   local f top; top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$(pwd)"
+  in_project() { case "$1/" in "$(cd "$top" && pwd -P)"/*|"$(pwd -P)"/*) return 0 ;; esac; return 1; }
   # A copy of this script that somebody put in the project has the project's files beside it.
-  case "$(cd "$(dirname "${SELF:-.}")" && pwd -P)/" in "$(cd "$top" && pwd -P)"/*|"$(pwd -P)"/*) SELF="" ;; esac
+  if in_project "$(cd "$(dirname "${SELF:-.}")" && pwd -P)"; then SELF=""; fi
   if [ -n "$SELF" ] && [ -f "$(dirname "$SELF")/scripts/relevio-settings.sh" ]; then
     OWN="$(cd "$(dirname "$SELF")/scripts" && pwd -P)"
-    case "$OWN/" in "$(cd "$top" && pwd -P)"/*|"$(pwd -P)"/*) OWN="" ;; *) return 0 ;; esac
+    if in_project "$OWN"; then OWN=""; else return 0; fi
   fi
   command -v curl >/dev/null 2>&1 || { echo "curl is required to get relevio's own program."; return 1; }
   OWN_TMP="$(mktemp -d)"; OWN="$OWN_TMP"

@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -87,59 +87,97 @@ func (o *opening) handoffsNaming(branch string, commits ...string) ([]place, err
 // pick looks at.
 func (o *opening) byHour(places []place, commits []string) ([]place, error) {
 	const days = 3
-	day := func(p place) string { n := p.name(); return n[:min(len(n), len("2006-01-02"))] }
 	var paths []string
-	seen, until := 0, 0
+	seen, until, shared := 0, 0, false
 	for i, p := range places {
-		if i == 0 || day(p) != day(places[i-1]) {
+		if i == 0 || dayOf(p.path) != dayOf(places[i-1].path) {
 			if seen++; seen > days {
 				break
 			}
+		} else if p.path != places[i-1].path {
+			shared = true
 		}
 		until = i + 1
 		if !slices.Contains(paths, p.path) {
 			paths = append(paths, p.path)
 		}
 	}
-	if len(paths) < 2 {
+	if !shared {
 		return places, nil
 	}
-	args := []string{"-c", "core.quotePath=false", "--literal-pathspecs", "log", "-m", "--format=@%ct", "--name-only"}
-	for _, commit := range commits {
-		if commit != "" {
-			args = append(args, commit)
-		}
+	at, err := o.written(paths, commits)
+	if err != nil {
+		return nil, err
 	}
+	slices.SortStableFunc(places[:until], func(a, b place) int { // within one time, by name, as they come
+		return cmp.Or(strings.Compare(dayOf(b.path), dayOf(a.path)), cmp.Compare(at[b.path], at[a.path]))
+	})
+	return places, nil
+}
+
+// dayOf is the day in the name of a handoff.
+func dayOf(path string) string {
+	name := strings.TrimPrefix(path, folder+"/")
+	return name[:min(len(name), len(time.DateOnly))]
+}
+
+// written is when each of some handoffs was last written, as a number that grows: the one
+// order there is for those of one day. It is the time in seconds and, for commits of one
+// second, their place in the history. By the commits that changed it, not by the merges that brought
+// it, which bring many at once; and by the file, where git does not have it.
+func (r *repo) written(paths, commits []string) (map[string]int64, error) {
 	at := map[string]int64{}
-	if len(args) > 7 {
-		out, err := base.Git(o.top, append(append(args, "--"), paths...)...)
-		if err != nil {
-			return nil, base.Failf("git could not say when the last handoffs were written: %v", err)
+	if commits = slices.DeleteFunc(slices.Clone(commits), func(c string) bool { return c == "" }); len(commits) > 0 {
+		// Nobody commits one long before its day: a long history is not read whole.
+		since := ""
+		if day, err := time.Parse(time.DateOnly, dayOf(slices.MinFunc(paths, func(a, b string) int { return strings.Compare(dayOf(a), dayOf(b)) }))); err == nil {
+			since = fmt.Sprintf("--since=@%d", max(0, day.AddDate(0, 0, -2).Unix()))
 		}
-		var when int64
-		for line := range strings.SplitSeq(out, "\n") {
-			if text, is := strings.CutPrefix(line, "@"); is {
-				when, _ = strconv.ParseInt(text, 10, 64)
-			} else if line != "" {
-				at[line] = max(at[line], when)
+		for _, bound := range []string{since, ""} {
+			args := []string{"--no-merges", "--format=@%ct", "--name-only"}
+			if bound != "" {
+				args = append(args, bound)
+			}
+			args = append(args, "--")
+			for _, p := range paths {
+				args = append(args, ":(top,literal)"+p)
+			}
+			out, err := logOf(r.top, commits, args...)
+			if err != nil {
+				return nil, base.Failf("git could not say when the last handoffs were written: %v", err)
+			}
+			const places = 1 << 20
+			var when int64
+			commit := 0
+			for line := range strings.SplitSeq(string(out), "\n") {
+				line = strings.TrimSuffix(line, "\r")
+				if text, is := strings.CutPrefix(line, "@"); is {
+					when, _ = strconv.ParseInt(text, 10, 64)
+					commit++
+					when = when*places + places - int64(min(commit, places)) // the newest comes first
+				} else if line != "" {
+					at[line] = max(at[line], when)
+				}
+			}
+			// A name with a day later than its commit: then all of it, once.
+			if bound == "" || !slices.ContainsFunc(paths, func(p string) bool { return at[p] == 0 && !isFile(r.file(p)) }) {
+				break
 			}
 		}
 	}
 	for _, p := range paths {
-		if _, committed := at[p]; committed {
-			continue
-		}
-		if info, err := os.Lstat(filepath.Join(o.top, p)); err == nil {
-			at[p] = info.ModTime().Unix()
+		if at[p] == 0 {
+			if info, err := os.Lstat(r.file(p)); err == nil {
+				at[p] = info.ModTime().Unix() << 20
+			}
 		}
 	}
-	slices.SortStableFunc(places[:until], func(a, b place) int {
-		if c := strings.Compare(day(b), day(a)); c != 0 {
-			return c
-		}
-		return cmp.Or(cmp.Compare(at[b.path], at[a.path]), strings.Compare(b.path, a.path))
-	})
-	return places, nil
+	return at, nil
+}
+
+func isFile(file string) bool {
+	info, err := os.Lstat(file)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // namesBranch looks for the whole line: "login" must not bring in "login-2".
@@ -258,7 +296,7 @@ const sinceMax = 10
 func (o *opening) show(c choice, commit string) {
 	o.line("  file: %s", howToRead(c.place))
 	for _, other := range c.also {
-		o.line("  also: %s, from another session of the same day on that branch, written before; read it too: what it left pending may still be, and say if they disagree", other)
+		o.line("  also: %s, from another session of the same day on that branch; read it too: what it left pending may still be, and say if they disagree", other)
 	}
 	o.out.WriteString(base.Quoted(fmt.Sprintf("written %s by %s on %s\nsession: %s\nsummary: %s\nreopen: %s",
 		c.date, c.dev, c.branch, c.session, c.summary, c.resume)))

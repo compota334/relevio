@@ -107,7 +107,7 @@ func (m mark) put() error {
 	if err != nil {
 		return err
 	}
-	if !goesOn && m.at == 0 {
+	if m.at == 0 { // a new one, with no place given
 		m.when = time.Now().Unix()
 		m.at = m.when
 		for _, other := range all {

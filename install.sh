@@ -167,7 +167,7 @@ HOOK_JQ='def file($script): "\\.claude/hooks/" + ($script | gsub("\\."; "\\."));
   def text: .command // "" | tostring;
   def ours($script): text | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?/|\\./)?" + file($script) + "\"?$");
   def names($script): text | test("CLAUDE_PROJECT_DIR[^/]*/" + file($script) + "($|[^A-Za-z0-9._-])")
-    or contains($ENV.PWD + "/.claude/hooks/" + $script) or test("(^|[ \"'"\u0027"'])(\\./)?" + file($script) + "($|[^A-Za-z0-9._-])");'
+    or contains($ENV.PWD + "/.claude/hooks/" + $script) or test("(^|[ \"\u0027])(\\./)?" + file($script) + "($|[^A-Za-z0-9._-])");'
 # A settings file with nothing in it is what Claude Code takes for no settings.
 blank() { [ -f "$1" ] && ! grep -q '[^[:space:]]' "$1"; }
 # What --private hides is also in the clone's own list, which counts on every branch: one
@@ -563,13 +563,13 @@ if [ "$PRIVATE" -eq 1 ]; then
     info "updated: .gitignore (private mode: .claude/ and docs/handoff/ ignored)"
   fi
   if [ -n "$EXCLUDE" ]; then
-    new="$(mktemp)"
-    { [ ! -s "$EXCLUDE" ] || { cat "$EXCLUDE"; [ -z "$(tail -c 1 "$EXCLUDE")" ] || echo; }
-      for f in .claude/ docs/handoff/; do
-        grep -qsxF "$(excluded "$f")" "$EXCLUDE" || excluded "$f"
-      done; } > "$new"
-    if cmp -s "$new" "$EXCLUDE"; then rm -f "$new"
-    else mkdir -p "${EXCLUDE%/*}"; replace_file "$EXCLUDE" "$new"; info "updated: $EXCLUDE (the same, on every branch of this clone)"; fi
+    missing="$(for f in .claude/ docs/handoff/; do grep -qsxF "$(excluded "$f")" "$EXCLUDE" || excluded "$f"; done)"
+    if [ -n "$missing" ]; then
+      new="$(mktemp)"
+      { [ ! -s "$EXCLUDE" ] || { cat "$EXCLUDE"; [ -z "$(tail -c 1 "$EXCLUDE")" ] || echo; }
+        printf '%s\n' "$missing"; } > "$new"
+      mkdir -p "${EXCLUDE%/*}"; replace_file "$EXCLUDE" "$new"; info "updated: $EXCLUDE (the same, on every branch of this clone)"
+    fi
   fi
   TRACKED="$(git ls-files .claude docs/handoff 2>/dev/null | head -1 || true)"
   [ -n "$TRACKED" ] && info "NOTE: some of these files are already tracked by git; .gitignore does

@@ -163,22 +163,29 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 			return fmt.Sprintf("git could not search the handoffs: %v", err), nil
 		}
 	}
+	// upToDate looks at when the handoff was written, and at what came after it. Merges, and
+	// what others commit on a shared branch, are not its work.
+	upToDate := func(at int64, after ...string) {
+		if at < since {
+			add("the handoff is from before you began to work alone: bring it up to date")
+		}
+		if !commits {
+			return
+		}
+		later, err := base.Git(top, append([]string{"log", "--no-merges", "--format=%ce"}, after...)...)
+		if err != nil {
+			unknown("what was committed after the handoff", err)
+		} else if mineAmong(top, later) {
+			add("there are commits after the handoff: bring it up to date")
+		}
+	}
 	if len(files) == 0 {
 		// A private one is only in this folder: git ignores it, and it is never sent.
 		at := privateHandoff(top, session)
 		if at == 0 {
 			return noHandoff, nil
 		}
-		if at < since {
-			add("the handoff is from before you began to work alone: bring it up to date")
-		}
-		if commits {
-			if later, err := base.Git(top, "log", "--no-merges", "--format=%ce", fmt.Sprintf("--since=@%d", at+1), "HEAD"); err != nil {
-				unknown("what was committed after the handoff", err)
-			} else if mineAmong(top, later) {
-				add("there are commits after the handoff: bring it up to date")
-			}
-		}
+		upToDate(at, fmt.Sprintf("--since=@%d", at+1), "HEAD")
 		return "", append(missing, stateLeft(session)...)
 	}
 	args := []string{"--literal-pathspecs", "log", "-1", "--format=%H %ct", "HEAD", "--"}
@@ -196,16 +203,8 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 		return fmt.Sprintf("git could not say when the handoff was committed: %v", err), nil
 	}
 	commit, at, _ := strings.Cut(last, " ")
-	if when, _ := strconv.ParseInt(at, 10, 64); when < since {
-		add("the handoff is from before you began to work alone: bring it up to date")
-	}
-	// Merges, and what others commit on a shared branch, are not its work.
-	later, err := base.Git(top, "log", "--no-merges", "--format=%ce", "HEAD", "^"+commit)
-	if err != nil {
-		unknown("what was committed after the handoff", err)
-	} else if mineAmong(top, later) {
-		add("there are commits after the handoff: bring it up to date")
-	}
+	when, _ := strconv.ParseInt(at, 10, 64)
+	upToDate(when, "HEAD", "^"+commit)
 	if remotes, err := base.Git(top, "remote"); err != nil {
 		unknown("whether there is a remote", err)
 	} else if remotes != "" {

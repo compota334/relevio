@@ -304,12 +304,14 @@ func (r *repo) board(cat *catalog) ([]boardRow, error) {
 			continue
 		}
 		row := boardRow{branch: name, devs: cat.devs(name), ahead: len(l.unmerged)}
+		if last, found := cat.last(name); found {
+			row.date, row.file = last.date, strings.TrimPrefix(last.path, folder+"/")
+		}
 		var areas []string
 		for _, rec := range cat.records {
 			if rec.branch != name {
 				continue
 			}
-			row.date, row.file = rec.date, strings.TrimPrefix(rec.path, folder+"/")
 			if rec.areas == "none" {
 				continue
 			}

@@ -2,9 +2,11 @@ package handoff
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -717,25 +719,17 @@ func (r *repo) lastOf(session string) (string, error) {
 	return written[last], nil
 }
 
-// lastWritten is which of some handoffs, by path, a commit's history changed last. The
-// ones git does not have yet, in a folder it names whole, go by their names.
+// lastWritten is which of some handoffs, by path, was written last, in a commit's history.
 func (r *repo) lastWritten(commit string, paths map[string]string) (string, error) {
-	if commit != "" && len(paths) > 1 {
-		out, err := log(r.top, "--format=", "--name-only", commit, "--", ":(top,literal)"+folder)
-		if err != nil {
-			return "", base.Failf("git could not say which handoff came last: %v", err)
-		}
-		for path := range strings.Lines(out) {
-			if path = strings.TrimSpace(path); paths[path] != "" {
-				return path, nil
-			}
-		}
+	names := slices.Sorted(maps.Keys(paths))
+	if len(names) < 2 {
+		return strings.Join(names, ""), nil
 	}
-	last := ""
-	for path := range paths {
-		last = max(last, path)
+	at, err := r.written(names, []string{commit})
+	if err != nil {
+		return "", err
 	}
-	return last, nil
+	return slices.MaxFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(at[a], at[b]), strings.Compare(a, b)) }), nil
 }
 
 // items are the points of a list, without their numbers and with the lines that go on

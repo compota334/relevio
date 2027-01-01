@@ -30,7 +30,8 @@ type copied struct {
 func (p place) name() string { return strings.TrimPrefix(p.path, folder+"/") }
 
 type catalog struct {
-	records []record // by filename, which is by date
+	records []record         // by filename, which is by date
+	at      map[string]int64 // when those of a day that has several were written
 	// Copies left out because a newer one of the same handoff was read. Counted
 	// and shown: a skip nobody can see once hid 63 sessions.
 	superseded int
@@ -372,6 +373,9 @@ func (r *repo) loadCatalog() (*catalog, error) {
 	slices.SortFunc(cat.records, func(a, b record) int {
 		return cmp.Or(strings.Compare(a.path, b.path), strings.Compare(a.session, b.session), strings.Compare(a.dev, b.dev), strings.Compare(a.date, b.date))
 	})
+	if err := r.hours(cat); err != nil {
+		return nil, err
+	}
 	slices.Sort(cat.renamed)
 	cat.renamed = slices.Compact(cat.renamed)
 	return cat, r.judge(cat, bad, sessions, parsed)
@@ -608,13 +612,44 @@ func (c *catalog) branches(mainName string) []string {
 }
 
 // last is the newest handoff written on a branch.
-func (c *catalog) last(branch string) (record, bool) {
-	for _, rec := range slices.Backward(c.records) {
-		if rec.branch == branch {
-			return rec, true
+func (c *catalog) last(branch string) (last record, found bool) {
+	for _, rec := range c.records { // by name, which decides only within one time
+		if rec.branch == branch && (!found || cmp.Or(strings.Compare(dayOf(rec.path), dayOf(last.path)), cmp.Compare(c.at[rec.path], c.at[last.path])) >= 0) {
+			last, found = rec, true
 		}
 	}
-	return record{}, false
+	return last, found
+}
+
+// hours finds out when the handoffs of a branch's newest day were written, for the
+// branches that have more than one that day.
+func (r *repo) hours(c *catalog) error {
+	newest := map[string][]string{}
+	for _, rec := range c.records {
+		if list := newest[rec.branch]; len(list) > 0 && dayOf(list[0]) == dayOf(rec.path) {
+			newest[rec.branch] = append(list, rec.path)
+		} else {
+			newest[rec.branch] = []string{rec.path}
+		}
+	}
+	var paths []string
+	for _, list := range newest {
+		if len(list) > 1 {
+			paths = append(paths, list...)
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	slices.Sort(paths)
+	var tips []string
+	for _, id := range r.ids {
+		tips = append(tips, id)
+	}
+	slices.Sort(tips)
+	var err error
+	c.at, err = r.written(slices.Compact(paths), slices.Compact(tips))
+	return err
 }
 
 // devs who closed a session on a branch, as "ANA, NICO".
