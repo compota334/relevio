@@ -70,6 +70,14 @@ func TestTheLastHandoffOfANight(t *testing.T) {
 		t.Errorf("after a merge: %s", got)
 	}
 	git("reset", "-q", "--hard", "HEAD~1")
+	// The user's own merge on main is newer than the branch where the last work waits.
+	git("config", "user.email", "t@t")
+	git("config", "user.name", "t")
+	t.Setenv("GIT_COMMITTER_DATE", "@1796310000 +0000")
+	git("commit", "-q", "--allow-empty", "-m", "merged the first ones")
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "branch lane is not on main, and its last handoff is newer") || !strings.Contains(got, "2026-12-03_alpha.md") {
+		t.Errorf("the work left on a branch is not named: %s", got)
+	}
 	git("rm", "-q", "docs/handoff/2026-12-03_other.md")
 	git("commit", "-qm", "without")
 	git("branch", "-qD", "lane")
@@ -92,6 +100,14 @@ func TestTheLastHandoffOfANight(t *testing.T) {
 	if got := output(runOpen, "--offline"); !strings.Contains(got, "file: docs/handoff/2026-12-01_search-page.md") {
 		t.Errorf("private: %s", got)
 	}
+	// A newer one in another folder is named, since git does not carry it here.
+	far := filepath.Join(t.TempDir(), "far")
+	git("worktree", "add", "-q", far)
+	put(filepath.Join(far, "docs/handoff/2026-12-02_night.md"), strings.Replace(aHandoff, "Date: 2026-12-01", "Date: 2026-12-02", 1))
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "newer private handoff is in another folder") || !strings.Contains(got, "2026-12-02_night.md") {
+		t.Errorf("private, newer elsewhere: %s", got)
+	}
+	git("worktree", "remove", "--force", far)
 	// And another folder of the project does not say that there are none.
 	side := filepath.Join(t.TempDir(), "side")
 	git("worktree", "add", "-q", side)

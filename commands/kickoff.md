@@ -108,7 +108,9 @@ what git already knows.
    One case is that yes: the message that opened this session is from one that
    works alone, hands its work over to you and names a branch. The user left it
    to go on that way: switch to that branch before anything else, and run
-   `relevio-open.sh` again from there.
+   `relevio-open.sh` again from there. If this folder has uncommitted changes, do
+   not switch in it: they would go along. Open that branch in a folder of its
+   own (`git worktree add`) and work there.
 
 4. Before the FIRST edit, once you know which files the task touches, check who
    else is on them. Do not ask the user which files: the task tells you.

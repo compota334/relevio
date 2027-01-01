@@ -2,9 +2,11 @@ package hooks
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -245,5 +247,52 @@ func TestTheLimitOutlivesTheLastTurn(t *testing.T) {
 	}
 	if err != nil || s.Until != now+50 || s.From != "s-1" {
 		t.Errorf("until %d from %q (%v), want %d", s.Until, s.From, err, now+50)
+	}
+}
+
+// One big step can jump over the mark that says how to close. A session that works alone
+// gets that text all the same, and no later one sends it to a user who is not there.
+func TestAJumpOverTheMarkThatCloses(t *testing.T) {
+	dir := sandbox(t)
+	project := filepath.Join(dir, "project")
+	if out, err := exec.Command("git", "init", "-q", project).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	t.Setenv("CLAUDE_PROJECT_DIR", project)
+	t.Setenv("CLAUDE_CONTEXT_LIMIT", "200000")
+	t.Setenv("RELEVIO_COMPUTER", "off")
+	file := filepath.Join(dir, "t.jsonl")
+	at := func(session string, percent int) string {
+		t.Helper()
+		write(t, file, fmt.Sprintf(`{"type":"assistant","message":{"model":"claude-opus-5","usage":{"input_tokens":%d}}}`+"\n", percent*2000))
+		var out bytes.Buffer
+		if err := contextWarn(parsePayload([]byte(`{"session_id":"`+session+`","transcript_path":"`+filepath.ToSlash(file)+`"}`)), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	for _, jump := range []int{85, 91, 99} {
+		session := fmt.Sprintf("alone-%d", jump)
+		if _, err := exec.Command("git", "-C", project, "config", alone.Setting, "true").CombinedOutput(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := alone.Start(project, session); err != nil || s.Mode != alone.On {
+			t.Fatalf("%s %v", s.Mode, err)
+		}
+		at(session, 79)
+		if got := at(session, jump); !strings.Contains(got, "Time to close the session") || !strings.Contains(got, "relevio-alone.sh end") {
+			t.Errorf("%d%%: it does not say how to close: %s", jump, got)
+		}
+	}
+	if got := at("alone-85", 99); !strings.Contains(got, "do no new work") || strings.Contains(got, "explicit confirmation") {
+		t.Errorf("alone at 99%%: %s", got)
+	}
+	// With the user there, the last mark speaks, and the handoff is asked for.
+	at("here", 79)
+	if got := at("here", 91); !strings.Contains(got, "If NO handoff exists yet, write it NOW") {
+		t.Errorf("here, a jump to 91%%: %s", got)
+	}
+	if got := at("here", 99); !strings.Contains(got, "explicit confirmation") {
+		t.Errorf("here, at 99%%: %s", got)
 	}
 }

@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
@@ -25,10 +26,12 @@ type opening struct {
 	head    string   // commit checked out, "" when there is none yet
 	changed []change
 	folders []checkout
-	dirty   map[string][]change // uncommitted files of each folder, by its path
-	tops    map[string]string   // memo of checkoutOf
-	project *projectState       // nil when it keeps none
-	resumes []resume            // of every handoff, nil until asked for
+	// continued is the handoff this session goes on from, once it is known.
+	continued choice
+	dirty     map[string][]change // uncommitted files of each folder, by its path
+	tops      map[string]string   // memo of checkoutOf
+	project   *projectState       // nil when it keeps none
+	resumes   []resume            // of every handoff, nil until asked for
 }
 
 func (o *opening) line(format string, a ...any) { fmt.Fprintf(o.out, format+"\n", a...) }
@@ -322,9 +325,9 @@ func (o *opening) baton() error {
 			return err
 		}
 		if !c.found() {
-			note = "this branch has no handoff of its own yet, so this is the last one on the main branch"
+			note = "this branch has no handoff of its own yet, so this is the last one that reached it or the main branch"
 			if c.damaged {
-				note = "this branch's own handoff could not be read (see NOTICE), so this is the last one on the main branch"
+				note = "this branch's own handoff could not be read (see NOTICE), so this is the last one that reached it or the main branch"
 			}
 		}
 	}
@@ -343,6 +346,12 @@ func (o *opening) baton() error {
 			o.line("  note: %s", note)
 		}
 		o.show(c, o.head)
+		o.continued = c
+		if file, err := o.privateElsewhere(c.place.path); err != nil {
+			return err
+		} else if file != "" {
+			o.notice("a newer private handoff is in another folder of this project, outside git: %s. Read it too, and tell the user: if that folder is deleted, it is lost.", base.Printable(file))
+		}
 		return nil
 	}
 	// Another branch may have some: then this is not a first session.
@@ -356,17 +365,57 @@ func (o *opening) baton() error {
 			return nil
 		}
 	}
-	if _, err := base.Git(o.top, "check-ignore", "-q", folder+"/2000-01-01_x.md"); err == nil {
-		// Private ones are in the folder where they were written, and nowhere else.
-		for _, c := range o.folders {
-			if files, _, _ := (&repo{top: c.path}).worktreeFiles(handoffName.MatchString); len(files) > 0 {
-				o.line("  none in this folder. This project keeps its handoffs private, outside git, and there are some in another folder of it: %s", base.Printable(c.path))
-				return nil
-			}
-		}
+	if file, err := o.privateElsewhere(""); err != nil {
+		return err
+	} else if file != "" {
+		o.line("  none in this folder. This project keeps its handoffs private, outside git, and there are some in another folder of it, this one the last: %s", base.Printable(file))
+		return nil
 	}
 	o.line("  none: no session has left a handoff in this project yet, so this is the first one")
 	return nil
+}
+
+// privateElsewhere is the last private handoff of the other folders of this project, if it
+// is newer than one of this folder, or "". git does not carry them from one to another.
+func (o *opening) privateElsewhere(than string) (string, error) {
+	if _, err := base.Git(o.top, "check-ignore", "-q", folder+"/2000-01-01_x.md"); err != nil {
+		return "", nil // they are in git, like the rest
+	}
+	type one struct {
+		day, file string
+		at        time.Time
+	}
+	look := func(top, path string) one {
+		r := &repo{top: top}
+		info, err := os.Lstat(r.file(path))
+		if err != nil {
+			return one{}
+		}
+		return one{dayOf(path), r.file(path), info.ModTime()}
+	}
+	newer := func(a, b one) bool { return cmp.Or(strings.Compare(a.day, b.day), a.at.Compare(b.at)) > 0 }
+	last, found := one{}, false
+	if than != "" {
+		last = look(o.top, than)
+	}
+	for _, c := range o.folders {
+		if c.path == o.top {
+			continue
+		}
+		files, _, err := (&repo{top: c.path}).worktreeFiles(func(name string) bool { return handoffName.MatchString(name) && safeName.MatchString(name) })
+		if err != nil {
+			return "", err
+		}
+		for _, name := range files {
+			if this := look(c.path, folder+"/"+name); newer(this, last) {
+				last, found = this, true
+			}
+		}
+	}
+	if !found {
+		return "", nil
+	}
+	return last.file, nil
 }
 
 // change is one uncommitted file, as git status tells it.
@@ -514,14 +563,13 @@ func (o *opening) fork() error {
 	if err != nil {
 		return base.Failf("git could not read the history of %s: %v", base.Safe(o.main), err)
 	}
+	behind := false
 	if onMain != "" {
 		commit, err := o.objects.get(onMain)
 		if err != nil {
 			return err
 		}
-		if last.at <= commit.signed("committer").at {
-			return nil
-		}
+		behind = last.at <= commit.signed("committer").at
 	}
 	if err := o.measure([]string{name}); err != nil {
 		return err
@@ -539,6 +587,15 @@ func (o *opening) fork() error {
 		return err
 	}
 	safe, safeMain := base.Safe(name), base.Safe(o.mainName)
+	if behind {
+		// Left behind, unless its handoff says otherwise: after a night, the user merges the
+		// first branches, and that is newer than the work still waiting on the last one.
+		newer, err := o.isNewer(c, l.id)
+		if err == nil && newer {
+			o.notice("branch %s is not on %s, and its last handoff is newer than the one above: %s. Tell the user before going on from the older one.", safe, safeMain, howToRead(c.place))
+		}
+		return err
+	}
 	// An author's email is whatever the committer typed. Commits held by a local
 	// branch are the user's own; ones seen only on the remote are not vouched for.
 	whose := "go on with " + safe + ": it is on the remote and not on this machine, its last commit carries the user's email, and only the user can say it is theirs"
@@ -557,6 +614,19 @@ func (o *opening) fork() error {
 	}
 	o.line("  2. start something new from %s", safeMain)
 	return nil
+}
+
+// isNewer says whether a handoff of another branch was written after the one to continue.
+func (o *opening) isNewer(c choice, tip string) (bool, error) {
+	was := o.continued
+	if !c.found() || !was.found() || c.place.path == was.place.path {
+		return c.found() && !was.found(), nil
+	}
+	if day := strings.Compare(dayOf(c.place.path), dayOf(was.place.path)); day != 0 {
+		return day > 0, nil
+	}
+	at, err := o.written([]string{c.place.path, was.place.path}, []string{tip, o.head, o.mainID})
+	return at[c.place.path] > at[was.place.path], err
 }
 
 // lastWork is the branch, other than the main one, with the user's newest commit

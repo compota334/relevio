@@ -126,7 +126,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 	case s.Mode == alone.Over, s.Mode == alone.Stopped:
 		out.WriteString(s.Text(s.Mode))
 	case s.Mode == alone.Ended:
-		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. Give it its closing name now, if the host lets you, and end your turn, with no clock and nothing running. When the user writes here again, first run relevio-alone.sh off.\n")
+		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. Give it its closing name now, if the host lets you, and end your turn, with no clock and nothing running. When the user writes here again, first run relevio-alone.sh off. If a session that you started is still tied to this one, and the host has a tool to detach it, do that first of all.\n")
 	default:
 		out.WriteString("relevio-alone: off for this session.\n")
 	}
@@ -181,11 +181,16 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	}
 	if len(files) == 0 {
 		// A private one is only in this folder: git ignores it, and it is never sent.
-		at := privateHandoff(top, session)
+		at, name := privateHandoff(top, session)
 		if at == 0 {
 			return noHandoff, nil
 		}
 		upToDate(at, fmt.Sprintf("--since=@%d", at+1), "HEAD")
+		if main := mainFolder(top); main != "" {
+			if _, err := os.Stat(filepath.Join(main, folder, name)); err != nil {
+				add("the handoff is private and exists only in this folder, a worktree that can be deleted, so nobody would find it: copy it to %s", base.Printable(filepath.Join(main, folder)))
+			}
+		}
 		return "", append(missing, stateLeft(session)...)
 	}
 	args := []string{"--literal-pathspecs", "log", "-1", "--format=%H %ct", "HEAD", "--"}
@@ -228,8 +233,8 @@ func mineAmong(top, committers string) bool {
 }
 
 // privateHandoff is when the last handoff that names the session and that git ignores was
-// written, or 0.
-func privateHandoff(top, session string) (at int64) {
+// written, or 0, and its name.
+func privateHandoff(top, session string) (at int64, last string) {
 	entries, _ := os.ReadDir(filepath.Join(top, folder))
 	for _, e := range entries {
 		info, err := e.Info()
@@ -240,12 +245,26 @@ func privateHandoff(top, session string) (at int64) {
 		for line := range strings.Lines(string(content)) {
 			if strings.HasPrefix(line, "Resume:") && strings.Contains(line, session) {
 				if _, err := base.Git(top, "check-ignore", "-q", folder+"/"+e.Name()); err == nil {
-					at = max(at, info.ModTime().Unix())
+					if when := info.ModTime().Unix(); when >= at {
+						at, last = when, e.Name()
+					}
 				}
 			}
 		}
 	}
-	return at
+	return at, last
+}
+
+// mainFolder is the first folder of a repository when top is another one of it, or "".
+func mainFolder(top string) string {
+	list, err := (&repo{top: top}).checkouts()
+	if err != nil || len(list) == 0 || list[0].path == top {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(list[0].path, ".git")); err != nil {
+		return "" // bare: nobody works there
+	}
+	return list[0].path
 }
 
 func stateLeft(session string) []string {

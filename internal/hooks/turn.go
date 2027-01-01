@@ -127,7 +127,7 @@ func whatNow() string {
 	if dir := scriptsDir(); dir != "" {
 		handoff = commandsDir(dir) + "/handoff.md"
 	}
-	return `Choose the first that is true:
+	return `If relevio already told you to close this session because its window is nearly full, only 3 is true. Otherwise choose the first that is true:
 1. There is work left in the plan that does not need what is missing: go on with it now, by the reversible way, and write down any question for the user.
 2. What you wait for is yours and will finish (a build, a test, an agent): run it in the background, so that its end wakes you.
 3. All that is left needs somebody else (the user, power, the network, a usage limit), or there is nothing left: put this session away. The user allowed it by leaving you alone, so this counts as their request: follow ` + handoff + `, with every question for them under "Pending", each with your recommendation. Its last step gives commands to a user who is not there: in place of it, follow what 'relevio-alone.sh close' prints.

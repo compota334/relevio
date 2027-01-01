@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -255,7 +256,7 @@ func (m *meter) report(p payload) string {
 	if against == 0 {
 		against = m.limit
 	}
-	top := ""
+	top, closing := "", false
 	for _, band := range []struct {
 		name  string
 		level int64
@@ -268,12 +269,25 @@ func (m *meter) report(p payload) string {
 		}
 		if pct >= band.level && m.marks.once(band.name+"-"+num(against)) {
 			top = band.name
+			closing = closing || band.name == "hard"
 		}
 	}
 	// Below the first band there is nothing to report, except once: the session
 	// start promises a real number on the first tool call.
 	if top == "" && pct < 10 && m.marks.once("i0") {
 		top = "i0"
+	}
+	// One big step can jump over the mark that says how to close. Nobody else would say it to
+	// a session that works alone: it gets that text first, however full it is, and after
+	// that no band may tell it to talk to a user who is not there.
+	late := slices.Contains([]string{"g85", "g90", "g95", "g99"}, top)
+	switch alone := late && closeAlone(m.host, m.project, m.session) != ""; {
+	case alone && closing:
+		top = "hard"
+	case alone:
+		top = "alone"
+	case closing && top == "g90":
+		top = "g85" // the one that asks for the handoff
 	}
 	return m.band(top, pct, softText, hardText)
 }
@@ -306,6 +320,8 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 3. Then write the handoff, while this session's understanding is still fully loaded. Commit the finished work first, then start docs/handoff/YYYY-MM-DD_<short-title>.md with the output of '` + m.header + ` <session-id>' (the id is on relevio's "SESSION ID" line): it computes Date, Dev, Branch, Commits, Areas and Resume, and you fill in only Session, Topics and Summary. Never type those six fields by hand or copy them from an earlier handoff. Below the header it prints five headings and "Detail". The next session is shown those five whole, so fill them first: where it stands; pending, in priority order; what the user decided, quoted; what not to try again and WHY (approaches you ruled out, why the obvious fix does not work: the next session can re-read files cheaply, but cannot cheaply re-derive your conclusions); what was not verified. Under Detail goes the rest: what was done (cite the commit hashes) and the lessons learned (only real problems that took several attempts to solve; never invent one). Then run ` + m.index + `: it rebuilds the library index (generated, never hand-edited) and names the file and field if a header is malformed.
 4. Run the project's checks (type-check, linter, tests: see CLAUDE.md), then commit everything, work and handoff included, and push.
 5. ` + m.goodbye()
+	case "alone":
+		return still + ". The window is nearly full and the user is away: do no new work. Finish putting this session away, and nothing else: the handoff if it is not written, short and now, and then what 'relevio-alone.sh close' says, with the one clock that it asks for."
 	case "g85":
 		return still + ". If any agent is still running, close it before anything else: have it save its work and stop its background tasks (in THIS session's folder it commits nothing: you commit the files it names), check that a folder of its own has nothing uncommitted or unpushed, stop it, and then stop this session's timers and background tasks, except a job the user wants left running, " + leftOn + " If an agent will not stop and nobody is there to answer, write the handoff anyway and name it there. Never give the close-out commands while an agent is running. If a handoff has already been written for this session, keep answers short and do no new work: the window is nearly full. If NO handoff exists yet, write it NOW: docs/handoff/YYYY-MM-DD_<short-title>.md, its header printed by '" + m.header + " <session-id>', with what was done (commit hashes), lessons that cost real effort, pending work in order and the reasoning behind anything left open; then regenerate the index with " + m.index + "; commit and push."
 	case "g90":
