@@ -20,7 +20,7 @@ analytics. Its author receives nothing about you, your code or your conversation
 | What | Where | Until |
 |---|---|---|
 | Handoffs, with your short name, the number of the session and your decisions in your own words, and `docs/STATE.md` | Your repository, with your commits | You delete them |
-| When each session began (about a month), whether it works alone, and the index of handoffs | `.git/relevio/`, never committed | You delete the folder |
+| When each session began (about a month), whether it works alone and until when, and the index of handoffs | `.git/relevio/`, never committed | You delete the folder |
 | Its program, that you saw the welcome, and small marks for each session (days) | `~/.cache/relevio/` | You delete the folder |
 | The encrypted copy (optional) | `~/.relevio/` | You delete it, or `relevio-archive.sh forget <id>` for one conversation. If you chose the keychain, its keys are there, and your cloud's key is in rclone's settings: delete those too |
 
