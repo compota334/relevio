@@ -1440,7 +1440,7 @@ check "install: every file it installs can be told to be relevio's" \
   "$(for f in "$REPO"/templates/*.sh "$REPO"/templates/*.md "$REPO"/scripts/*; do carries_relevio "$f" || echo "$f"; done)" ""
 shared() { sed -n '/^# A link is usually/,/^# Cuts it/p; /^cut_old_block() {/,/^}/p' "$1"; }
 check "install and uninstall: what they share is the same in both" \
-  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "15:same"
+  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "16:same"
 # Versions with no list of what they installed: unstamped, the first stamps, relevio.md, bash, Go.
 for v in 81f5daf 8e858db b231419 v0.24.0 v0.25.4 v0.33.0; do
   git -C "$REPO" cat-file -e "$v^{commit}" 2>/dev/null || { echo "  SKIP  uninstall: what $v installed (not in this clone)"; SKIPS=$((SKIPS + 1)); continue; }
@@ -1598,8 +1598,11 @@ check "install, uninstall: a copy of the user's with a name like a temporary one
 rm -rf "$d"
 d="$(fixture '')"; git -C "$d" commit -q --allow-empty -m first; main="$(git -C "$d" symbolic-ref --short HEAD)"; git -C "$d" switch -qc feat; ins --private >/dev/null; echo secret > "$d/docs/handoff/2026-01-01_s.md"
 git -C "$d" add .gitignore; git -C "$d" commit -qm ignore; git -C "$d" switch -q "$main"
+up="$(mktemp -d)"; ln -s "$d" "$up/l"; git -C "$up/l" worktree add -q "$up/wt" -b wt 2>/dev/null; printf '%s\n' "$up/l/.git/worktrees/wt" | sed 's/^/gitdir: /' > "$up/wt/.git"; printf '%s\n' "$up/l/.git" > "$d/.git/worktrees/wt/commondir"
+check "private: a clone that is reached through a link is as good as any" "$( (cd "$up/wt" && bash "$INSTALLER" --private) >/dev/null 2>&1; echo $?)" "0"
+git -C "$d" worktree remove --force "$up/wt"; rm -rf "$up"
 check "private: they stay hidden on a branch that does not have the block" "$(git -C "$d" symbolic-ref --short HEAD):$(exists "$d/.gitignore"):$(git -C "$d" status --porcelain)" "$main:no:"
-uni >/dev/null; check "uninstall: ... also after uninstalling there" "$(seen docs/handoff/2026-01-01_s.md):$(seen .claude/x)" "hidden:SEEN"
+out="$(uni)"; check "uninstall: ... also after uninstalling there, and it says where the line is" "$(seen docs/handoff/2026-01-01_s.md):$(seen .claude/x):$(contains "$out" 'KEPT: the docs/handoff/ line in .git/info/exclude')" "hidden:SEEN:yes"
 out="$(ins)"; check "install: for a team, it says that the handoffs are still hidden" "$(contains "$out" 'no teammate gets')" "yes"
 rm -rf "$d"
 d="$(fixture '')"; ins >/dev/null; : > "$d/.claude/settings.local.json"

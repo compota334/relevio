@@ -152,7 +152,7 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	if lines := runningLines(func(p base.Launched) bool { return p.Session == session }); len(lines) > 0 {
 		add("still running, with nobody to watch it: stop it, or name it in the handoff (%s)\n  %s", base.HandOver, strings.Join(lines, "\n  "))
 	}
-	const noHandoff = "no handoff committed on this branch names this session: write it, or go to the folder where you committed it"
+	const noHandoff = "no handoff names this session, neither committed on this branch nor private in docs/handoff: write it, or go to the folder where you wrote it"
 	// By its Resume line: two branches can hold different handoffs under one name.
 	var files []byte
 	_, err = base.Git(top, "rev-parse", "-q", "--verify", "HEAD")

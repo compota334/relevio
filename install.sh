@@ -173,6 +173,12 @@ blank() { [ -f "$1" ] && ! grep -q '[^[:space:]]' "$1"; }
 # What --private hides is also in the clone's own list, which counts on every branch: one
 # without these lines in its .gitignore would show private handoffs. From the top folder.
 EXCLUDE="$(git rev-parse --git-path info/exclude 2>/dev/null || true)"
+# It is in git's own folder, which no repository can commit, and its path can be a whole one:
+# the folders above it are the user's, and may well be links.
+must_write_exclude() {
+  if not_ordinary "$EXCLUDE" || { [ -e "$EXCLUDE" ] && [ ! -w "$EXCLUDE" ]; }; then BLOCKED="$BLOCKED
+         $EXCLUDE (it is a link, or not an ordinary file, or it is read-only)"; fi
+}
 excluded() { # usage: excluded <folder>: its line
   printf '/%s%s\n' "$(git rev-parse --show-prefix 2>/dev/null | sed 's/[][\\*?]/\\&/g')" "$1"
 }
@@ -349,7 +355,7 @@ if [ -f "$INSTALLED" ] && ! carries_relevio "$INSTALLED"; then FOREIGN="$FOREIGN
        affected)."
 sum_of "$TPL/handoff.md" >/dev/null 2>&1 || fail "sha256sum or shasum is needed. Nothing was installed."
 for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes docs/handoff/.gitkeep; do must_write "$f"; done
-[ "$PRIVATE" -eq 0 ] || { must_write .gitignore; must_write "$EXCLUDE"; }
+[ "$PRIVATE" -eq 0 ] || { must_write .gitignore; must_write_exclude; }
 for f in "${OLD_SCRIPTS[@]}"; do [ ! -e ".claude/scripts/$f" ] || must_write ".claude/scripts/$f"; done
 FROM=""; [ "$UPDATE" -eq 0 ] || find_old_block
 [ -z "$FROM" ] || must_write CLAUDE.md

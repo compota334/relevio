@@ -118,6 +118,12 @@ blank() { [ -f "$1" ] && ! grep -q '[^[:space:]]' "$1"; }
 # What --private hides is also in the clone's own list, which counts on every branch: one
 # without these lines in its .gitignore would show private handoffs. From the top folder.
 EXCLUDE="$(git rev-parse --git-path info/exclude 2>/dev/null || true)"
+# It is in git's own folder, which no repository can commit, and its path can be a whole one:
+# the folders above it are the user's, and may well be links.
+must_write_exclude() {
+  if not_ordinary "$EXCLUDE" || { [ -e "$EXCLUDE" ] && [ ! -w "$EXCLUDE" ]; }; then BLOCKED="$BLOCKED
+         $EXCLUDE (it is a link, or not an ordinary file, or it is read-only)"; fi
+}
 excluded() { # usage: excluded <folder>: its line
   printf '/%s%s\n' "$(git rev-parse --show-prefix 2>/dev/null | sed 's/[][\\*?]/\\&/g')" "$1"
 }
@@ -259,7 +265,7 @@ find_old_block
 # The lines of .gitignore that are relevio's own. The one of docs/handoff/ stays while the
 # folder does, and while git has the file: then it is that of every copy of the project, and
 # private handoffs are only in the copy where they were written.
-PRIVATE="" GI_OURS="" GI_SHARED=""
+PRIVATE="" GI_OURS="" GI_SHARED="" GI_LINE=""
 if [ -f .gitignore ] && PRIVATE="$(lines_of .gitignore "$GI_START")" && [ -n "$PRIVATE" ]; then
   PRIVATE="${PRIVATE%%[!0-9]*}"; end=""
   for n in $(lines_of .gitignore "$GI_END"); do [ "$n" -lt "$PRIVATE" ] || { end="$n"; break; }; done
@@ -273,12 +279,13 @@ if [ -f .gitignore ] && PRIVATE="$(lines_of .gitignore "$GI_START")" && [ -n "$P
   done
 fi
 [ -z "$GI_OURS" ] || must_write .gitignore
+GI_LINE="$PRIVATE"
 # Its .claude/ line goes, and the other stays: every branch and worktree of the clone uses it.
 EX_OURS=""
 if [ -n "$EXCLUDE" ] && [ -f "$EXCLUDE" ]; then
   ex_line() { LC_ALL=C tr -d '\r\000' < "$EXCLUDE" | grep -nxF "$(excluded "$1")" | cut -d: -f1 | sort -rn || true; }
   EX_OURS="$(ex_line .claude/)"
-  [ -z "$EX_OURS" ] || must_write "$EXCLUDE"
+  [ -z "$EX_OURS" ] || must_write_exclude
   [ -z "$(ex_line docs/handoff/)" ] || PRIVATE="${PRIVATE:-1}"
 fi
 SETTINGS=".claude/settings.json" CLEAN="" OWN_TMP=""
@@ -490,7 +497,7 @@ EXPOSED=""
 if [ -d docs/handoff ] && [ -n "$PRIVATE" ]; then
   EXPOSED="$(git ls-files --cached --others --exclude-standard -- docs/handoff 2>/dev/null | grep -v '/\.gitkeep$' || true)"
   if [ -z "$EXPOSED" ] && git check-ignore -q --no-index docs/handoff/2000-01-01_x.md 2>/dev/null; then
-    info "KEPT: the docs/handoff/ line in .gitignore, because those handoffs are private and stay
+    info "KEPT: the docs/handoff/ line in $([ -n "$GI_LINE" ] && echo .gitignore || echo "$EXCLUDE"), because those handoffs are private and stay
         (git confirms that it ignores them). If you delete the folder, delete that line too"
   else
     [ -n "$EXPOSED" ] || EXPOSED="(any handoff written there)"
