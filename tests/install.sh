@@ -2828,7 +2828,20 @@ if [ "$(uname -s)" = Linux ]; then
   err="$( (cd "$d" && bash "$HDR" "$left" 2>&1 >/dev/null) )"
   check "header: the session that closes is told what it leaves running" \
     "$(contains "$err" 'STILL RUNNING'):$(contains "$err" "process $bg, sleep")" "yes:yes"
+  shut() { ( cd "$d" && bash "$HDR" --closed "$left" 2>&1 ); }
+  out="$(shut)"; rc=$?
+  check "header: the last check does not let it pass" "$rc:$(contains "$out" "process $bg, sleep")" "2:yes"
+  # A closed session often keeps its window: its handoff says that it is closed.
+  lc="$(mktemp -d)"; mkdir "$lc/sessions"; printf '{"sessionId":"%s"}' "$left" > "$lc/sessions/$$.json"
+  lopn() { block "$(CLAUDE_CONFIG_DIR="$lc" opn "$d")" RUNNING; }
+  check "open: ... a session with its window open and no handoff is at work, and is left alone" "$(lopn)" ""
+  write_handoff "$d" 2026-09-05_left.md left NICO main none none "closed"
+  sed -i "s/^Resume: .*/Resume: claude --resume $left/" "$d/docs/handoff/2026-09-05_left.md"
+  check "open: ... and with its handoff written, what it left is named" "$(contains "$(lopn)" "process $bg, sleep")" "yes"
+  rm -r "$lc" "$d/docs/handoff/2026-09-05_left.md"
   kill $bg; wait $bg 2>/dev/null
+  out="$(shut)"; rc=$?
+  check "header: ... and passes once it is stopped" "$rc:$(contains "$out" 'no process of this session')" "0:yes"
   check "open: ... and nothing is said once it is stopped" "$(has_block "$(opn "$d")" RUNNING)" "no"
   rm "$d/.git/relevio/sessions/$left"
 fi
@@ -3073,6 +3086,17 @@ if [ "$WINDOWS" = yes ]; then  # Git Bash counts processes its own way; the host
 fi
 printf '{"pid":%s,"sessionId":"%s"}' "$host_pid" "$SID" > "$cc/sessions/$host_pid.json"
 check "half way: a conversation somebody has open is not offered" "$(half_of)" ""
+# As Claude Code 2.1.354 writes it when it gives up, with what the host adds after.
+cp "$cc/projects/p/$SID.jsonl" "$cc/keep"
+cut_by() { cat "$cc/keep"; printf '{"type":"assistant","error":"%s","isApiErrorMessage":true,"message":{"model":"<synthetic>","content":[{"type":"text","text":"API Error"}]}}\n{"type":"last-prompt"}\n' "$1"; }
+cut_by server_error > "$cc/projects/p/$SID.jsonl"; out="$(half_of)"
+check "half way: ... unless an error cut its last answer: then it is named, and not to be opened twice" \
+  "$(contains "$out" 'its window is still open'):$(contains "$out" "$SID"):$(contains "$out" 'to go on where it stopped')" "yes:yes:no"
+printf '{"type":"user","message":"go on"}\n' >> "$cc/projects/p/$SID.jsonl"
+check "half way: ... and not once somebody wrote in it" "$(half_of)" ""
+cut_by invalid_request > "$cc/projects/p/$SID.jsonl"
+check "half way: ... nor when the request was refused, as for a full window" "$(half_of)" ""
+mv "$cc/keep" "$cc/projects/p/$SID.jsonl"
 kill "$live"; wait "$live" 2>/dev/null
 check "half way: ... and a record left by a crash does not count as open" "$(contains "$(half_of)" "$SID")" "yes"
 check "half way: the session asking is never its own leftover" \

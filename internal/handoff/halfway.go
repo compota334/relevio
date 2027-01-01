@@ -28,6 +28,7 @@ type halfway struct {
 	id, transcript, folder, branch, end string
 	commits, files                      int
 	restarted                           bool // the computer, after it stopped
+	open                                bool // its window still is, and an API error cut its last answer
 }
 
 // stopped names the sessions a dropped connection or a closed laptop ended. Their
@@ -37,7 +38,8 @@ type halfway struct {
 //   - it left work behind: commits not on main, or files not committed, made
 //     while it was running, on its branch or in its folder;
 //   - no handoff of this machine or of the main branch names it, and none was written on its branch after it stopped;
-//   - its conversation is still on this machine, and nobody has it open;
+//   - its conversation is still on this machine, and nobody has it open, or an API error
+//     cut its last answer and nobody wrote in it since;
 //   - the user did not dismiss it.
 func (o *opening) stopped() ([]string, error) {
 	records, err := os.ReadDir(filepath.Join(o.state, "sessions"))
@@ -45,13 +47,16 @@ func (o *opening) stopped() ([]string, error) {
 		return nil, nil // no session was ever recorded here
 	}
 	claude := base.ConfigDir()
-	live := openSessions(claude)
+	live, me := openSessions(claude), os.Getenv("CLAUDE_CODE_SESSION_ID")
 	talks := transcripts(claude)
 	times := map[string][]int64{} // of the uncommitted files, per folder
 	var found []halfway
 	for _, entry := range records {
 		id := entry.Name()
-		if talks[id] == "" || live[id] || !entry.Type().IsRegular() || !sessionID.MatchString(id) {
+		if talks[id] == "" || id == me || !entry.Type().IsRegular() || !sessionID.MatchString(id) {
+			continue
+		}
+		if live[id] && !cutByError(talks[id]) {
 			continue
 		}
 		if _, err := os.Lstat(filepath.Join(o.state, "dismissed", id)); err == nil {
@@ -62,6 +67,7 @@ func (o *opening) stopped() ([]string, error) {
 			return nil, err
 		}
 		if h != nil {
+			h.open = live[id]
 			found = append(found, *h)
 		}
 	}
@@ -79,7 +85,11 @@ func (o *opening) stopped() ([]string, error) {
 		if h.folder != "" {
 			from = ", from " + base.Safe(h.folder)
 		}
-		add("    to go on where it stopped%s: claude --resume %s", from, h.id)
+		if h.open {
+			add("    its window is still open, and its last answer was cut by an error (the network, a usage limit): to go on, the user writes in that window. Session %s", h.id)
+		} else {
+			add("    to go on where it stopped%s: claude --resume %s", from, h.id)
+		}
 		if h.restarted {
 			add("    the computer restarted after that: what it had running is gone")
 		}
@@ -250,6 +260,29 @@ func transcripts(claude string) map[string]string {
 		}
 	}
 	return found
+}
+
+// cutByError says whether the last thing in a conversation is an API error in place of
+// the agent's answer: the host gave up, and nothing goes on until somebody writes. Not
+// when the request itself was refused, as for a full window: writing again changes nothing.
+func cutByError(transcript string) bool {
+	tail, err := tailOf(transcript)
+	if err != nil {
+		return false
+	}
+	lines := bytes.Split(tail, []byte("\n"))
+	for _, line := range slices.Backward(lines) {
+		var entry struct {
+			Type     string `json:"type"`
+			APIError bool   `json:"isApiErrorMessage"`
+			Kind     string `json:"error"`
+		}
+		if json.Unmarshal(line, &entry) != nil || entry.Type != "assistant" && entry.Type != "user" {
+			continue // what the host keeps for itself, or the first line, cut in two
+		}
+		return entry.APIError && entry.Kind != "invalid_request"
+	}
+	return false
 }
 
 func tailOf(path string) ([]byte, error) {

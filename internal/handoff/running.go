@@ -1,9 +1,11 @@
 package handoff
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -55,18 +57,48 @@ func warnRunning(id string) {
 	}
 }
 
-// leftRunning is what sessions of this repository that are no longer open left
-// behind: from here on it is this session's to look after.
-func (o *opening) leftRunning() {
+// checkClosed is the last look of a session that closes, after its handoff: what it
+// started since the header was made, or its agents did, is seen only now.
+func checkClosed(out *bufio.Writer, id string) error {
+	const others = "Agents, clocks and background tasks that are not processes are seen only with the host's own tools: look there too."
+	if runtime.GOOS != "linux" {
+		out.WriteString("relevio-header: on this system relevio cannot see what a session left running. " + others + "\n")
+		return nil
+	}
+	lines := runningLines(func(p base.Launched) bool { return p.Session == id })
+	if len(lines) > 0 {
+		return base.Failf("NOT CLOSED YET, this session or its agents left running:\n%s\nStop each one, unless the handoff names it for the next session (%s). %s",
+			strings.Join(lines, "\n"), base.HandOver, others)
+	}
+	out.WriteString("relevio-header: no process of this session is running. " + others + "\n")
+	return nil
+}
+
+// leftRunning is what sessions of this repository that are closed left behind: from
+// here on it is this session's to look after. A window often stays open after the
+// close, so one whose handoff is written counts as closed.
+func (o *opening) leftRunning() error {
 	live := openSessions(base.ConfigDir())
+	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	var failed error
 	lines := runningLines(func(p base.Launched) bool {
-		if live[p.Session] || !sessionID.MatchString(p.Session) {
+		if p.Session == me || !sessionID.MatchString(p.Session) {
 			return false
 		}
-		_, err := os.Lstat(filepath.Join(o.state, "sessions", p.Session))
-		return err == nil
+		if _, err := os.Lstat(filepath.Join(o.state, "sessions", p.Session)); err != nil {
+			return false
+		}
+		if !live[p.Session] {
+			return true
+		}
+		c, err := o.closing(p.Session)
+		if err != nil {
+			failed = err
+		}
+		return c.vouched != ""
 	})
 	if len(lines) > 0 {
-		o.line("\nRUNNING\n  started by a session that is closed, with nobody watching:\n%s", strings.Join(lines, "\n"))
+		o.line("\nRUNNING\n  started by a session that is closed, or that already wrote its handoff, so nobody may be watching:\n%s", strings.Join(lines, "\n"))
 	}
+	return failed
 }

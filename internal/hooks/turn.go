@@ -12,8 +12,10 @@ import (
 // turnEnd keeps a session that works alone from going quiet. Nothing wakes a
 // session that has no task and no clock: it stays open, with its work not handed
 // off, until somebody happens to look. So a turn of such a session has to end with
-// something of its own running that will wake it, or after 'relevio-alone.sh end',
-// which checks that its work was put away. It does not try to tell that from here:
+// a clock that will wake it, whatever else it has running: an answer that an API error
+// cuts never gets to this hook, and only a clock that was already there goes on after
+// it. Or it ends after 'relevio-alone.sh end', which checks that its work was put
+// away. It does not try to tell that from here:
 // which files and commits are the session's own, only the agent knows.
 //
 // A session whose time is up is told once to put its work away, and is pushed no more.
@@ -64,8 +66,10 @@ func turnEnd(p payload, out io.Writer) error {
 			return nil
 		}
 		return sendBack(out, strings.TrimSpace(s.Text("over")))
-	case tasks > 0:
+	case tasks > 0 && clocks > 0:
 		return nil
+	case tasks > 0:
+		return sendBack(out, "You are working alone, and only what you left running would wake you. If the network drops or a usage limit cuts your answer, nothing brings you back. Set a clock that repeats, as a second way to wake up, and end your turn. Stop it when you put this session away.")
 	case clocks == 0:
 		return sendBack(out, "You are working alone, and this turn leaves nothing of yours running and no clock: nobody would ever wake this session. "+whatNow())
 	}
@@ -129,7 +133,7 @@ func whatNow() string {
 	}
 	return `If relevio already told you to close this session because its window is nearly full, only 3 is true. Otherwise choose the first that is true:
 1. There is work left in the plan that does not need what is missing: go on with it now, by the reversible way, and write down any question for the user.
-2. What you wait for is yours and will finish (a build, a test, an agent): run it in the background, so that its end wakes you.
+2. What you wait for is yours and will finish (a build, a test, an agent): run it in the background, so that its end wakes you, and set a clock that repeats, in case the network drops.
 3. All that is left needs somebody else (the user, power, the network, a usage limit), or there is nothing left: put this session away. The user allowed it by leaving you alone, so this counts as their request: follow ` + handoff + `, with every question for them under "Pending", each with your recommendation. Its last step gives commands to a user who is not there: in place of it, follow what 'relevio-alone.sh close' prints.
 If the user is in fact here, turn this off: bash "` + scriptsDir() + `/relevio-alone.sh" off`
 }

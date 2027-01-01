@@ -69,7 +69,9 @@ func TestATurnThatWorksAloneNeverGoesQuiet(t *testing.T) {
 	step("nothing runs", none, "nobody would ever wake this session")
 	step("it was already sent back", again+none, "")
 	step("a subagent", `"agent_id":"x",`+none, "")
-	step("a task of its own runs", task, "")
+	step("a task, and nothing to come back to if the network drops", task, "Set a clock that repeats")
+	step("that is said once in a turn", again+task, "")
+	step("a task and a clock", `"background_tasks":[{"id":"b"}],"session_crons":[{"id":"c"}]`, "")
 	step("a Claude Code that does not say", `"stop_hook_active":false`, "")
 	step("fields that are not lists", `"background_tasks":null,"session_crons":null`, "")
 

@@ -15,5 +15,6 @@ relevio-alone: ON for this session. The user is away: nobody will answer until t
 - You have no more permissions than before.
 - Every turn ends with something of yours running that will wake you, or with your work put away and
   relevio-alone.sh end. Never end one only to wait. relevio checks it at the end of each turn and tells you what to do.
-- Set a clock (a scheduled prompt) that wakes you now and then, in case what you wait for hangs.
+- Set now a clock (a scheduled prompt) that repeats and wakes you now and then, also while something of yours runs: if the
+  network drops or what you wait for hangs, it is what brings you back.
 - When the user writes again, first run: bash "{scripts}/relevio-alone.sh" off

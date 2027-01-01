@@ -204,10 +204,13 @@ inexperienced user):
 3. The dated name says that a session is CLOSED, so it comes last: only when
    nothing of this session is running and no question of it waits for an answer
    here (one written under pending in the handoff does not count).
-   Until then it keeps the name it has. If it started other sessions that go on
-   working, detach them first if your host has a tool for that: until then they
-   keep waking this one, and archiving it can take them along. If there is no
-   such tool, tell the user which ones are still tied to it.
+   Check it, in a command of its own: `bash "$S/relevio-header.sh" --closed <session-id>`
+   names the processes still running, also the ones your agents started. Until
+   it finds none but what the handoff names, it keeps the name it has. If it
+   started other sessions that go on working, detach them first if your host has
+   a tool for that: until then they keep waking this one, and archiving it can
+   take them along. If there is no such tool, tell the user which ones are still
+   tied to it.
 4. If you are working alone (relevio said the user is away), nobody would copy
    anything: run `bash "$S/relevio-alone.sh" close`, follow it, and skip the rest.
    Otherwise, close with TWO commands, and put EACH in its own fenced code block so the
@@ -256,6 +259,12 @@ name from the header as the second argument; avoid apostrophes in it):
    the same id relevio gave you at session start, which `relevio-header.sh`
    records in the `Resume:` line (`claude --resume` does not apply on ZCode:
    the conversation reopens from ZCode's task list).
+
+A closed session still answers. When the user writes here again, even months
+later, to ask why something was done, tell them: the part of the window left free
+is for that. If what wakes you is not the user (a message from another agent, a
+clock, a task that ended), start no work: say in one line that this session is
+closed and which handoff goes on.
 
 After this close-out, if the user asks you to write or edit MORE code in this
 same session: do NOT code in place. If you detached in step 2 you are on a

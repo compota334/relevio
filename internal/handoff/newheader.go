@@ -25,7 +25,7 @@ var (
 // the host already know, and leaves the agent only what needs judgement: written
 // by hand, those fields came from the previous handoff or from a guess.
 func runHeader(out *bufio.Writer, args []string) error {
-	id, noID, since := "", false, ""
+	id, noID, since, closed := "", false, "", false
 	for ; len(args) > 0; args = args[1:] {
 		switch a := args[0]; {
 		case a == "--since":
@@ -35,6 +35,8 @@ func runHeader(out *bufio.Writer, args []string) error {
 			since, args = args[1], args[1:]
 		case a == "--no-session-id":
 			noID = true
+		case a == "--closed":
+			closed = true
 		case a == "-h" || a == "--help":
 			return errHelp
 		case strings.HasPrefix(a, "-"):
@@ -44,6 +46,12 @@ func runHeader(out *bufio.Writer, args []string) error {
 		default:
 			id = a
 		}
+	}
+	if closed {
+		if !sessionID.MatchString(id) || noID || since != "" {
+			return base.Failf("usage: relevio-header.sh --closed <session-id>")
+		}
+		return checkClosed(out, id)
 	}
 	r, err := openRepo()
 	if err != nil {

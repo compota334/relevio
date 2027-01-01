@@ -11,9 +11,10 @@ block that is missing means there is nothing to say about it:
               left pending
   UNFINISHED  files nobody committed, a merge or rebase left half way, or a
               session that stopped before handing off, with the command that
-              reopens it
-  RUNNING     processes that a closed session of this project left running
-              (Linux only)
+              reopens it, or says that its window is still open and an error
+              cut it
+  RUNNING     processes left running by a session of this project that is
+              closed or already wrote its handoff (Linux only)
   FORK        two real ways to go on, the recommended one first
   NOTICE      something is wrong: relevio out of date, no network, a handoff
               that cannot be read
