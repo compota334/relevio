@@ -6,15 +6,15 @@
 Updated: 2027-01-01
 Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. Qué es y cómo se usa: `README.md`
 Goal: una 0.34.0 de seguridad y confianza antes de difundir o de sumar el panel. Publicada la 0.33.0
-In charge: 01-01-27 relevio idiomas confianza y seguridad (claude --resume cdfd6d43-8c38-4e81-b2d3-4947ceea9758)
-Read first: 2027-01-01_relevio-idiomas-confianza-y-seguridad.md
+In charge: 01-01-27 relevio 0340 tres ataques y el relevo (claude --resume 922afeb0-5f5c-49fc-b983-33f68c143b8e)
+Read first: 2027-01-01_relevio-0340-tres-ataques-y-el-relevo.md
 Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-confianza-y-seguridad.md@7d955cae6a7b
 
 ## Open work
 
 | ID | What | Owner | Branch | Next step | Due | Read |
 |---|---|---|---|---|---|---|
-| R-27 | La 0.34.0: preguntar antes de cambiar ajustes, límite para trabajar solo, control de lo ajeno, e instalar y desinstalar sin tocar lo de otros | quien tenga el mando | trust | Cerrar las seis fallas graves de la segunda prueba, y otra prueba con agentes nuevos | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
+| R-27 | La 0.34.0: preguntar antes de cambiar ajustes, límite para trabajar solo, control de lo ajeno, e instalar y desinstalar sin tocar lo de otros | quien tenga el mando | trust | Los tres controles a lo último (`ae9fabb..9386688`), y un cuarto ataque, solo al relevo de noche. Está lista cuando vuelve sin críticas ni graves | - | 2027-01-01_relevio-0340-tres-ataques-y-el-relevo.md |
 | R-30 | Publicar la 0.34.0 | quien tenga el mando | trust | Después de R-27 y con OK de NICO: versión, programas, sumas, los tres controles y las noticias | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
 | R-31 | Proteger el repo: reglas para `main` y versiones inmutables | quien tenga el mando | - | Pedir el OK. NICO confirma la verificación en dos pasos | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
 | R-32 | Difundir: dev.to, awesome-claude-code y Hacker News | NICO, con textos del agente | - | Después de la 0.34.0 | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
@@ -26,13 +26,14 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-c
 | R-03 | Sueño chico: rescatar pendientes, marcar contradicciones y podar, solo con handoffs nuevos | orquestador | - | Después de R-02 | - | - |
 | R-04 | Línea de la computadora en macOS y Windows | nadie | - | Ver qué se puede leer sin permisos de administrador | - | - |
 | R-05 | GIF nuevo del README: la bienvenida y el modo equipo | NICO | - | Abrir `claude` una vez en `tools/demo/shop-api`; después `tools/demo/make-gif.sh` | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
-| R-06 | Probar de verdad el trabajo solo: una noche, y un pase entre dos orquestadores | NICO | - | Usarlo en un proyecto y contar qué pasó | - | - |
+| R-06 | Probar de verdad el trabajo solo: una noche, y un pase entre dos orquestadores | NICO | - | En otro proyecto, con un relevio viejo, la sesión nueva quedó atada a la que cerraba. Probarlo con la 0.34.0 | - | 2027-01-01_relevio-0340-tres-ataques-y-el-relevo.md |
 | R-11 | Cerrar la etapa 0: una sesión larga con subagentes de varios modelos que llegue al 80% | nadie | - | Esta llegó al 70% con porcentajes sin saltos, y subagentes de un solo modelo | - | - |
 
 ## Waiting for the user
 
 | ID | Question | Recommended | Meanwhile | Since |
 |---|---|---|---|---|
+| R-33 | ¿Unimos en un solo lugar dónde se guarda que el usuario se fue? Hoy son dos, el repo y la carpeta de Claude | Decidirlo antes de publicar: después hay que convertir lo de quien ya la usa | Quedan los dos, y andan | 2027-01-01 |
 | R-18 | ¿Agrego un comando `/relevio`, además de poder preguntar "¿qué es relevio?"? | Sí | Sin comando | 2026-12-31 |
 | R-19 | ¿Te gusta el panel, probado con datos reales? ¿Se abre solo cuando hay un orquestador? | Sí a todo | Está en la rama panel | 2026-12-31 |
 | R-22 | ¿Alguien que hable chino, japonés, coreano, ruso o ucraniano puede leer su traducción? | Sí, antes de difundirla | Revisadas por otro agente, no por una persona | 2026-12-31 |
@@ -54,7 +55,7 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-c
 | No se publica, mergea ni abre un PR sin el OK de NICO, versión por versión | 2026-12-30 | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
 | NICO actualiza relevio en sus proyectos, uno por uno. Desde acá no se tocan | 2026-12-31 | NICO: "yo los actualizare por mi cuneta uuno por uno" |
 | Usar la nube de GitHub lo mínimo posible, y no relanzar corridas sin preguntar | 2026-12-30 | 2026-12-30_relevio-v0290-publicada-v0300-lista-y-relevo.md |
-| Antes de pedir el OK pasan los tres controles, y la revisión de código la hace alguien que no escribió el código | 2026-12-31 | NICO: "paso los 3 gates?" y "hacé la revisión independiente antes de publicar" |
+| Todo código nuevo pasa los tres controles, también el de los subagentes, y la revisión de código la hace alguien que no escribió el código | 2027-01-01 | NICO: "recuerda simrpe que todo lo codeado nuevo debe pasar los 3 gates" y "hacé la revisión independiente antes de publicar" |
 | El estado tiene que estar al día y no contradecirse. No hay un tope de tamaño | 2026-12-31 | NICO: "el problema no es que sea largo, el problmea es que tenga informacion vieja o contradictoria" |
 | relevio comprueba y anota, y no lanza ni vigila agentes | 2026-12-30 | NICO: "si a todo lo que propone.s" |
 | El relevio básico no cambia: el agéntico se prende por proyecto | 2026-12-30 | NICO: "tal vez dejar el relvio basico y una opcion para el relvio agentico" |
