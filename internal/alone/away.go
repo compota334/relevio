@@ -236,7 +236,9 @@ func openers(all map[string]mark, session string, start int64, states []string, 
 			from = m
 		}
 		s := from.left()
-		s.stopped = s.stopped || mine.end > 0
+		// It may not take over after a stop, also once the user is back in the other, unless they
+		// left that one alone again since.
+		s.stopped = s.stopped || mine.end > 0 && (all[mine.of].kind != away || mine.stoppedWith(all[mine.of]))
 		return []State{s}
 	}
 	here := lastBack(all).when
@@ -345,14 +347,26 @@ func Led(session string) (by, why string, at int64) {
 	opener, err := readMark(m.of)
 	switch {
 	case err != nil:
-	// A stop counts if it came during that one's absence, or after the user was back there:
-	// it may have handed this one over. One from before is of another absence.
-	case m.end > 0 && (opener.kind == away && m.end >= opener.when || opener.kind == back && m.end > opener.when):
+	case m.stoppedWith(opener):
 		return m.of, "stopped", m.end
-	case opener.kind == away && m.until > 0 && time.Now().Unix() >= m.until:
+	// Not if that one was left alone again since: it has another limit.
+	case opener.kind == away && opener.at <= m.at && m.until > 0 && time.Now().Unix() >= m.until:
 		return m.of, "over", m.until
 	}
 	return "", "", 0
+}
+
+// stoppedWith says whether a stop counts for a session that another one may have opened: if it
+// came during that one's absence, or after the user was back there, since it may have handed
+// this one over. One from before is of another absence.
+func (m mark) stoppedWith(opener mark) bool {
+	switch opener.kind {
+	case away:
+		return m.end > 0 && m.end >= opener.when
+	case back:
+		return m.end > opener.when
+	}
+	return m.end > 0
 }
 
 // reaches says whether a stop in a repository is for a session that was opened while another

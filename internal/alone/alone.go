@@ -435,7 +435,9 @@ func Stop(dir string) error {
 	if err := base.ReplaceWith(stopFile(state), 0o644, []byte(fmt.Sprintf("%d %d\n", count+1, time.Now().Unix()))); err != nil {
 		return err
 	}
+	stopped := false
 	for _, s := range Others(state, "") {
+		stopped = stopped || s.Mode == Stopped
 		_ = s.mark().put() // only says that it ended sooner: without it, it counts for longer
 	}
 	// The ones they opened in other projects too, also once the user is back in the first.
@@ -444,7 +446,7 @@ func Stop(dir string) error {
 		return err
 	}
 	for _, m := range all {
-		if m.reaches(state, all) {
+		if m.reaches(state, all) && (stopped || all[m.of].kind == away) {
 			m.end = time.Now().Unix()
 			if err := m.put(); err != nil {
 				return err

@@ -248,6 +248,10 @@ func TestWhoOpenedASession(t *testing.T) {
 	if _, why, _ := Led("near"); why == "stopped" {
 		t.Error("a stop of another absence still counts")
 	}
+	// Nor does it keep this one from taking over, and its first limit says nothing now.
+	if _, why, _ := Led("near"); why != "" {
+		t.Errorf("another absence, with its own limit: %q", why)
+	}
 }
 
 func read1(t *testing.T, file string) string {
