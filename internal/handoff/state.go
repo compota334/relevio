@@ -1149,16 +1149,18 @@ func (o *opening) whoLeads(s *projectState) error {
 		o.line("  you are the session in charge")
 		return nil
 	}
+	open := false
 	for id := range openSessions(base.ConfigDir()) {
-		if s.leads(id) {
-			o.line("  the session in charge is open on this computer: it leads, and you do not")
-			return nil
-		}
+		open = open || s.leads(id)
 	}
 	name, wentOn, err := o.handedOff(s)
 	switch {
 	case err != nil:
 		return err
+	case open && (name == "" || wentOn):
+		o.line("  the session in charge is open on this computer: it leads, and you do not, unless the user or that session passed you the control")
+	case open: // a window often stays open after the close
+		o.line("  the session in charge wrote its handoff (%s) and its window is still open: take over if the user or that session passed you the control. If nobody did, you do not lead: ask only if your task is to lead", name)
 	case name == "":
 		o.line("  the session in charge is not open on this computer, and it left no handoff: it may be on another one, or have stopped halfway. Ask the user before you take over")
 	case wentOn:

@@ -108,6 +108,10 @@ they do NOT interfere:
   open it, talk to it and stop it (where the host lets an agent start one, as the
   desktop app does; elsewhere the agent tells you that you will not see it).
   Subagents are for short help within one answer, and the agent says so first.
+- **A session that leads others passes them on.** `/handoff` has the steps: the new one
+  says that it has the control before the old one stops its clock; each session that goes
+  on is told who it reports to, and is detached from the old one, so that archiving that
+  one takes nobody along. Only you can nest them under the new one, in the list.
 - **Agents are closed before the session is.** One left running after the
   close-out has nobody in charge of it. `/handoff` and the 80% and 85% messages
   have the main agent save and check each one's work, then stop it, before the
@@ -269,7 +273,8 @@ A file like this is only worth reading while it is true, so:
   date that passed, an ID that is there twice, a handoff that does not exist, a newer
   version of the file on the main branch, and anything written where nobody checks it;
 - it says whether the session in charge is still there. If it closed, the next one that
-  goes on with its handoff takes over;
+  goes on with its handoff takes over. If it wrote its handoff and its window is still open,
+  the next one takes over only when you or that session pass it the control;
 - it names every handoff of this branch and of the main one that is not in the state yet, until the session in charge reads it
   and says so with `relevio-state.sh taken <handoff>`. The file itself keeps which ones
   are in. Each is kept with its content, so one that changes later is named again.

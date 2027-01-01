@@ -38,8 +38,8 @@ what git already knows.
    - `STATE`: where a project in team mode (one agent leads others) stands. Read the handoffs
      under "Read first" and those in the "Read" column of the row of your task,
      as many as the task needs. You take over as the session in charge when
-     the user asks for it, or when the block says nobody leads now and you go on
-     with that session's `BATON`. Then put yourself in "In charge" and correct what `BEHIND` says first: read each
+     the user or that session passes it to you, or when the block says nobody leads
+     now and you go on with that session's `BATON`. Then put yourself in "In charge" and correct what `BEHIND` says first: read each
      handoff it names, bring what it left to the state, and mark it with
      `relevio-state.sh taken <handoff>`. If you do not, never edit that file: what
      has to change in it goes in your handoff, under "Pending, in order".
@@ -99,6 +99,13 @@ what git already knows.
      folder, say where, instead of trying to switch to it; if a stopped session is
      on it, its resume command is the way to take that option. After a switch, run
      `relevio-open.sh` again and open from what it prints.
+
+   **Another session passes you the control of others** (the user said so, or that
+   session and its handoff agree): finish opening, set a clock of your own, and
+   answer it that you have the control. Then write to each session that the handoff
+   names and see that it answers you. One that does not know you yet may be waiting
+   for the other session to tell it: try again then, and tell the user if it still
+   does not answer.
 
    Never switch branches without the user's yes, and never over uncommitted
    changes. If nobody is there to answer (an unattended run), work on the branch
