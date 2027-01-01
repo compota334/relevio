@@ -58,6 +58,8 @@ func (o *opening) showNotices() {
 
 func runOpen(out *bufio.Writer, args []string) error {
 	mainArg, offline, dismissed := "", false, ""
+	var tidied []string
+	tidy := false
 	for ; len(args) > 0; args = args[1:] {
 		switch args[0] {
 		case "--main":
@@ -72,10 +74,17 @@ func runOpen(out *bufio.Writer, args []string) error {
 				return base.Failf("--dismiss needs a session id")
 			}
 			dismissed, args = args[1], args[1:]
+		case "--tidy":
+			tidy = true
+		case "--tidied":
+			if len(args) < 2 {
+				return base.Failf("--tidied needs the ids of the sessions that were archived, or no")
+			}
+			tidied, args = args[1:], args[:1]
 		case "-h", "--help":
 			return errHelp
 		default:
-			return base.Failf("unknown argument: %s (usage: relevio-open.sh [--main <ref>] [--offline], or --dismiss <session-id>)", base.Printable(args[0]))
+			return base.Failf("unknown argument: %s (usage: relevio-open.sh [--main <ref>] [--offline], --tidy, --tidied <id>...|no, or --dismiss <session-id>)", base.Printable(args[0]))
 		}
 	}
 	r, err := openRepo()
@@ -97,6 +106,12 @@ func runOpen(out *bufio.Writer, args []string) error {
 	}
 	if err := o.gather(mainArg); err != nil {
 		return err
+	}
+	if tidied != nil {
+		return o.noteTidied(out, tidied)
+	}
+	if tidy {
+		return o.tidy(true)
 	}
 	var why error
 	if o.project, why = o.readState(); why != nil {
@@ -128,6 +143,9 @@ func runOpen(out *bufio.Writer, args []string) error {
 	}
 	o.others()
 	if err := o.fork(); err != nil {
+		return err
+	}
+	if err := o.tidy(false); err != nil {
 		return err
 	}
 	if !offline {
