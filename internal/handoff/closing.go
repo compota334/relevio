@@ -103,15 +103,12 @@ func (o *opening) loadResumes() error {
 		if c.path == o.top {
 			continue
 		}
-		names, err := privateIn(c.path)
-		if err != nil {
-			return err
-		}
-		for _, name := range names {
+		for _, name := range o.privateOf(c.path) {
 			path := folder + "/" + name
 			content, err := (&repo{top: c.path}).read(place{path: path})
 			if err != nil {
-				return err
+				o.cannotRead(c.path, err)
+				continue
 			}
 			collect(path, content, true)
 		}

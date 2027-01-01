@@ -163,7 +163,7 @@ func TestTheLimitGoesWhereTheNextOneOpens(t *testing.T) {
 	}
 	if all, _ := marks(); all["stopped"].of == "late" {
 		refused("stopped", on("stopped", c, 0), "the user stopped")
-		if by, why := Led("stopped"); by != "late" || why != "stopped" {
+		if by, why, _ := Led("stopped"); by != "late" || why != "stopped" {
 			t.Errorf("it is not told: %q %q", by, why)
 		}
 	} else {
@@ -214,14 +214,39 @@ func TestWhoOpenedASession(t *testing.T) {
 	file := filepath.Join(marksDir(), "near")
 	f := strings.Fields(read1(t, file))
 	put(t, file, strings.Join([]string{f[0], f[1], f[2], num(time.Now().Unix() - 1), f[4], f[5]}, " ")+"\n")
-	if by, why := Led("near"); by != "second" || why != "over" {
+	if by, why, _ := Led("near"); by != "second" || why != "over" {
 		t.Errorf("over: %q %q", by, why)
 	}
 	if err := Return("second"); err != nil {
 		t.Fatal(err)
 	}
-	if _, why := Led("near"); why != "" {
+	if _, why, _ := Led("near"); why != "" {
 		t.Errorf("the user is back, and it is told to stop: %q", why)
+	}
+	// Handed over, and the user came back in the old one: a stop now is for it too.
+	old := time.Now().Unix() - 10
+	back := strings.Fields(read1(t, filepath.Join(marksDir(), "second")))
+	put(t, filepath.Join(marksDir(), "second"), strings.Join([]string{back[0], back[1], num(old), back[3], back[4]}, " ")+"\n")
+	if err := Stop(a); err != nil {
+		t.Fatal(err)
+	}
+	if _, why, _ := Led("near"); why != "stopped" {
+		t.Errorf("a stop after the user was back: %q", why)
+	}
+	// And that stop is over once that one is left alone again.
+	s = of(t, a, "second")
+	if err := s.TurnOff(); err != nil {
+		t.Fatal(err)
+	}
+	s = of(t, a, "second")
+	if err := s.Begin(a, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	save(t, s)
+	away := strings.Fields(read1(t, filepath.Join(marksDir(), "second")))
+	put(t, filepath.Join(marksDir(), "second"), strings.Join([]string{away[0], away[1], num(time.Now().Unix() + 5), away[3], away[4], away[5]}, " ")+"\n")
+	if _, why, _ := Led("near"); why == "stopped" {
+		t.Error("a stop of another absence still counts")
 	}
 }
 

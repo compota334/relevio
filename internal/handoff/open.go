@@ -34,6 +34,7 @@ type opening struct {
 	project   *projectState       // nil when it keeps none
 	resumes   []resume            // of every handoff, nil until asked for
 	live      map[string]bool     // memo of openSessions
+	broken    map[string]bool     // folders already named because they could not be read
 	cut       map[string]bool     // open sessions that stopped() showed, before alsoOpen
 }
 
@@ -480,6 +481,26 @@ func privateIn(top string) ([]string, error) {
 	return slices.DeleteFunc(files, func(name string) bool { return !slices.Contains(private, folder+"/"+name) }), nil
 }
 
+// privateOf is privateIn for another folder of the project, which may be broken: a worktree
+// whose project moved, a file with no permission. That is said, and the opening goes on.
+func (o *opening) privateOf(top string) []string {
+	names, err := privateIn(top)
+	if err != nil {
+		o.cannotRead(top, err)
+	}
+	return names
+}
+
+func (o *opening) cannotRead(top string, err error) {
+	if !o.broken[top] {
+		if o.broken == nil {
+			o.broken = map[string]bool{}
+		}
+		o.broken[top] = true
+		o.notice("another folder of this project, %s, could not be read, so a private handoff in it would be missed: %s", base.Printable(top), base.Printable(err.Error()))
+	}
+}
+
 // privateElsewhere is the last private handoff of the other folders of this project, if it
 // is newer than one of this folder, or "". git does not carry them from one to another.
 func (o *opening) privateElsewhere(than string) (string, error) {
@@ -508,10 +529,7 @@ func (o *opening) privateElsewhere(than string) (string, error) {
 		if c.path == o.top {
 			continue
 		}
-		files, err := privateIn(c.path)
-		if err != nil {
-			return "", err
-		}
+		files := o.privateOf(c.path)
 		for _, name := range files {
 			this := look(c.path, folder+"/"+name)
 			if this.day > tomorrow || !newer(this, last) {
@@ -519,7 +537,8 @@ func (o *opening) privateElsewhere(than string) (string, error) {
 			}
 			content, err := os.ReadFile(this.file)
 			if err != nil {
-				return "", err
+				o.cannotRead(c.path, err)
+				continue
 			}
 			if _, err := parseHeader(name, string(content)); err != nil {
 				o.notice("a private handoff in another folder of this project was refused and must not be opened until its owner looks at it: %s", base.Printable(this.file))

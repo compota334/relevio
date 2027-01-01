@@ -122,6 +122,20 @@ func TestTheLastHandoffOfANight(t *testing.T) {
 	if got := output(runOpen, "--offline"); strings.Contains(got, "planted") || !strings.Contains(got, "2026-12-02_night.md") {
 		t.Errorf("a tracked one passed for private: %s", got)
 	}
+	// A folder that git cannot read does not take the opening with it.
+	link := filepath.Join(far, ".git")
+	was, err := os.ReadFile(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(link, "gitdir: "+filepath.Join(far, "gone")+"\n")
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "could not be read, so a private handoff in it would be missed") || !strings.Contains(got, "\nNEXT\n") {
+		t.Errorf("a broken folder: %s", got)
+	}
+	if _, _, err := ClosedBy(".", id); err != nil {
+		t.Errorf("a broken folder, resumed: %v", err)
+	}
+	put(link, string(was))
 	git("worktree", "remove", "--force", far)
 	// And another folder of the project does not say that there are none.
 	side := filepath.Join(t.TempDir(), "side")

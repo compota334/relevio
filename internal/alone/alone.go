@@ -444,7 +444,7 @@ func Stop(dir string) error {
 		return err
 	}
 	for _, m := range all {
-		if by := all[m.of]; m.kind == opened && by.kind == away && by.of == state {
+		if m.reaches(state, all) {
 			m.end = time.Now().Unix()
 			if err := m.put(); err != nil {
 				return err

@@ -95,7 +95,7 @@ func contextWarn(p payload, out io.Writer) error {
 		// Here too, because one turn can last for hours.
 		return m.say(strings.TrimSpace(by.Text("over")))
 	}
-	if by, why := alone.Led(session); why != "" && isClaude(m.host) && m.marks.once("led-"+why+"-"+by) {
+	if by, why, at := alone.Led(session); why != "" && isClaude(m.host) && m.marks.once("led-"+why+"-"+by+"-"+num(at)) {
 		return m.say(ledText(by, why))
 	}
 	message := m.unreadable(p, session)

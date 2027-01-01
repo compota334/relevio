@@ -337,28 +337,44 @@ func OpenedBy(session string) string {
 // a terminal, or "over", its time. It is "" while that one goes on, and once the user is back.
 // Nobody can tell an agent's session from one that the user opened meanwhile, so this only
 // gives something to say: it never cuts.
-func Led(session string) (by, why string) {
+func Led(session string) (by, why string, at int64) {
 	m, err := readMark(session)
-	if err != nil || m.kind != opened || !Marked(m.of) {
-		return "", ""
+	if err != nil || m.kind != opened {
+		return "", "", 0
 	}
+	opener, err := readMark(m.of)
 	switch {
-	case m.end > 0:
-		return m.of, "stopped"
-	case m.until > 0 && time.Now().Unix() >= m.until:
-		return m.of, "over"
+	case err != nil:
+	// A stop counts if it came during that one's absence, or after the user was back there:
+	// it may have handed this one over. One from before is of another absence.
+	case m.end > 0 && (opener.kind == away && m.end >= opener.when || opener.kind == back && m.end > opener.when):
+		return m.of, "stopped", m.end
+	case opener.kind == away && m.until > 0 && time.Now().Unix() >= m.until:
+		return m.of, "over", m.until
 	}
-	return "", ""
+	return "", "", 0
 }
 
-// OpenedFrom are the sessions that opened while one of a repository was alone.
+// reaches says whether a stop in a repository is for a session that was opened while another
+// was alone: that one worked here or, if the user is back in it, this one began here.
+func (m mark) reaches(state string, all map[string]mark) bool {
+	if m.kind != opened {
+		return false
+	}
+	if by := all[m.of]; by.kind == away {
+		return by.of == base.Slash(state)
+	}
+	return Began(state, m.session) > 0
+}
+
+// OpenedFrom are the sessions that a stop in a repository was for, and did not stop.
 func OpenedFrom(state string) (ids []string) {
 	all, err := marks()
 	if err != nil {
 		return nil
 	}
 	for _, m := range all {
-		if by := all[m.of]; m.kind == opened && by.kind == away && by.of == base.Slash(state) {
+		if m.reaches(state, all) {
 			ids = append(ids, m.session)
 		}
 	}
