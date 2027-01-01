@@ -15,6 +15,8 @@ THE THEME, the same for every card, so that relevio looks like one thing
                        text on accent #FFF4EC   tag ground #FFE8D6 with text #7A2E05
   Draw dark. Draw light only when the user asked for it.
   - The card paints its own ground, with rounded corners: it never depends on the color of the chat around it.
+  - The card takes all the width the chat gives it: no width of its own and no greatest width, which leave an empty
+    strip beside it. Its parts share that width, and fold into one column where it is narrow.
   - The accent is for one kind of thing in each card: the answers you recommend to what waits for the user. The mark has
     it too. Everything else is text, soft text and lines: done is text with a check, the step that is going on is a tag,
     off is soft text. No other colors, no gradients, no shadows.
