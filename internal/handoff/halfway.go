@@ -56,10 +56,10 @@ func (o *opening) stopped() ([]string, error) {
 		if talks[id] == "" || id == me || !entry.Type().IsRegular() || !sessionID.MatchString(id) {
 			continue
 		}
-		if live[id] && !cutByError(talks[id]) {
+		if _, err := os.Lstat(filepath.Join(o.state, "dismissed", id)); err == nil {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(o.state, "dismissed", id)); err == nil {
+		if live[id] && !cutByError(talks[id]) {
 			continue
 		}
 		h, err := o.leftBehind(id, talks[id], times)
@@ -265,24 +265,20 @@ func transcripts(claude string) map[string]string {
 // cutByError says whether the last thing in a conversation is an API error in place of
 // the agent's answer: the host gave up, and nothing goes on until somebody writes. Not
 // when the request itself was refused, as for a full window: writing again changes nothing.
-func cutByError(transcript string) bool {
-	tail, err := tailOf(transcript)
-	if err != nil {
-		return false
-	}
-	lines := bytes.Split(tail, []byte("\n"))
-	for _, line := range slices.Backward(lines) {
+func cutByError(transcript string) (cut bool) {
+	_ = base.FromTheEnd(transcript, func(line []byte) bool {
 		var entry struct {
 			Type     string `json:"type"`
 			APIError bool   `json:"isApiErrorMessage"`
 			Kind     string `json:"error"`
 		}
 		if json.Unmarshal(line, &entry) != nil || entry.Type != "assistant" && entry.Type != "user" {
-			continue // what the host keeps for itself, or the first line, cut in two
+			return false // what the host keeps for itself, or a line cut in two
 		}
-		return entry.APIError && entry.Kind != "invalid_request"
-	}
-	return false
+		cut = entry.APIError && entry.Kind != "invalid_request"
+		return true
+	})
+	return cut
 }
 
 func tailOf(path string) ([]byte, error) {

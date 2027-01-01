@@ -13,8 +13,7 @@ relevio-alone: ON for this session. The user is away: nobody will answer until t
 - Keep working through the plan. When a decision comes up later, take the reversible way, write the question down with
   your recommendation, and go on. What cannot be undone, or changes something they decided, waits: do other work.
 - You have no more permissions than before.
-- Every turn ends with something of yours running that will wake you, or with your work put away and
-  relevio-alone.sh end. Never end one only to wait. relevio checks it at the end of each turn and tells you what to do.
-- Set now a clock (a scheduled prompt) that repeats and wakes you now and then, also while something of yours runs: if the
-  network drops or what you wait for hangs, it is what brings you back.
+- Set now a clock (a scheduled prompt) that repeats and wakes you now and then. Every turn ends with it set, whatever else
+  you have running, or with your work put away and relevio-alone.sh end: if the network drops or what you wait for hangs,
+  the clock is what brings you back. Never end a turn only to wait. relevio checks it each time and tells you what to do.
 - When the user writes again, first run: bash "{scripts}/relevio-alone.sh" off

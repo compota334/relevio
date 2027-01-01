@@ -149,7 +149,7 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	} else if len(files) > 0 {
 		add("%d uncommitted file(s) or new folder(s) in %s: commit yours", len(files), base.Printable(top))
 	}
-	if lines := runningLines(func(p base.Launched) bool { return p.Session == session }); len(lines) > 0 {
+	if lines := runningOf(session); len(lines) > 0 {
 		add("still running, with nobody to watch it: stop it, or name it in the handoff (%s)\n  %s", base.HandOver, strings.Join(lines, "\n  "))
 	}
 	const noHandoff = "no handoff names this session, neither committed on this branch nor private in docs/handoff: write it, or go to the folder where you wrote it"

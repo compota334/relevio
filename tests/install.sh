@@ -2836,7 +2836,7 @@ if [ "$(uname -s)" = Linux ]; then
   lopn() { block "$(CLAUDE_CONFIG_DIR="$lc" opn "$d")" RUNNING; }
   check "open: ... a session with its window open and no handoff is at work, and is left alone" "$(lopn)" ""
   write_handoff "$d" 2026-09-05_left.md left NICO main none none "closed"
-  sed -i "s/^Resume: .*/Resume: claude --resume $left/" "$d/docs/handoff/2026-09-05_left.md"
+  sedi "s/^Resume: .*/Resume: claude --resume $left/" "$d/docs/handoff/2026-09-05_left.md"
   check "open: ... and with its handoff written, what it left is named" "$(contains "$(lopn)" "process $bg, sleep")" "yes"
   rm -r "$lc" "$d/docs/handoff/2026-09-05_left.md"
   kill $bg; wait $bg 2>/dev/null

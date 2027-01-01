@@ -3,15 +3,12 @@ package hooks
 import (
 	"bytes"
 	"encoding/json"
-	"io"
-	"os"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
-)
 
-const firstPiece = 256 << 10
+	"github.com/compota334/relevio/internal/base"
+)
 
 // lastAnswer reads the model, the tokens in context and the version of Claude Code from the main agent's
 // last answer in a Claude Code transcript. Both come from the same record, read
@@ -20,41 +17,11 @@ const firstPiece = 256 << 10
 // a transcript reaches tens of MB, so it is read from its end, in growing
 // pieces, until one holds an answer.
 func lastAnswer(transcript string) (used int64, model, version string, err error) {
-	err = fromTheEnd(transcript, func(line []byte) (found bool) {
+	err = base.FromTheEnd(transcript, func(line []byte) (found bool) {
 		used, model, version, found = answer(line)
 		return found
 	})
 	return used, model, version, err
-}
-
-// fromTheEnd gives the lines of a file to read, the last one first, until it says
-// it has found what it wanted.
-func fromTheEnd(file string, read func(line []byte) bool) error {
-	f, err := os.Open(file)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	for piece := int64(firstPiece); ; piece *= 4 {
-		start := max(info.Size()-piece, 0)
-		data := make([]byte, info.Size()-start)
-		n, err := f.ReadAt(data, start)
-		if err != nil && err != io.EOF {
-			return err
-		}
-		for _, line := range slices.Backward(bytes.Split(data[:n], []byte("\n"))) {
-			if read(line) {
-				return nil
-			}
-		}
-		if start == 0 {
-			return nil
-		}
-	}
 }
 
 // codexUsage reads what a Codex session holds in its context and the size of its
@@ -62,7 +29,7 @@ func fromTheEnd(file string, read func(line []byte) bool) error {
 // is needed (codex-rs/protocol, TokenUsageInfo, rust-v0.180.0). last_token_usage
 // is the last call, which is the context; total_token_usage adds up every call.
 func codexUsage(transcript string) (used, window int64, err error) {
-	err = fromTheEnd(transcript, func(line []byte) bool {
+	err = base.FromTheEnd(transcript, func(line []byte) bool {
 		if !bytes.Contains(line, []byte(`"token_count"`)) {
 			return false
 		}

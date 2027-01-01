@@ -212,7 +212,7 @@ func TestPrune(t *testing.T) {
 
 func TestLastAnswerAcrossPieces(t *testing.T) {
 	line := `{"type":"assistant","message":{"model":"claude-opus-5-6","usage":{"input_tokens":7}}}`
-	for _, after := range []int{0, 10, firstPiece - len(line), firstPiece, 5 * firstPiece} {
+	for _, after := range []int{0, 10, base.FirstPiece - len(line), base.FirstPiece, 5 * base.FirstPiece} {
 		file := filepath.Join(t.TempDir(), "t.jsonl")
 		write(t, file, line+"\n"+strings.Repeat("x", after)+"\n")
 		if used, model, _, err := lastAnswer(file); used != 7 || model != "claude-opus-5-6" || err != nil {

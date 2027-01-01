@@ -323,7 +323,7 @@ func transcriptStart(transcript string) int64 {
 
 // transcriptEnd is the time of the last message, or the zero time.
 func transcriptEnd(transcript string) (last time.Time) {
-	_ = fromTheEnd(transcript, func(line []byte) (ok bool) {
+	_ = base.FromTheEnd(transcript, func(line []byte) (ok bool) {
 		last, ok = lineTime(line)
 		return ok
 	})

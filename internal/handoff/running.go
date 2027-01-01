@@ -35,6 +35,11 @@ func runningLines(keep func(base.Launched) bool) []string {
 	return lines
 }
 
+// runningOf is what one session left running.
+func runningOf(id string) []string {
+	return runningLines(func(p base.Launched) bool { return p.Session == id })
+}
+
 func age(d time.Duration) string {
 	switch {
 	case d < time.Minute:
@@ -50,7 +55,7 @@ func age(d time.Duration) string {
 // warnRunning tells the session that is closing what it is about to leave behind.
 // It does not stop the header: the user may want one of them running.
 func warnRunning(id string) {
-	lines := runningLines(func(p base.Launched) bool { return p.Session == id })
+	lines := runningOf(id)
 	if len(lines) > 0 {
 		fmt.Fprintf(os.Stderr, "relevio-header: STILL RUNNING, started by this session. Nobody will be watching once it closes. Stop each one now, or, if the user wants it left running, hand it over first under \"Pending\": %s.\n%s\n",
 			base.HandOver, strings.Join(lines, "\n"))
@@ -65,9 +70,9 @@ func checkClosed(out *bufio.Writer, id string) error {
 		out.WriteString("relevio-header: on this system relevio cannot see what a session left running. " + others + "\n")
 		return nil
 	}
-	lines := runningLines(func(p base.Launched) bool { return p.Session == id })
+	lines := runningOf(id)
 	if len(lines) > 0 {
-		return base.Failf("NOT CLOSED YET, this session or its agents left running:\n%s\nStop each one, unless the handoff names it for the next session (%s). %s",
+		return base.Failf("STILL RUNNING, started by this session or its agents:\n%s\nIt is not closed until each one is stopped, or the handoff names it for the next session (%s). %s",
 			strings.Join(lines, "\n"), base.HandOver, others)
 	}
 	out.WriteString("relevio-header: no process of this session is running. " + others + "\n")
