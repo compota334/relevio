@@ -69,7 +69,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 			return base.Failf("the mode could not be written down: %v", err)
 		}
 		out.WriteString(text)
-		return nil
+		return stillAlone(out, session)
 	}
 	s, err := alone.Of(".", session)
 	if err != nil {
@@ -128,10 +128,12 @@ func runAlone(out *bufio.Writer, args []string) error {
 		out.WriteString(s.Text(s.Mode))
 	case never:
 		out.WriteString(wasNotAlone)
+		return stillAlone(out, session)
 	case do == "off":
 		out.WriteString(alone.Text("off"))
+		return stillAlone(out, session)
 	case s.Mode == alone.Ended:
-		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. End your turn now, with no clock and nothing running.\n")
+		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. Give it its closing name now, if the host lets you, and end your turn, with no clock and nothing running.\n")
 	default:
 		out.WriteString("relevio-alone: off for this session.\n")
 	}
@@ -300,13 +302,45 @@ func stopAll(out *bufio.Writer) error {
 // begins, that somebody else was already leading: there must be one, and only one.
 // With no session of its own (me is ""), it is the user who asks.
 func inCharge(out *bufio.Writer, me string) error {
-	state, err := base.StateDir(".")
+	lines, err := leading(".", me)
 	if err != nil {
 		return err
 	}
-	all, err := alone.Others(".", me)
+	switch {
+	case me == "" && len(lines) == 0:
+		out.WriteString("relevio-alone: no open session of this project works alone.\n")
+	case me == "":
+		fmt.Fprintf(out, "relevio-alone: open sessions of this project that work alone:\n%s\nTo stop them: relevio-alone.sh stop\n", strings.Join(lines, "\n"))
+	case len(lines) == 0:
+		out.WriteString("\nIN CHARGE\n  nobody else: no other open session of this project works alone.\n")
+	default:
+		fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over, look for the session you started, opened after this one: when it is here it has begun, so stop your clock and end. One opened before is another matter: if it is not the one that handed over to you and is about to end, do not lead both: read its handoff and its branch first.\n", strings.Join(lines, "\n"))
+	}
+	return nil
+}
+
+// stillAlone is for when the user is back in one session and others go on without them: the
+// work of the night may be there, and its questions too.
+func stillAlone(out *bufio.Writer, me string) error {
+	if _, err := base.StateDir("."); err != nil {
+		return nil // no project: there are no others of it
+	}
+	lines, err := leading(".", me)
+	if err == nil && len(lines) > 0 {
+		fmt.Fprintf(out, "\nSTILL WORKING ALONE, in this project, as if the user were away:\n%s\nTell the user first: what was done after this session, and its questions, are there and in the handoffs (relevio-open.sh names the last ones). Ask if they go on or stop: relevio-alone.sh stop ends them all.\n", strings.Join(lines, "\n"))
+	}
+	return err
+}
+
+// leading has a line for each of the other open sessions of a project that work alone.
+func leading(dir, me string) ([]string, error) {
+	state, err := base.StateDir(dir)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	all, err := alone.Others(dir, me)
+	if err != nil {
+		return nil, err
 	}
 	mine := alone.Began(state, me)
 	open := openSessions(base.ConfigDir())
@@ -332,15 +366,5 @@ func inCharge(out *bufio.Writer, me string) error {
 		lines = append(lines, line)
 	}
 	slices.Sort(lines)
-	switch {
-	case me == "" && len(lines) == 0:
-		out.WriteString("relevio-alone: no open session of this project works alone.\n")
-	case me == "":
-		fmt.Fprintf(out, "relevio-alone: open sessions of this project that work alone:\n%s\nTo stop them: relevio-alone.sh stop\n", strings.Join(lines, "\n"))
-	case len(lines) == 0:
-		out.WriteString("\nIN CHARGE\n  nobody else: no other open session of this project works alone.\n")
-	default:
-		fmt.Fprintf(out, "\nIN CHARGE\n  other open sessions of this project that work alone:\n%s\n  If you are handing over, look for the session you started, opened after this one: when it is here it has begun, so stop your clock and end. One opened before is another matter: if it is not the one that handed over to you and is about to end, do not lead both: read its handoff and its branch first.\n", strings.Join(lines, "\n"))
-	}
-	return nil
+	return lines, nil
 }

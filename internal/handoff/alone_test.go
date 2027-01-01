@@ -224,6 +224,11 @@ func TestStopAndStatusFromATerminal(t *testing.T) {
 	run("s-2", "usage:", "on", "--for")
 	run("", "s-1, open for", "status")
 	run("", "until "+at, "status")
+	// The user comes back in another one, and hears that this one goes on without them.
+	run("s-2", "STILL WORKING ALONE, in this project, as if the user were away:\n  s-1, open for", "off")
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "are working alone:\n  s-1, open for") {
+		t.Errorf("who opens the project is not told: %s", got)
+	}
 	run("", "takes no session id", "stop", "s-1")
 	run("", "worked alone: 1.", "stop")
 	run("", "no open session of this project works alone", "status")
@@ -231,5 +236,13 @@ func TestStopAndStatusFromATerminal(t *testing.T) {
 	run("s-1", "not working alone", "close")
 	run("s-1", "the user stopped", "on")
 	run("s-1", "OFF for this session", "off")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-1")
+	if got := output(runOpen, "--offline"); strings.Contains(got, "working alone") {
+		t.Errorf("nobody works alone: %s", got)
+	}
 	run("s-1", "ON for this session", "on")
+	// What the next session has to be told to find the work, and who lets go of whom.
+	for _, want := range []string{"the branch to switch to and the path of the handoff", "detaches itself from it", "git switch --detach", "detach it from this session"} {
+		run("s-1", want, "close")
+	}
 }

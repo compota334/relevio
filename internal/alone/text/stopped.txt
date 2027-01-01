@@ -1,3 +1,3 @@
 relevio: the user STOPPED, from a terminal, every session of this project that worked alone. Do no more work and start no
-other session. All you may still do is cancel your clocks, background tasks and agents, and say in two lines where the
-work stands. When the user writes in this conversation again, first run: bash "{scripts}/relevio-alone.sh" off
+other session. All you may still do is cancel your clocks, background tasks and agents: all of
+them in one step, because each step is cut short. When the user writes in this conversation again, first run: bash "{scripts}/relevio-alone.sh" off
