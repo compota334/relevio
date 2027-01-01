@@ -447,3 +447,22 @@ func TestTheLogoIsOneDrawing(t *testing.T) {
 		}
 	}
 }
+
+// The pane presses a button by its letter: two with the same one, or a digit, would press the wrong one.
+func TestEachKeyOfThePaneIsItsOwn(t *testing.T) {
+	for _, in := range []language{english, spanish} {
+		taken := map[string]string{}
+		for name, one := range wordsIn(in).Keys {
+			if one.Key < "a" || one.Key > "z" || len(one.Key) != 1 || one.Label == "" {
+				t.Errorf("%s, %s: %+v", in, name, one)
+			}
+			if name == "rest" {
+				name = "all" // one takes the place of the other
+			}
+			if other := taken[one.Key]; other != "" && other != name {
+				t.Errorf("%s: %s and %s have the key %s", in, name, other, one.Key)
+			}
+			taken[one.Key] = name
+		}
+	}
+}

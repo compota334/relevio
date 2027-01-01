@@ -11,15 +11,15 @@ export type Piece = {
   items?: Item[]
   more?: string
   questions?: Question[]
-  shown?: number // questions before `more`, which opens the others
   bars?: Bar[]
 }
 export type Section = { title: string; pieces: Piece[] }
 export type View = { title: string; waiting: number; sections: Section[] }
 export type Theme = { ground: string; raised: string; line: string; text: string; soft: string; accent: string; onAccent: string; tag: string; onTag: string }
-// Each ...Key begins with the letter that presses it, and a space.
-export type Words = { which: string; answered: string; advised: string; nextKey: string; backKey: string; allKey: string; restKey: string; passKey: string; viewKey: string }
-export type Panel = { views: View[]; logo: string; theme: Theme; age: string; seeMore: string; seeLess: string; words: Words }
+// A button that a letter presses.
+export type Key = { key: string; label: string }
+export type Words = { which: string; answered: string; advised: string; less: string; keys: Record<'next' | 'back' | 'all' | 'rest' | 'pass' | 'view' | 'more', Key> }
+export type Panel = { views: View[]; logo: string; theme: Theme; age: string; words: Words }
 
 // What the person chose so far: the label of an answer, by the text of its question.
 export type Picks = Record<string, string>

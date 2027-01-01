@@ -8,7 +8,7 @@ const some: Panel = {
     {
       title: 'Now', waiting: 1,
       sections: [
-        { title: 'Waiting', pieces: [{ kind: 'questions', more: '1 more', shown: 1, questions: [
+        { title: 'Waiting', pieces: [{ kind: 'questions', more: '1 more', questions: [
           { text: 'R-1 Publish?', detail: '', answers: [{ label: 'Yes', writes: 'R-1: Yes', isAdvice: true, isOpen: false }, { label: 'No', writes: 'R-1: No', isAdvice: false, isOpen: false }, { label: 'In my own words', writes: 'R-1: ', isAdvice: false, isOpen: true }] },
           { text: 'R-2 Later?', detail: '', answers: [{ label: 'In my own words', writes: 'R-2: ', isAdvice: false, isOpen: true }] },
         ] }] },
@@ -21,8 +21,14 @@ const some: Panel = {
   ],
   logo: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
   theme: { ground: '#000', raised: '#111', line: '#222', text: '#fff', soft: '#999', accent: '#f90', onAccent: '#210', tag: '#333', onTag: '#fc8' },
-  age: 'measured now', seeMore: 'See %d more', seeLess: 'See less',
-  words: { which: 'Question %d of %d', answered: '%d answered', advised: 'recommended', nextKey: 'n next', backKey: 'b back', allKey: 'y yes to all (%d)', restKey: 'y the others (%d)', passKey: 'p put them (%d)', viewKey: 'v another view' },
+  age: 'measured now',
+  words: {
+    which: 'Question %d of %d', answered: 'answered: %d', advised: 'recommended', less: 'See less',
+    keys: {
+      next: { key: 'n', label: 'next' }, back: { key: 'b', label: 'back' }, all: { key: 'y', label: 'yes to all (%d)' }, rest: { key: 'y', label: 'the others (%d)' },
+      pass: { key: 'p', label: 'put them (%d)' }, view: { key: 'v', label: 'another view' }, more: { key: 'm', label: 'See %d more' },
+    },
+  },
 }
 const pane = (surface: 'terminal' | 'desktop' | 'vscode' | 'mobile', bodyRows: number) => ({
   plugin: 'relevio-panel', component: 'Pane', requestId: 'relevio-panel', surface,

@@ -140,23 +140,36 @@ type panel struct {
 	Logo  string      `json:"logo"` // SVG
 	Theme panelTheme  `json:"theme"`
 	Age   string      `json:"age"`
-	More  string      `json:"seeMore"` // with %d
-	Less  string      `json:"seeLess"`
 	Words panelWords  `json:"words"`
 }
 
-// panelWords are what the pane says by itself. Each of the keys begins with the letter that presses it, which is not the
-// same one in every language.
+// panelWords are what the pane says by itself.
 type panelWords struct {
-	Which    string `json:"which"`    // question %d of %d
-	Answered string `json:"answered"` // %d
-	Advised  string `json:"advised"`
-	NextKey  string `json:"nextKey"`
-	BackKey  string `json:"backKey"`
-	AllKey   string `json:"allKey"`  // %d, with no answer yet
-	RestKey  string `json:"restKey"` // %d, with some
-	PassKey  string `json:"passKey"` // %d
-	ViewKey  string `json:"viewKey"`
+	Which    string              `json:"which"` // question %d of %d
+	Answered string              `json:"answered"`
+	Advised  string              `json:"advised"`
+	Less     string              `json:"less"`
+	Keys     map[string]panelKey `json:"keys"`
+}
+
+// panelKey is a button that a letter presses. The letters are of each language, like the words, and the digits are for
+// the answers.
+type panelKey struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+}
+
+func wordsIn(in language) panelWords {
+	letters := map[language]string{english: "nbypvm", spanish: "satpvm"}[in]
+	w := panelWords{Which: in.say("Question %d of %d"), Answered: in.say("answered: %d"), Advised: in.say("recommended"), Less: in.say("See less"), Keys: map[string]panelKey{}}
+	for _, one := range []struct {
+		letter       int
+		name, spoken string
+	}{{0, "next", "next →"}, {1, "back", "← back"}, {2, "all", "yes to all I recommend (%d)"}, {2, "rest", "what I recommend for the others (%d)"},
+		{3, "pass", "put my answers in the message (%d)"}, {4, "view", "another view"}, {5, "more", "See %d more"}} {
+		w.Keys[one.name] = panelKey{letters[one.letter : one.letter+1], in.say(one.spoken)}
+	}
+	return w
 }
 
 // panelDefault is the panel until the agent writes one.
@@ -533,9 +546,7 @@ func (r *repo) buildPanel(content string, written time.Time) (*panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &panel{Views: []panelView{now, have, whatIsNew(in)}, Logo: darkTheme.badge(), Theme: darkTheme, Age: in.say("measured now"), More: in.say("See %d more"), Less: in.say("See less"), Words: panelWords{
-		Which: in.say("Question %d of %d"), Answered: in.say("answered: %d"), Advised: in.say("recommended"), NextKey: in.say("n next →"), BackKey: in.say("b ← back"),
-		AllKey: in.say("y yes to all I recommend (%d)"), RestKey: in.say("y what I recommend for the others (%d)"), PassKey: in.say("p put my answers in the message (%d)"), ViewKey: in.say("v another view")}}
+	p := &panel{Views: []panelView{now, have, whatIsNew(in)}, Logo: darkTheme.badge(), Theme: darkTheme, Age: in.say("measured now"), Words: wordsIn(in)}
 	if old := time.Since(written); !written.IsZero() && old >= time.Minute {
 		p.Age += " · " + in.say("notes from %s ago", in.age(old))
 	}

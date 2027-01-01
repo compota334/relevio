@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Item, Panel, Picks, Piece, Question, Shown, State } from '../types'
+import type { Answer, Item, Key, Panel, Picks, Piece, Question, Shown, State } from '../types'
 
 // relevio's program measures everything and holds the limits; this only draws it.
 
@@ -13,11 +13,10 @@ const BAR = 12 // cells of a progress bar
 // The person reads the panel, decides and closes it: it asks for all the room, and the surface gives what it can
 // spare (up to 45% of the columns beside the chat; above the prompt, what the layout leaves).
 const ROOM = 1000
-const MORE_KEY = 'm'
 const OLDER = 'relevio is not in this project, or it is older than its panel. Install or update it, and open a new session.'
 const FOLDED = 2 // sections of a small panel until the person asks for all
 const nothing: Shown = { panel: null, problem: '' }
-const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-3' })
+const shown = atom({ plugin: 'relevio-panel', key: 'shown' } as const, nothing, { shape: 'shown-4' })
 const view = atom({ plugin: 'relevio-panel', key: 'view' } as const, 0, { shape: 'view-1' })
 const full = atom({ plugin: 'relevio-panel', key: 'full' } as const, false, { shape: 'full-1' })
 const noPicks: Picks = {}
@@ -76,9 +75,7 @@ async function answer($: EngineInterface, text: string): Promise<void> {
 
 // The answers go together, a line each, and the panel closes: what is left is to read them and send. One that leaves
 // the answer to the person goes last, where the cursor is.
-async function pass($: EngineInterface, questions: Question[], chosen: Picks): Promise<void> {
-  const answers = questions.flatMap(one => one.answers.filter(answer => answer.label === chosen[one.text]))
-  if (answers.length === 0) return
+async function pass($: EngineInterface, answers: Answer[]): Promise<void> {
   await answer($, [...answers.filter(one => !one.isOpen), ...answers.filter(one => one.isOpen)].map(one => one.writes).join('\n'))
   await update($, picks, () => noPicks)
   await update($, at, () => 0)
@@ -119,6 +116,7 @@ async function measure($: EngineInterface): Promise<void> {
   }
 }
 
+const pickedOf = (question: Question, chosen: Picks) => question.answers.find(one => one.label === chosen[question.text])
 const asksOf = (panel: Panel, tab: number) => panel.views[tab]?.sections.flatMap(one => one.pieces).find(one => one.kind === 'questions')?.questions ?? []
 
 // An arrow goes to the question beside, and to the view beside where there are none.
@@ -199,11 +197,9 @@ export const register: Register = on => {
     const isTerminal = e.surface === 'terminal'
     // A filled chip on the terminal; elsewhere the surface's own button.
     const look = (isMain: boolean) => (isTerminal ? { plain: true as const } : { variant: isMain ? ('primary' as const) : ('secondary' as const) })
-    // Where the layout takes no clicks, a key presses the button: the terminal writes it before the label by itself.
     const chosen = await read($, picks)
     const asked = await read($, at)
     const { words } = panel
-    const press = (text: string) => ({ hotkey: text[0]!, label: text.slice(2) })
     const chip = (label: string, how: 'main' | 'tag' | 'dim') => {
       if (!isTerminal) return label
       const words = ` ${label} `
@@ -214,6 +210,12 @@ export const register: Register = on => {
         </Text>
       )
     }
+    // Where the layout takes no clicks, a key presses the button: the terminal writes it before the label by itself.
+    const button = (id: string, { key, label }: Key, how: 'main' | 'tag' | 'dim', run: () => unknown, n?: number) => (
+      <Button key={id} {...look(how === 'main')} hotkey={key} onPress={run}>
+        {chip(n === undefined ? label : label.replace('%d', String(n)), how)}
+      </Button>
+    )
     const mark = (one: Item) => <Text color={color[one.state]}>{SIGN[one.state]}</Text>
     const name = (one: Item) => (
       <Text dimColor={one.state === 'todo'} weight={one.state === 'active' ? 'semibold' : 'regular'} wrap="truncate-end">
@@ -232,27 +234,16 @@ export const register: Register = on => {
           const n = Math.min(asked, all.length - 1)
           const question = all[n]
           if (!question) return null
-          const done = all.filter(other => other.answers.some(answer => answer.label === chosen[other.text]))
-          const advice = (other: Question) => other.answers.find(answer => answer.isAdvice)?.label
+          const done = all.filter(other => pickedOf(other, chosen))
           const pick = async (label: string) => {
             await update($, picks, was => ({ ...was, [question.text]: label }))
             const next = [...all.slice(n + 1), ...all.slice(0, n)].find(other => !done.includes(other))
             if (next) await update($, at, () => all.indexOf(next))
           }
+          const answers = done.flatMap(other => pickedOf(other, chosen) ?? [])
           // What the person already chose stays; a question with no advice stays without an answer.
-          const everything = Object.fromEntries(all.flatMap(other => {
-            const label = done.includes(other) ? chosen[other.text] : advice(other)
-            return label ? [[other.text, label]] : []
-          }))
-          const left = Object.keys(everything).length - done.length
-          const button = (id: string, text: string, isMain: boolean, run: () => unknown) => {
-            const { hotkey, label } = press(text)
-            return (
-              <Button key={`${key}-${id}`} {...look(isMain)} hotkey={hotkey} onPress={run}>
-                {chip(label, isMain ? 'main' : 'tag')}
-              </Button>
-            )
-          }
+          const everything = all.flatMap(other => pickedOf(other, chosen) ?? other.answers.find(one => one.isAdvice) ?? [])
+          const left = everything.length - answers.length
           return (
             <Box flexDirection="column">
               <Box flexDirection="row" columnGap={1}>
@@ -275,10 +266,10 @@ export const register: Register = on => {
                 })}
               </Box>
               <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-                {all.length > 1 && button('back', words.backKey, false, () => turn($, -1))}
-                {all.length > 1 && button('next', words.nextKey, false, () => turn($, 1))}
-                {done.length > 0 && button('pass', words.passKey.replace('%d', String(done.length)), true, () => pass($, all, chosen))}
-                {left > 0 && button('all', (done.length > 0 ? words.restKey : words.allKey).replace('%d', String(left)), done.length === 0, () => pass($, all, everything))}
+                {all.length > 1 && button(`${key}-back`, words.keys.back, 'tag', () => turn($, -1))}
+                {all.length > 1 && button(`${key}-next`, words.keys.next, 'tag', () => turn($, 1))}
+                {answers.length > 0 && button(`${key}-pass`, words.keys.pass, 'main', () => pass($, answers), answers.length)}
+                {left > 0 && button(`${key}-all`, answers.length > 0 ? words.keys.rest : words.keys.all, answers.length > 0 ? 'tag' : 'main', () => pass($, everything), left)}
               </Box>
             </Box>
           )
@@ -369,9 +360,7 @@ export const register: Register = on => {
               </Button>
             )
           })}
-          <Button key="view" {...look(false)} hotkey={press(words.viewKey).hotkey} onPress={() => update($, view, () => (tab + 1) % panel.views.length)}>
-            {chip(press(words.viewKey).label, 'dim')}
-          </Button>
+          {button('view', words.keys.view, 'dim', () => update($, view, () => (tab + 1) % panel.views.length))}
         </Box>
         {sections.map((section, s) => {
           const isTheirs = section.pieces.some(one => one.kind === 'questions')
@@ -393,11 +382,7 @@ export const register: Register = on => {
         })}
         <Box flexDirection="row" columnGap={1}>
           <Text dimColor>{` ${panel.age}`}</Text>
-          {canFold && (
-            <Button key="full" {...look(false)} hotkey={MORE_KEY} onPress={() => update($, full, was => !was)}>
-              {chip(isShort ? panel.seeMore.replace('%d', String(hidden)) : panel.seeLess, 'tag')}
-            </Button>
-          )}
+          {canFold && button('full', isShort ? words.keys.more : { ...words.keys.more, label: words.less }, 'tag', () => update($, full, was => !was), hidden)}
         </Box>
       </Box>
     )
