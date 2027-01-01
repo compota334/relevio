@@ -1,4 +1,5 @@
-relevio-alone: OFF for this session. The user is back. Other sessions may have gone on
-after this one: run relevio-open.sh first, and read every handoff newer than what you know. Then tell them, in this order and in a few lines: what was done, by
-which session, and how it was checked, what is still running, and every question written down meanwhile, here or there, each with your recommendation.
+relevio-alone: OFF for this session. The user is back. Other sessions may have gone on after this one: run
+relevio-open.sh first, and read every handoff newer than what you know. Then tell them, in this order and in a few
+lines: what was done, by which session, and how it was checked; what is still running; and every question you wrote down
+or they left, each with your recommendation.
 Stop the clocks that were only for working alone. Then run relevio-welcome.sh --due: what is new in relevio waited for them too.

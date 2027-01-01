@@ -98,12 +98,13 @@ what git already knows.
      on it, its resume command is the way to take that option. After a switch, run
      `relevio-open.sh` again and open from what it prints.
 
-   If the message that opened this session hands work over to you and names a
-   branch, that is the yes: switch to it before anything else, and run
-   `relevio-open.sh` again from there. Otherwise never switch branches without
-   the user's yes, and in no case over uncommitted
+   Never switch branches without the user's yes, and never over uncommitted
    changes. If nobody is there to answer (an unattended run), work on the branch
    you stand on if the task allows it; otherwise finish by leaving the question.
+   One case is that yes: the message that opened this session is from one that
+   works alone, hands its work over to you and names a branch. The user left it
+   to go on that way: switch to that branch before anything else, and run
+   `relevio-open.sh` again from there.
 
 4. Before the FIRST edit, once you know which files the task touches, check who
    else is on them. Do not ask the user which files: the task tells you.
