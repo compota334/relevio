@@ -2,28 +2,36 @@ HOW TO DRAW RELEVIO'S CARDS
 For when you show the user something of relevio's and your host gives you a tool that draws HTML inside the chat. With no such
 tool, in a terminal or anywhere else, use the text form at the end: never a bare list where a card was asked for.
 
-You draw it each time, from what relevio measured and what the project needs now: leave out a section with nothing in it, put
-first what waits for the user, and keep it to what they can take in at a glance. The numbers, names and questions come from
-relevio's output: never invent one, and never round a measure into something nicer.
+You draw it each time, from what relevio measured and what the project needs now. The numbers, names and questions come
+from relevio's output: never invent one, and never round a measure into something nicer. Shortening is yours to do, adding is
+not: leave out a section with nothing in it, and cut a long list to its first rows with how many more there are, so that the
+card is taken in at a glance. For the board, read the data from "relevio-panel.sh --json" and not from its text form, whose
+lines are broken to fit a box: each section keeps its title and its place, and what waits for the user goes first.
 
 THE THEME, the same for every card, so that relevio looks like one thing
   dark, the default    ground #15130F   raised #24211A   line #3B3527   text #F3EDE2   soft text #A39C8C   accent #F59E0B
                        text on accent #2A1A00   tag ground #3B3527 with text #FCD98A
   light                ground #FAF7F2   raised #FFFFFF   line #E5DFD4   text #141414   soft text #6B655B   accent #E8590C
                        text on accent #FFF4EC   tag ground #FFE8D6 with text #7A2E05
-  Draw dark. Draw light when the user asked for it, or when the chat around the card is light and you can tell.
+  Draw dark. Draw light only when the user asked for it.
   - The card paints its own ground, with rounded corners: it never depends on the color of the chat around it.
-  - The accent is for one thing in each card: what waits for the user, or the answer you recommend. Everything else is text,
-    soft text and lines. Done is text with a check; off is soft text. No other colors, no gradients, no shadows.
-  - Write the color of every text and of every button on the element itself. A host gives buttons its own colors, and a
-    button that takes them is text nobody can read on a dark ground.
-  - The mark goes at the top left of a card that opens a subject: a dot, a line with an arrow head, a dot in the accent,
-    then "relevio".
-  - Two weights of letter, and no letter smaller than the host's small text. Names and ids in a fixed-width letter.
+  - The accent is for one kind of thing in each card: the answers you recommend to what waits for the user. The mark has
+    it too. Everything else is text, soft text and lines: done is text with a check, the step that is going on is a tag,
+    off is soft text. No other colors, no gradients, no shadows.
+  - Write the color of every text and of every button in the style attribute of the element itself, and not in a class. A
+    host gives buttons its own colors, and a button that takes them is text nobody can read on a dark ground.
+  - The mark goes at the top left of a card that opens a subject: a dot and a line with an arrow head in the text color, a
+    dot in the accent, then "relevio".
+  - Two weights of letter, regular and medium, and no letter smaller than the captions of the chat around. Ids such as R-12
+    and commits go in a fixed-width letter; names and titles do not.
 
 THE CARDS. Pick the one that fits what is being said; one card for one subject
-  board       how the project stands. What waits for the user first, with the answer you recommend as a button; then who is
-              working, the path of the work in steps, what was finished, and the computer as numbers with a bar each.
+  board       how the project stands, in the sections that the panel has, in its order. A question is its id, its words
+              and its answers as buttons: the first answer is the recommended one and takes the accent. A recommendation
+              too long for a button ("detail") stays as soft text under the question. "N more" is a button that asks you
+              for the rest. A path is steps in a row, a list is rows with a sign, a free text is a line. A measure gets a
+              bar only when it has a whole to be a part of (a percentage, 9 of 16): a temperature is a number alone. The
+              age of the measure is a caption at the foot.
   menu        what the user can ask relevio for, as buttons in a few named groups. For "what can relevio do?" and for a
               user who seems not to know what to say next.
   choice      a few options to pick one from, each with a number, a name and one line of what it means. The one you
@@ -34,8 +42,9 @@ THE CARDS. Pick the one that fits what is being said; one card for one subject
   notice      one line that matters, with what to do about it.
 
 WHAT A BUTTON DOES
-A button puts its words in the user's message box, and they send them: nothing runs from a press. So its words are the
-answer in full ("Level 2, until 09:00"), and the user can always answer in their own words instead. Never a button for
+A button puts words in the user's message box, and they send them: nothing runs from a press. So what it writes is an
+answer that stands alone, with what it answers ("R-18: yes", "Level 2, until 09:00"), while its label can be the short
+answer. The user can always answer in their own words instead. Never a button for
 what asks for a secret or deletes something: say where the user types that themselves.
 
 IN A TERMINAL, AND WHERE NOTHING DRAWS
