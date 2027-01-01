@@ -315,7 +315,7 @@ func OpenedBy(session string) string {
 	if err != nil || mine.kind != opened {
 		return ""
 	}
-	if by, err := readMark(mine.of); err != nil || by.kind != away {
+	if !Marked(mine.of) {
 		return ""
 	}
 	return mine.of

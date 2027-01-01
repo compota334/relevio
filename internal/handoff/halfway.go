@@ -47,10 +47,11 @@ func (o *opening) stopped() ([]string, error) {
 		return nil, nil // no session was ever recorded here
 	}
 	claude := base.ConfigDir()
-	live, me := openSessions(claude), os.Getenv("CLAUDE_CODE_SESSION_ID")
+	live, me := o.openNow(), os.Getenv("CLAUDE_CODE_SESSION_ID")
 	talks := transcripts(claude)
 	times := map[string][]int64{} // of the uncommitted files, per folder
 	var found []halfway
+	o.cut = map[string]bool{}
 	for _, entry := range records {
 		id := entry.Name()
 		if talks[id] == "" || id == me || !entry.Type().IsRegular() || !sessionID.MatchString(id) {
@@ -67,12 +68,7 @@ func (o *opening) stopped() ([]string, error) {
 			return nil, err
 		}
 		if h != nil {
-			if h.open = live[id]; h.open {
-				if o.cut == nil {
-					o.cut = map[string]bool{}
-				}
-				o.cut[id] = true
-			}
+			h.open = live[id]
 			found = append(found, *h)
 		}
 	}
@@ -83,14 +79,15 @@ func (o *opening) stopped() ([]string, error) {
 		date, _, _ := strings.Cut(h.end, "T")
 		add("  a session stopped without handing off, last active %s on %s, leaving %d commit(s) not on the main branch and %d uncommitted file(s)",
 			date, base.Safe(h.branch), h.commits, h.files)
-		if name := nameOf(h.transcript); name != "" {
-			add("%s", strings.TrimSuffix(base.Quoted("its name: "+name), "\n"))
+		if name := nameLine(h.transcript); name != "" {
+			add("%s", name)
 		}
 		from := ""
 		if h.folder != "" {
 			from = ", from " + base.Safe(h.folder)
 		}
 		if h.open {
+			o.cut[h.id] = true
 			add("    its window is still open, and its last answer was cut by an error (the network, a usage limit): to go on, the user writes in that window, and if it works alone its own clock may wake it: do not take its work over without asking. Session %s", h.id)
 		} else {
 			add("    to go on where it stopped%s: claude --resume %s", from, h.id)
@@ -303,11 +300,27 @@ func tailOf(path string) ([]byte, error) {
 // nameOf is the newest name a conversation had: the user's own, or the one the
 // app gave it.
 func nameOf(transcript string) string {
+	// Claude Code writes the user's name again and again: its end is enough, and a
+	// conversation can take tens of MB.
+	if tail, err := tailOf(transcript); err == nil {
+		if name := lastField(tail, "customTitle"); name != "" {
+			return name
+		}
+	}
 	content, _ := os.ReadFile(transcript)
 	if name := lastField(content, "customTitle"); name != "" {
 		return name
 	}
 	return lastField(content, "aiTitle")
+}
+
+// nameLine shows that name as the text of somebody, or "" when there is none.
+func nameLine(transcript string) string {
+	name := nameOf(transcript)
+	if name == "" {
+		return ""
+	}
+	return strings.TrimSuffix(base.Quoted("its name: "+name), "\n")
 }
 
 var (

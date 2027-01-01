@@ -126,7 +126,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 	case s.Mode == alone.Over, s.Mode == alone.Stopped:
 		out.WriteString(s.Text(s.Mode))
 	case s.Mode == alone.Ended:
-		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. Give it its closing name now, if the host lets you, and end your turn, with no clock and nothing running. When the user writes here again, first run relevio-alone.sh off. If a session that you started is still tied to this one, and the host has a tool to detach it, do that first of all.\n")
+		out.WriteString("relevio-alone: ENDED. This session is no longer in charge. Detach any session that you started and that is still tied to this one, if the host has a tool for that. Then give this one its closing name, if the host lets you, and end your turn, with no clock and nothing running. When the user writes here again, first run relevio-alone.sh off.\n")
 	default:
 		out.WriteString("relevio-alone: off for this session.\n")
 	}

@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -87,15 +86,12 @@ func checkClosed(out *bufio.Writer, id string) error {
 // here on it is this session's to look after. A window often stays open after the
 // close, so one whose handoff is written counts as closed.
 func (o *opening) leftRunning() error {
-	live := openSessions(base.ConfigDir())
+	live := o.openNow()
 	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
 	var failed error
 	open := false
 	lines := runningLines(func(p base.Launched) bool {
-		if p.Session == me || !sessionID.MatchString(p.Session) {
-			return false
-		}
-		if _, err := os.Lstat(filepath.Join(o.state, "sessions", p.Session)); err != nil {
+		if p.Session == me || !o.recorded(p.Session) {
 			return false
 		}
 		if !live[p.Session] {

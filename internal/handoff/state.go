@@ -1150,7 +1150,7 @@ func (o *opening) whoLeads(s *projectState) error {
 		return nil
 	}
 	open := false
-	for id := range openSessions(base.ConfigDir()) {
+	for id := range o.openNow() {
 		open = open || s.leads(id)
 	}
 	name, wentOn, err := o.handedOff(s)

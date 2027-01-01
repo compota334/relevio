@@ -33,7 +33,8 @@ type opening struct {
 	tops      map[string]string   // memo of checkoutOf
 	project   *projectState       // nil when it keeps none
 	resumes   []resume            // of every handoff, nil until asked for
-	cut       map[string]bool     // open sessions already named, because an error cut them
+	live      map[string]bool     // memo of openSessions
+	cut       map[string]bool     // open sessions that stopped() showed, before alsoOpen
 }
 
 func (o *opening) line(format string, a ...any) { fmt.Fprintf(o.out, format+"\n", a...) }
@@ -252,24 +253,42 @@ func (o *opening) others() {
 	}
 }
 
+// openNow is openSessions, asked once: two blocks of one opening must not disagree.
+func (o *opening) openNow() map[string]bool {
+	if o.live == nil {
+		o.live = openSessions(base.ConfigDir())
+	}
+	return o.live
+}
+
+// recorded says whether a session began in this project.
+func (o *opening) recorded(id string) bool {
+	if !sessionID.MatchString(id) {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(o.state, "sessions", id))
+	return err == nil
+}
+
 const openMax = 5
 
 // alsoOpen names the other open sessions of the project that nobody closed: one may lead
 // it, and a second leader would begin beside it, or have stopped halfway with nothing to
 // say so. The ones that work alone have their own notice.
 func (o *opening) alsoOpen() error {
-	me, claude := os.Getenv("CLAUDE_CODE_SESSION_ID"), base.ConfigDir()
+	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
 	var talks map[string]string
 	type one struct{ id, end, branch string }
 	var found []one
-	for id := range openSessions(claude) {
-		if id == me || o.cut[id] || !sessionID.MatchString(id) {
+	working := map[string]bool{}
+	for _, s := range alone.Others(o.state, me) {
+		working[s.Session] = s.Working()
+	}
+	for id := range o.openNow() {
+		if id == me || o.cut[id] || !o.recorded(id) {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(o.state, "sessions", id)); err != nil {
-			continue
-		}
-		if s, err := alone.Of(o.top, id); err != nil || s.Working() {
+		if working[id] {
 			continue
 		}
 		c, err := o.closing(id)
@@ -280,7 +299,7 @@ func (o *opening) alsoOpen() error {
 			continue
 		}
 		if talks == nil {
-			talks = transcripts(claude)
+			talks = transcripts(base.ConfigDir())
 		}
 		tail, _ := tailOf(talks[id])
 		found = append(found, one{id, lastTime(tail), lastField(tail, "gitBranch")})
@@ -299,8 +318,8 @@ func (o *opening) alsoOpen() error {
 			line += ", on " + base.Safe(s.branch)
 		}
 		o.line("%s", line)
-		if name := nameOf(talks[s.id]); name != "" {
-			o.line("%s", strings.TrimSuffix(base.Quoted("its name: "+name), "\n"))
+		if name := nameLine(talks[s.id]); name != "" {
+			o.line("%s", name)
 		}
 	}
 	if more := len(found) - openMax; more > 0 {

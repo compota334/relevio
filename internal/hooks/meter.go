@@ -341,8 +341,11 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 // closedName goes with the rename: sessions were seen wearing the name of a closed
 // one while they still worked, and a closed one kept being woken by those it started.
 func (m *meter) closedName() string {
-	return "The dated name says this session is CLOSED, so it comes last: only with nothing of it running and no question of it waiting for an answer here (one written under pending in the handoff does not count). Check it, in a command of its own: '" + m.header + " --closed <session-id>'. If it started other sessions that go on, first do 'Passing the control', in " + handoffGuide() + ": until then they keep waking this one, and archiving it can take them along. If you passed the control, leave out the block with the kickoff and name the session that leads now. And it still answers: if the user writes here later to ask why something was done, tell them. If what wakes it is not the user, start no work, and say that it is closed. If you report to another session, tell it that you close and, if one goes on with your work, which."
+	return "The dated name says this session is CLOSED, so it comes last: only with nothing of it running and no question of it waiting for an answer here (one written under pending in the handoff does not count). Check it, in a command of its own: '" + m.header + " --closed <session-id>'. If it started other sessions that go on, first do 'Passing the control', in " + handoffGuide() + ": until then they keep waking this one, and archiving it can take them along. And it still answers: if the user writes here later to ask why something was done, tell them. If what wakes it is not the user, start no work, and say that it is closed."
 }
+
+// tellLeader is for a session that another one leads, with the user there.
+const tellLeader = " If you report to another session, tell it that you close and, if one goes on with your work, which."
 
 // goodbye is the last step of the close-out. ZCode has no rename command, but
 // its database takes the new title (verified live, 2026-08-26).
@@ -354,12 +357,12 @@ func (m *meter) goodbye() string {
 		return "If another session gave you this work, the user may be away: do not give them commands. Tell that session, with your host's tool for messages, the branch, the handoff filename and what is left. If work is left and it wants it done in a new session, that one reports to it, by its id. If the user is here, give them '/rename DD-MM-YY <short-title>' and '" + m.kickoff + "' for a NEW session, each in its own code block. " + m.closedName()
 	}
 	if m.host == zcode {
-		return "Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename. " + m.closedName()
+		return "Rename this ZCode task YOURSELF, then give the user the close-out. The title lives in ZCode's local database: ~/.zcode/cli/db/db.sqlite, table session, column title; the current task is the newest row (time_updated) whose directory equals this project's cwd. Update its title to 'DD-MM-YY <short-title>' and its time_title_updated to now-in-epoch-ms (python3 + sqlite3, busy_timeout 5000). FAIL LOUD: if the update does not affect exactly one row, or the row's OLD title does not look like this conversation, STOP and ask the user to rename via right-click on the task -> Rename task instead. The row's id (sess_...) is what the Resume: header line records. Then give '" + m.kickoff + "', in its own fenced code block so they copy it in one click, to send as the first message of a NEW session. State the branch you worked on and the handoff filename. " + m.closedName() + tellLeader
 	}
 	if m.host == codex {
 		return "Give the user the close-out: tell them to open a NEW Codex session and start it with " + m.kickoff + " (or simply by asking to go on from the last handoff). State the branch you worked on and the handoff filename."
 	}
-	return "Give the user the close-out, two commands, EACH in its own fenced code block so they copy it in one click: '/rename DD-MM-YY <short-title>' to rename this session (or rename it yourself, if your host gives you a tool for that), and '" + m.kickoff + "' as the first message of a NEW session. State the branch you worked on and the handoff filename. " + m.closedName()
+	return "Give the user the close-out, two commands, EACH in its own fenced code block so they copy it in one click: '/rename DD-MM-YY <short-title>' to rename this session (or rename it yourself, if your host gives you a tool for that), and '" + m.kickoff + "' as the first message of a NEW session. State the branch you worked on and the handoff filename. " + m.closedName() + tellLeader
 }
 
 // debug writes what was resolved, once per session, with RELEVIO_DEBUG set: a

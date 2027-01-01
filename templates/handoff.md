@@ -209,7 +209,7 @@ inexperienced user):
    names the processes still running, also the ones your agents started. Until
    it finds none but what the handoff names, it keeps the name it has. If it
    started other sessions that go on working, do "Passing the control", below,
-   first (if you work alone, step 4 does it instead): until then they keep waking this one, and archiving it can take them
+   first: until then they keep waking this one, and archiving it can take them
    along.
 4. If you are working alone (relevio said the user is away), nobody would copy
    anything: run `bash "$S/relevio-alone.sh" close`, follow it, and skip the rest.
