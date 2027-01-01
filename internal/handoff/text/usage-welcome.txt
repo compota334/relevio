@@ -4,4 +4,5 @@ Usage: relevio-welcome.sh [--due]
   (nothing)  the whole welcome: what is on in this project, and what to say to turn on the rest
   --due      only what this user was not shown yet: the welcome the first time, what changed after an update, or nothing
 
+Until the user answered them, both end with the questions about Claude Code's settings (relevio-settings.sh), unless nobody is there to answer.
 What is on is looked up each time. Showing it is written down in this clone (inside .git) and on this computer.

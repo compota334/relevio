@@ -5,6 +5,8 @@ FOR YOU, not to show: what to do when they say one of those phrases, now or late
 - "turn on team mode" (or "the project state"): relevio-state.sh init, and do what it says. "Turn it off": delete docs/STATE.md, after they
   say yes to it
 - "look at the team mode": relevio-state.sh check
+- "keep my conversations", "no automatic summaries", or undoing one of them: run relevio-settings.sh, tell them what changes and for
+  which projects, and after their yes run it with yes or no and the name it gives
 - "write the handoff": relevio's handoff command
 - "how are we doing?": relevio-recap.sh. "Find the conversation about ...": relevio's revisit command
 - docs/handoff/INDEX.md: to go on publishing it, git config relevio.publishIndex true and run relevio-index.sh. To stop, git rm -f it

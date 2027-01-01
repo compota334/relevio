@@ -1,0 +1,4 @@
+THE QUESTIONS ARE THEIRS: nothing in Claude Code's settings changes until they answer, and only what they say yes to.
+- Do not answer for them. Silence, or an "ok" to something else, is not an answer: go on with their work and do not insist.
+- For each one they answer, run: bash {scripts}/relevio-settings.sh yes|no keep-conversations|no-summaries
+  and tell them in one line what it says. A no is written down too, so that nobody asks again.

@@ -1,0 +1,15 @@
+relevio-settings.sh: the settings of Claude Code that relevio changes, only when the user says yes, and how to put them back.
+
+Usage: relevio-settings.sh [yes|no <name>... [--project] | changed | restore]
+  (nothing)           how each one stands, and what it was before
+  yes <name>...       apply it, after the user said yes: for all their projects
+  no <name>...        do not apply it, and never ask again. If it was applied, what was there before is put back
+  no ... --project    also take out of this project's .claude/settings.json what relevio 0.33 and older wrote in it. Others may share that file
+  changed             only what relevio changed and is still there, one for each line; nothing when there is nothing
+  restore             put back all of that, in the user's settings and in this project's. uninstall.sh uses these two
+
+The names:
+  keep-conversations  Claude Code does not delete the conversations that are over 30 days old
+  no-summaries        Claude Code does not replace a conversation with a summary on its own; a full one stops
+
+A value changed by hand since is left alone. The answers, and what to put back, are in relevio.json, beside Claude Code's settings.json.

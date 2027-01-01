@@ -1,0 +1,454 @@
+package settings
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/compota334/relevio/internal/base"
+)
+
+// Two Claude Code defaults destroy what relevio exists to keep, so it offers to
+// change them. They are the user's settings: nothing is written before they say
+// yes, what was there before is kept to be put back, and a value they change later
+// by hand is their decision.
+//
+// The user's own file, in both ways of installing relevio: Claude Code's deletion
+// runs over every project of the machine, and a project's file is shared with a team
+// that was not asked. Never through a symbolic link nor into a file that is not a
+// JSON object; every other key is kept and its value never printed, since it can
+// hold secrets.
+
+// Choice is one thing the user decides.
+type Choice struct {
+	Name string
+	keys []string
+	to   string // the value relevio gives them
+}
+
+var (
+	// Keep is not losing the conversations that are over a number of days old, 30 by default.
+	Keep = &Choice{"keep-conversations", []string{"cleanupPeriodDays"}, "36500"}
+	// Whole is turning off the three automatic compactions: when the window fills,
+	// preparing that summary in the background, and after about an hour idle.
+	// /compact by hand still works.
+	Whole = &Choice{"no-summaries", []string{"autoCompactEnabled", "precomputeCompactionEnabled", "idleCompaction"}, "false"}
+	// Choices are both, in the order they are asked.
+	Choices = []*Choice{Keep, Whole}
+)
+
+const defaultDays = 30
+
+// serves says whether a value does what the choice is for.
+func (c *Choice) serves(value json.RawMessage) bool {
+	if c == Whole {
+		return string(value) == c.to
+	}
+	var n float64
+	return json.Unmarshal(value, &n) == nil && n >= 36500 && n == math.Floor(n)
+}
+
+func (c *Choice) all(o Object, good func(json.RawMessage) bool) bool {
+	for _, key := range c.keys {
+		if v, _ := o.Get(key); !good(v) {
+			return false
+		}
+	}
+	return true
+}
+
+// byOldVersion says whether a file has exactly what relevio 0.33 and older wrote
+// with nobody asked. They left no record, so the user may have written the same
+// themselves, and what was there before is not known.
+func (c *Choice) byOldVersion(file string) bool {
+	return c.all(readObject(file), func(v json.RawMessage) bool { return string(v) == c.to })
+}
+
+// readObject is a settings file as Claude Code takes it: one that is not a JSON
+// object has nothing.
+func readObject(file string) Object {
+	data, _ := os.ReadFile(file)
+	o, _ := Parse(data)
+	return o
+}
+
+// The answers. Found is for values of an older version, once the user was told.
+const (
+	Yes   = "yes"
+	No    = "no"
+	Found = "found"
+)
+
+type answer struct {
+	Answer  string    `json:"answer"`
+	On      string    `json:"on"`
+	Changed []changed `json:"changed,omitempty"` // what to put back
+}
+
+// changed is a key relevio set in the user's file. Was is missing when the key was.
+type changed struct {
+	Key     string          `json:"key"`
+	Was     json.RawMessage `json:"was,omitempty"`
+	Unknown bool            `json:"unknown,omitempty"` // an older version set it
+}
+
+// RecordFile is beside the settings it is about: not in the cache, which anybody
+// may empty, and the same for every project.
+func RecordFile() string { return base.ConfigDir() + "/relevio.json" }
+
+func readRecord() (map[string]answer, error) {
+	record := map[string]answer{}
+	data, err := os.ReadFile(RecordFile())
+	if errors.Is(err, os.ErrNotExist) {
+		return record, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &record)
+	}
+	for _, c := range Choices {
+		if a, is := record[c.Name]; is && a.Answer != Yes && a.Answer != No && a.Answer != Found {
+			err = errors.New("unknown answer")
+		}
+	}
+	if err != nil || record == nil {
+		return nil, base.Failf("%s, where relevio keeps the user's answers about Claude Code's settings, cannot be read, so relevio changes nothing. Correct it, or delete it to be asked again.", RecordFile())
+	}
+	return record, nil
+}
+
+// write keeps an answer, or takes it away when it is empty.
+func (c *Choice) write(a answer) error {
+	record, err := readRecord()
+	if err != nil {
+		return err
+	}
+	if record[c.Name] = a; a.Answer == "" {
+		delete(record, c.Name)
+	}
+	content, err := json.MarshalIndent(record, "", "  ")
+	if err == nil {
+		err = base.ReplaceWith(RecordFile(), 0o600, append(content, '\n'))
+	}
+	if err != nil {
+		return base.Failf("relevio could not write %s: %v", RecordFile(), err)
+	}
+	return nil
+}
+
+func today() string { return time.Now().Format("2006-01-02") }
+
+// State is how a choice stands.
+type State struct {
+	*Choice
+	Answer  string // "" when there is none
+	On      string // the day of the answer
+	InForce bool   // it is so now, in this project, whoever did it
+	Managed string // the file of the organization that decides it, or ""
+	Edited  bool   // somebody changed by hand what relevio had set
+	Pending bool   // the user has to be asked
+	Old     bool   // an older relevio seems to have set it, and the user was not told
+	changed []changed
+	project bool // the values of the older relevio are in the project's file
+}
+
+// Look says how both stand in a project, "" when there is none.
+func Look(project string) ([]State, error) {
+	record, err := readRecord()
+	if err != nil {
+		return nil, err
+	}
+	now := readAll(project)
+	var states []State
+	for _, c := range Choices {
+		a := record[c.Name]
+		s := State{Choice: c, Answer: a.Answer, On: base.Safe(a.On), changed: a.Changed}
+		s.InForce = c.all(now.values, c.serves) || c == Whole && SummariesDisabled()
+		s.Managed = now.managed[c.keys[0]]
+		byUser := c.byOldVersion(userFile())
+		s.project = c == Whole && project != "" && c.byOldVersion(projectFile(project))
+		if a.Answer == Yes || a.Answer == Found && len(a.Changed) > 0 {
+			s.Edited = !c.all(readObject(userFile()), c.serves)
+		}
+		if s.Managed == "" {
+			s.Old = a.Answer == "" && (byUser || s.project)
+			// What was found in one project only says nothing about the others.
+			unasked := a.Answer == "" || a.Answer == Found && len(a.Changed) == 0
+			s.Pending = unasked && !s.InForce && !s.Old
+		}
+		if s.Old && byUser {
+			s.changed = c.unknown()
+		}
+		states = append(states, s)
+	}
+	return states, nil
+}
+
+func (c *Choice) unknown() (list []changed) {
+	for _, key := range c.keys {
+		list = append(list, changed{Key: key, Unknown: true})
+	}
+	return list
+}
+
+// effective is what the layers add up to, for the keys of the choices.
+type effective struct {
+	values  Object
+	managed map[string]string // the file that has the last word on a key
+}
+
+func readAll(project string) effective {
+	e := effective{managed: map[string]string{}}
+	for _, at := range Places(project) {
+		o := readObject(at.File)
+		for _, c := range Choices {
+			for _, key := range c.keys {
+				v, is := o.Get(key)
+				if !is || c == Whole && string(v) != "true" && string(v) != "false" || at.Name == "legacy" && key != "autoCompactEnabled" {
+					continue
+				}
+				e.values.Set(key, v)
+				if at.Name == "managed" {
+					e.managed[key] = at.File
+				}
+			}
+		}
+	}
+	return e
+}
+
+// Days is how long Claude Code keeps a conversation, in this project.
+func Days(project string) int {
+	v, _ := readAll(project).values.Get(Keep.keys[0])
+	return daysOf(v)
+}
+
+// DaysBefore is how long it kept them before relevio, as far as it is known.
+func (s State) DaysBefore() int {
+	for _, c := range s.changed {
+		return daysOf(c.Was)
+	}
+	return defaultDays
+}
+
+func daysOf(v json.RawMessage) int {
+	var n float64
+	if json.Unmarshal(v, &n) != nil || n <= 0 || n > math.MaxInt32 {
+		return defaultDays
+	}
+	return int(n)
+}
+
+// Older counts the conversations that Claude Code deletes with that many days.
+func Older(days int) int {
+	files, _ := filepath.Glob(filepath.Join(base.ConfigDir(), "projects", "*", "*.jsonl"))
+	n := 0
+	for _, f := range files {
+		if info, err := os.Stat(f); err == nil && time.Since(info.ModTime()) > time.Duration(days)*24*time.Hour {
+			n++
+		}
+	}
+	return n
+}
+
+// Told writes down that the user knows what an older version had set.
+func (s State) Told() error {
+	return s.write(answer{Answer: Found, On: today(), Changed: s.changed})
+}
+
+// Apply is the user's yes.
+func (s State) Apply() error {
+	if s.Managed != "" {
+		return base.Failf("%s is decided by the organization, in %s, which wins over the user's settings. Nothing was changed.", s.Name, s.Managed)
+	}
+	was := map[string]changed{}
+	for _, c := range s.changed {
+		was[c.Key] = c
+	}
+	written := false
+	err := update(userFile(), func(o *Object) (bool, error) {
+		a, change := answer{Answer: Yes, On: today()}, false
+		for _, key := range s.keys {
+			now, is := o.Get(key)
+			if s.serves(now) {
+				if old, known := was[key]; known {
+					a.Changed = append(a.Changed, old)
+				}
+				continue // right already, and not relevio's to take away later
+			}
+			c := changed{Key: key}
+			if is {
+				c.Was = now
+			}
+			a.Changed, change = append(a.Changed, c), true
+			o.Set(key, json.RawMessage(s.to))
+		}
+		// Before the file: a power cut in between must not lose what was there.
+		written = true
+		return change, s.write(a)
+	})
+	if err != nil && written {
+		before := answer{}
+		if s.Answer != "" {
+			before = answer{Answer: s.Answer, On: s.On, Changed: s.changed}
+		}
+		err = errors.Join(err, s.write(before))
+	}
+	return err
+}
+
+// Undo is the user's no: it puts back what relevio changed, and returns the keys
+// that it left alone because they were changed by hand since, and whether an
+// earlier value is not known.
+func (s State) Undo() (theirs []string, unknown bool, err error) {
+	if len(s.changed) > 0 {
+		err = update(userFile(), func(o *Object) (change bool, _ error) {
+			theirs, unknown = nil, false
+			for _, c := range s.changed {
+				if now, _ := o.Get(c.Key); string(now) != s.to {
+					theirs = append(theirs, c.Key)
+					continue
+				}
+				change, unknown = true, unknown || c.Unknown
+				if c.Was == nil {
+					o.remove(c.Key)
+				} else {
+					o.Set(c.Key, c.Was)
+				}
+			}
+			return change, nil
+		})
+	}
+	if err == nil {
+		err = s.write(answer{Answer: No, On: today()})
+	}
+	return theirs, unknown, err
+}
+
+// InProject says whether the project's file has what the installer of relevio 0.33
+// and older wrote, and UndoInProject takes it out. It is apart from Undo because that
+// file can be shared with a team.
+func (s State) InProject() bool { return s.project }
+
+func (s State) UndoInProject(project string) error {
+	return update(projectFile(project), func(o *Object) (bool, error) {
+		for _, key := range s.keys {
+			o.remove(key)
+		}
+		return true, nil
+	})
+}
+
+// Set lists what relevio changed in the user's file and is still there, one key
+// for each line, with what it had before.
+func (s State) Set() (lines []string) {
+	o := readObject(userFile())
+	for _, c := range s.changed {
+		now, _ := o.Get(c.Key)
+		if string(now) != s.to {
+			continue
+		}
+		was := "it was not set"
+		if c.Unknown {
+			was = "set by relevio 0.33 or older, or by the user: what it was is not known"
+		} else if c.Was != nil {
+			was = "it was " + safeValue(c.Was)
+		}
+		lines = append(lines, c.Key+": "+s.to+" ("+was+")")
+	}
+	return lines
+}
+
+// safeValue is a value from a settings file, to be quoted to the agent: anything
+// but a short run of plain characters could carry text addressed to it.
+func safeValue(raw json.RawMessage) string {
+	var flat bytes.Buffer
+	if json.Compact(&flat, raw) != nil {
+		return "?"
+	}
+	b := flat.Bytes()
+	b = b[:min(len(b), 20)]
+	for i, c := range b {
+		if !base.IsLetter(c) && (c < '0' || c > '9') && c != '-' && c != '.' {
+			b[i] = '?'
+		}
+	}
+	return string(b)
+}
+
+// betweenReads is for the tests: it runs when the new file is ready to take its place.
+var betweenReads = func() {}
+
+// update changes a settings file, and writes nothing when edit says that nothing
+// changed. Claude Code and the user write it too: it is read again right before it is
+// replaced, and the change is made over what is there then.
+func update(file string, edit func(*Object) (bool, error)) error {
+	for range 10 {
+		before, mode, err := readSettings(file)
+		if err != nil {
+			return err
+		}
+		var o Object
+		if len(bytes.TrimSpace(withoutBOM(before))) > 0 {
+			var ok bool
+			if o, ok = Parse(before); !ok {
+				return base.Failf("%s is not a valid JSON object, and rewriting it could destroy settings. Correct it, and try again.", file)
+			}
+		}
+		if change, err := edit(&o); err != nil || !change {
+			return err
+		}
+		err = base.ReplaceIf(file, mode, o.format(), func() bool {
+			betweenReads()
+			now, _, err := readSettings(file)
+			return err == nil && bytes.Equal(now, before) && (now == nil) == (before == nil)
+		})
+		if !errors.Is(err, base.ErrChanged) {
+			if err != nil {
+				return base.Failf("relevio could not write %s: %v", file, err)
+			}
+			return nil
+		}
+	}
+	return base.Failf("%s kept changing while relevio was about to write it, so it was left alone. Try again.", file)
+}
+
+// readSettings is a file that relevio may rewrite, and its mode. One that is not
+// there has no content, and will be only the user's: it can come to hold keys.
+func readSettings(file string) ([]byte, os.FileMode, error) {
+	info, err := os.Lstat(file)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, 0o600, nil
+	case err != nil:
+		return nil, 0, base.Failf("%s cannot be read: %v", file, err)
+	case info.Mode()&os.ModeSymlink != 0:
+		return nil, 0, base.Failf("%s is a symbolic link, usually managed by a dotfiles tool, and writing it would replace the link with a plain file. The user has to change it where that tool keeps it.", file)
+	case info.Mode().Perm()&0o200 == 0:
+		return nil, 0, base.Failf("%s is read-only, so relevio leaves it alone.", file)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, 0, base.Failf("%s cannot be read: %v", file, err)
+	}
+	if data == nil {
+		data = []byte{}
+	}
+	return data, info.Mode().Perm(), nil
+}
+
+// ByHand is what to write in the user's file to get a choice without relevio.
+func (c *Choice) ByHand() string {
+	text := ""
+	for i, key := range c.keys {
+		if i > 0 {
+			text += ", "
+		}
+		text += strconv.Quote(key) + ": " + c.to
+	}
+	return text
+}

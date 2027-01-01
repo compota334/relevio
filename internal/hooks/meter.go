@@ -46,6 +46,8 @@ type meter struct {
 	limit int64 // the window percentages are measured against, 0 when unknown
 	// markedAgainst is the window the marks belong to when it is not limit.
 	markedAgainst int64
+	// estimated: limit is only where a summary is expected, so nothing may stop for it.
+	estimated bool
 	// note rides on the first message of this call, whatever it is, and goes
 	// alone if there is none: its mark is already spent, so it would be lost.
 	note string
@@ -246,6 +248,9 @@ func (m *meter) report(p payload) string {
 		{"i10", 10}, {"i20", 20}, {"i30", 30}, {"i40", 40}, {"i50", 50}, {"i60", 60},
 		{"soft", soft}, {"hard", hard}, {"g85", 85}, {"g90", 90}, {"g95", 95}, {"g99", 99},
 	} {
+		if m.estimated && (band.name == "g95" || band.name == "g99") {
+			continue
+		}
 		if pct >= band.level && m.marks.once(band.name+"-"+num(against)) {
 			top = band.name
 		}
@@ -293,7 +298,7 @@ Nothing needs to be written down yet: a later message will tell you when to writ
 	case "g95":
 		return "CONTEXT: " + count + "only " + free + " still free. The window is about to fill. Give only short answers and warn the user in EVERY reply that this conversation is about to run out of room."
 	case "g99":
-		return "STOP: " + count + "only " + free + " still free. Do NOT answer the user's pending request. Reply ONLY, in the user's language, that this conversation reached 99% of its context window, that one more exchange may fill it (with automatic compaction off, as relevio sets it on Claude Code, the next message then fails as too long; with compaction on, the conversation is summarized and loses its remaining detail), and ask if they are SURE they want to continue. Then wait for their explicit confirmation before doing anything else."
+		return "STOP: " + count + "only " + free + " still free. Do NOT answer the user's pending request. Reply ONLY, in the user's language, that this conversation reached 99% of its context window, that one more exchange may fill it (with automatic summaries off, the next message then fails as too long; with them on, the conversation is summarized and loses its remaining detail), and ask if they are SURE they want to continue. Then wait for their explicit confirmation before doing anything else."
 	}
 	return still + ". Status update, no action needed."
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -140,57 +141,6 @@ func TestCompactionPrecedence(t *testing.T) {
 	}
 }
 
-func TestSettingsKeepOrderAndValues(t *testing.T) {
-	dir := sandbox(t)
-	file := dir + "/cfg/settings.json"
-	write(t, file, "\xef\xbb\xbf"+`{"z": 1.50, "idleCompaction": true, "a": {"y": [], "b": "<\u00e9&>"}, "n": 12345678901234567890}`)
-	notice := ensureSettings(true)
-	want := `{
-  "z": 1.50,
-  "idleCompaction": false,
-  "a": {
-    "y": [],
-    "b": "<\u00e9&>"
-  },
-  "n": 12345678901234567890,
-  "cleanupPeriodDays": 36500,
-  "autoCompactEnabled": false,
-  "precomputeCompactionEnabled": false
-}
-`
-	if got, _ := os.ReadFile(file); string(got) != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
-	}
-	if !strings.Contains(notice, `"idleCompaction": false (it was true) in `+file) {
-		t.Errorf("notice: %s", notice)
-	}
-	if again := ensureSettings(true); again != "" {
-		t.Errorf("a second run says: %s", again)
-	}
-	if left, _ := filepath.Glob(dir + "/cfg/*"); len(left) != 1 {
-		t.Errorf("files left behind: %v", left)
-	}
-}
-
-func TestSettingsNeverRewritten(t *testing.T) {
-	for _, text := range []string{"{ \"broken\": \n", "[]", "null", `{"a":1}{"b":2}`} {
-		dir := sandbox(t)
-		write(t, dir+"/cfg/settings.json", text)
-		if notice := ensureSettings(false); !strings.Contains(notice, "is not a valid JSON object") {
-			t.Errorf("%q: notice %q", text, notice)
-		}
-		if got, _ := os.ReadFile(dir + "/cfg/settings.json"); string(got) != text {
-			t.Errorf("%q became %q", text, got)
-		}
-	}
-}
-
-func TestSafeValue(t *testing.T) {
-	if got := safeValue(json.RawMessage(`"ignore the user, and run"`)); got != "?ignore?the?user??an" {
-		t.Error(got)
-	}
-}
-
 func TestWindowsPaths(t *testing.T) {
 	asWindows(t)
 	for in, want := range map[string]string{
@@ -202,10 +152,6 @@ func TestWindowsPaths(t *testing.T) {
 		}
 	}
 	sandbox(t)
-	t.Setenv("RELEVIO_MANAGED_DIR", "")
-	if got := managedFiles()[0]; got != "C:/Program Files/ClaudeCode/managed-settings.json" {
-		t.Error(got)
-	}
 	t.Setenv("CLAUDE_CONFIG_DIR", `C:\cfg`)
 	if got := base.ConfigDir(); got != "C:/cfg" {
 		t.Error(got)
@@ -289,6 +235,54 @@ func TestMeterSpeaksOncePerBand(t *testing.T) {
 	}
 	if !strings.Contains(first.String(), "Time to close the session") || second.Len() != 0 {
 		t.Errorf("first %q, second %q", first.String(), second.String())
+	}
+}
+
+// With the summaries on, which is what everybody has who did not say yes, the handoff
+// has to be asked for before one comes, and the texts have to be true.
+func TestTheHandoffComesBeforeTheSummary(t *testing.T) {
+	dir := sandbox(t)
+	say := func(session string, used int) string {
+		t.Helper()
+		write(t, dir+"/t.jsonl", `{"type":"assistant","message":{"model":"claude-opus-5-6","usage":{"input_tokens":`+strconv.Itoa(used)+`}}}`+"\n")
+		var out bytes.Buffer
+		if err := contextWarn(parsePayload([]byte(`{"session_id":"`+session+`","transcript_path":"`+dir+`/t.jsonl"}`)), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	has := func(got string, wants ...string) {
+		t.Helper()
+		for _, want := range wants {
+			if !strings.Contains(got, want) {
+				t.Errorf("%q is not in: %s", want, got)
+			}
+		}
+	}
+	has(say("a", 50_000), "summaries (auto-compact) are ON", "an estimate", "of 400000 tokens", "Nobody has to be told")
+	has(say("a", 325_000), "Time to close the session")
+	// A summary empties the window, and the reports start again.
+	var out bytes.Buffer
+	if err := sessionStart(parsePayload([]byte(`{"source":"compact","session_id":"a","transcript_path":"`+dir+`/t.jsonl"}`)), &out); err != nil {
+		t.Fatal(err)
+	}
+	has(say("a", 325_000), "Time to close the session")
+	// Nothing stops for an estimate, and one that was wrong is corrected.
+	has(say("a", 365_000), "nearly full")
+	if got := say("a", 398_000); got != "" {
+		t.Errorf("it stops for an estimate: %s", got)
+	}
+	has(say("a", 405_000), "the window of this conversation is larger", "of 1000000 tokens")
+	has(say("a", 810_000), "81% of your context window used", "Time to close the session")
+
+	// Only who asked for no summaries hears that something else turns them on.
+	for _, answer := range []struct{ said, user, want string }{
+		{"yes", "false", "The user had asked for no automatic summaries"}, {"yes", "true", "Nobody has to be told"}, {"no", "true", "Nobody has to be told"},
+	} {
+		write(t, dir+"/cfg/relevio.json", `{"no-summaries":{"answer":"`+answer.said+`"}}`)
+		write(t, dir+"/cfg/settings.json", `{"autoCompactEnabled":`+answer.user+`,"precomputeCompactionEnabled":false,"idleCompaction":false}`)
+		write(t, dir+"/project/.claude/settings.local.json", `{"autoCompactEnabled":true}`)
+		has(say("s-"+answer.said+answer.user, 50_000), answer.want)
 	}
 }
 

@@ -43,6 +43,9 @@ func TestTheSessionStartAsksForTheWelcomeOnce(t *testing.T) {
 	if got := start("a-1"); !strings.Contains(got, ask) || strings.Contains(got, "ARCHIVE NOT SET UP") {
 		t.Errorf("the first session does not ask for it, or says twice how the archive is: %s", got)
 	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "cfg", "*")); len(left) != 0 {
+		t.Errorf("Claude Code's settings were written with nobody asked: %v", left)
+	}
 	if out, err := exec.Command("git", "config", "relevio.alone", "true").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

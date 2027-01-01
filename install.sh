@@ -18,7 +18,7 @@ TEMPLATES=(context-warn.sh session-start.sh session-end.sh turn-end.sh handoff.m
 # Since v0.22 the library index is generated rather than hand-edited, so the
 # commands need the generator next to them. These live in scripts/, not
 # templates/: both install channels ship the same copy.
-SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-alone.sh relevio-state.sh relevio-welcome.sh relevio-archive.sh)
+SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-alone.sh relevio-state.sh relevio-welcome.sh relevio-settings.sh relevio-archive.sh)
 # What earlier versions installed there and this one does not have.
 OLD_SCRIPTS=(relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
 STAMPED=(context-warn.sh session-start.sh session-end.sh turn-end.sh)
@@ -273,47 +273,8 @@ register_hook SessionStart session-start.sh
 register_hook SessionEnd session-end.sh
 register_hook Stop turn-end.sh
 
-# Claude Code runs three compaction paths on its own, all on by default:
-# autoCompactEnabled (compact when the window fills), precomputeCompactionEnabled
-# (precompute that summary in the background) and idleCompaction (compact a
-# conversation left idle for about an hour, from v2.1.290). Each destroys the
-# full, reopenable conversation relevio exists to keep, so the project turns
-# all three off. Manual /compact stays available: it is the user's own act.
-# Project scope on purpose: it is the file this installer already owns, it
-# reaches every teammate who clones the repository in team mode, and it leaves
-# the user's other projects alone. It is written whatever Claude Code version
-# is installed: older versions ignore a key they do not know, and leaving it
-# out would let a later update start compacting with no warning. An existing
-# true is switched too: installing relevio in a project IS the decision not to
-# have its conversations compacted, and the two cannot both hold. The
-# installer says so when it does it.
-ensure_compaction_off() {
-  local todo k was tmp
-  # One "key<TAB>previous value" line per key not already false: one read, then
-  # at most one write for all of them.
-  todo="$(jq -r '["autoCompactEnabled", "precomputeCompactionEnabled", "idleCompaction"][] as $k
-    | select(.[$k] != false)
-    | "\($k)\t\(if has($k) then (.[$k] | tojson) else "absent" end)"' "$SETTINGS")"
-  if [ -z "$todo" ]; then
-    info "unchanged: $SETTINGS (automatic compaction already off)"
-    return 0
-  fi
-  tmp="$(mktemp)"
-  printf '%s\n' "$todo" | cut -f1 \
-    | jq -Rn --slurpfile doc "$SETTINGS" 'reduce inputs as $k ($doc[0]; .[$k] = false)' > "$tmp"
-  mv "$tmp" "$SETTINGS"
-  while IFS="$(printf '\t')" read -r k was; do
-    if [ "$was" = absent ]; then
-      info "updated: $SETTINGS ($k: false, so Claude Code does not compact this project's conversations on its own)"
-    else
-      info "updated: $SETTINGS ($k was $was, now false: relevio keeps
-        conversations whole, and compaction would summarize them away)"
-    fi
-  done <<EOF
-$todo
-EOF
-}
-ensure_compaction_off
+# Nothing else is written there: how Claude Code deletes and summarizes
+# conversations is each person's setting, and relevio asks them in the first session.
 
 # --- 3. Migration: drop the pre-v0.18 block from CLAUDE.md ------------------
 # Up to v0.17 the methodology lived inside CLAUDE.md between markers. Leaving
@@ -459,6 +420,9 @@ Done. Next steps:
 
   1. Open a NEW session in this project and say hello: relevio introduces
      itself in the chat, with what is on and what to say to turn on the rest.
+     It also asks you two things about Claude Code's own settings (not deleting
+     old conversations, not summarizing long ones), and changes nothing in them
+     until you answer.
      (Its hooks load when a session starts, so an open one does not have it.)
   2. Per dev, once:
        - claude update            (old versions do not support the hooks)
