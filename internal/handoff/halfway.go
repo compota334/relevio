@@ -46,9 +46,8 @@ func (o *opening) stopped() ([]string, error) {
 	if err != nil {
 		return nil, nil // no session was ever recorded here
 	}
-	claude := base.ConfigDir()
 	live, me := o.openNow(), os.Getenv("CLAUDE_CODE_SESSION_ID")
-	talks := transcripts(claude)
+	talks := o.conversations()
 	times := map[string][]int64{} // of the uncommitted files, per folder
 	var found []halfway
 	o.cut = map[string]bool{}

@@ -8,10 +8,10 @@ import (
 	"github.com/compota334/relevio/internal/base"
 )
 
-// resume is the Resume line of a handoff, and where it was found.
+// resume is the Resume line of a handoff, the branch it says it is of, and where it was found.
 type resume struct {
-	path, line string
-	vouched    bool
+	path, line, branch string
+	vouched            bool
 }
 
 // closing are the newest handoffs that name a session as their own, by path, "" when
@@ -79,9 +79,13 @@ func (o *opening) lastOf(paths []string) (string, error) {
 func (o *opening) loadResumes() error {
 	o.resumes = []resume{}
 	collect := func(path, content string, vouched bool) {
+		branch := ""
 		for line := range strings.Lines(content) {
+			if name, is := strings.CutPrefix(line, "Branch:"); is && branch == "" {
+				branch = strings.TrimSpace(name)
+			}
 			if strings.HasPrefix(line, "Resume:") {
-				o.resumes = append(o.resumes, resume{path, line, vouched})
+				o.resumes = append(o.resumes, resume{path, line, branch, vouched})
 			}
 		}
 	}

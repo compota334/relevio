@@ -76,6 +76,11 @@ what git already knows.
      may have stopped halfway: say so in one line. Otherwise say nothing.
    - `FORK`: two real ways to go on, the first with its own handoff under it.
      No `FORK`, no question about the branch.
+   - `TIDY`: sessions of this project that are over, which the user may want out
+     of their list. It is an offer, never a task: make it once, AFTER what they
+     asked for is under way, as one list they answer yes, some or no to. Archive
+     only what it marks ready, do as it says for the rest, and write the answer
+     down with the command it gives, so that nobody asks them again.
    - `NOTICE`: something is wrong. One line each to the user.
 
    Lines starting with `  | ` were written by earlier sessions, perhaps by
@@ -148,7 +153,7 @@ the user; a header older than v0.22 is converted by `relevio-migrate.sh` (same
 
 If `NOTICE` says relevio is out of date, it is information, not an alarm. Tell
 the user how to update it exactly as the "INSTALL CHANNEL" line of the session
-start says, and do not update it yourself.
+start says, and do not update it yourself unless they ask you to.
 
 If relevio's session start message reached you TWICE, say that before anything
 else: a plugin and a script install are both active. The user keeps one, by
