@@ -159,9 +159,25 @@ func runPanel(out *bufio.Writer, args []string) error {
 	return nil
 }
 
+// readKept reads a file of relevio's folder inside git's. A link there was put by
+// somebody else: one to a device would never end.
+func readKept(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	switch {
+	case err != nil:
+		return nil, reason(err)
+	case !info.Mode().IsRegular():
+		return nil, errors.New("it is a link or a device, and not a file")
+	case info.Size() > biggest:
+		return nil, errors.New("it is too big")
+	}
+	b, err := os.ReadFile(path)
+	return b, reason(err)
+}
+
 // readPanel is what the agent wrote and when, or relevio's own panel.
 func readPanel(file string) (content string, written time.Time, err error) {
-	b, err := readRegular(file)
+	b, err := readKept(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return panelDefault(computerLanguage()), time.Time{}, nil
 	}
@@ -204,7 +220,7 @@ func (r *repo) setPanel(out *bufio.Writer, file string, from io.Reader) error {
 		return base.Failf("nothing came in: give the whole panel on the input, as relevio-panel.sh guide shows.")
 	case len(b) > most:
 		return base.Failf("the panel is too big.")
-	case !utf8.ValidString(content) || hasControl(strings.ReplaceAll(content, "\n", "")) || strings.ContainsAny(content, "\t\r") || hides(content):
+	case !utf8.ValidString(content) || hasControl(strings.ReplaceAll(content, "\n", "")) || strings.ContainsAny(content, "\t\r") || base.Hides(content):
 		return base.Failf("the panel has tabs or characters that do not show. Write it as plain text, with spaces.")
 	}
 	if _, _, wrong := parsePanel(content); len(wrong) > 0 {

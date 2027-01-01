@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/base"
 	"github.com/compota334/relevio/internal/welcome"
 )
@@ -25,10 +27,17 @@ type opening struct {
 	head    string   // commit checked out, "" when there is none yet
 	changed []change
 	folders []checkout
-	dirty   map[string][]change // uncommitted files of each folder, by its path
-	tops    map[string]string   // memo of checkoutOf
-	project *projectState       // nil when it keeps none
-	resumes []string            // the Resume line of every handoff, nil until asked for
+	// continued is the handoff this session goes on from, once it is known.
+	continued choice
+	dirty     map[string][]change // uncommitted files of each folder, by its path
+	tops      map[string]string   // memo of checkoutOf
+	project   *projectState       // nil when it keeps none
+	resumes   []resume            // of every handoff, nil until asked for
+	live      map[string]bool     // memo of openSessions
+	private   map[string][]string // memo of privateOf, nil until keepsPrivate looked
+	ignores   bool                // what keepsPrivate found
+	broken    map[string]bool     // folders already named because they could not be read
+	cut       map[string]bool     // open sessions that stopped() showed, before alsoOpen
 }
 
 func (o *opening) line(format string, a ...any) { fmt.Fprintf(o.out, format+"\n", a...) }
@@ -66,7 +75,7 @@ func runOpen(out *bufio.Writer, args []string) error {
 		case "-h", "--help":
 			return errHelp
 		default:
-			return base.Failf("unknown argument: %s (usage: relevio-open.sh [--main <ref>] [--offline], or --dismiss <session-id>)", args[0])
+			return base.Failf("unknown argument: %s (usage: relevio-open.sh [--main <ref>] [--offline], or --dismiss <session-id>)", base.Printable(args[0]))
 		}
 	}
 	r, err := openRepo()
@@ -111,7 +120,13 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if err := o.unfinished(); err != nil {
 		return err
 	}
-	o.leftRunning()
+	if err := o.leftRunning(); err != nil {
+		return err
+	}
+	if err := o.alsoOpen(); err != nil {
+		return err
+	}
+	o.others()
 	if err := o.fork(); err != nil {
 		return err
 	}
@@ -166,16 +181,35 @@ func (r *repo) fetch() error {
 	if ssh == "" {
 		ssh = "ssh"
 	}
-	cmd := exec.Command("git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=10", "fetch", "--all", "--prune", "--quiet")
+	args := []string{"-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=10", "fetch", "--all", "--quiet"}
+	if r.onlyCopiesRemotes() {
+		// A branch merged by squash and deleted there would count as open for ever.
+		args = append(args, "--prune", "--no-prune-tags")
+	}
+	cmd := exec.Command("git", args...)
 	cmd.Dir = r.top
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND="+ssh+" -o BatchMode=yes -o ConnectTimeout=10")
 	return cmd.Run()
 }
 
+// onlyCopiesRemotes says whether every remote is fetched into refs/remotes, as git sets
+// it up. In a mirror it goes over the user's own branches, and there --prune deletes the
+// ones that were never pushed.
+func (r *repo) onlyCopiesRemotes() bool {
+	out, err := base.Git(r.top, "config", "--null", "--get-regexp", `^remote\..*\.fetch$`)
+	for record := range strings.SplitSeq(strings.TrimSuffix(out, "\x00"), "\x00") {
+		_, spec, _ := strings.Cut(record, "\n")
+		if _, to, is := strings.Cut(spec, ":"); is && to != "" && !strings.HasPrefix(to, "refs/remotes/") {
+			return false
+		}
+	}
+	return err == nil
+}
+
 // gather reads what every block needs, side by side where one does not wait for
 // another.
 func (o *opening) gather(mainArg string) error {
-	refusedNames := 0
+	var no notRead
 	if err := each(4, func(i int) (err error) {
 		switch i {
 		case 0:
@@ -193,7 +227,7 @@ func (o *opening) gather(mainArg string) error {
 				o.notice("relevio does not know this project's main branch, so nothing below is compared with it. Relay this to the user and let them choose the branch:\n%s", strings.Join(text, "\n"))
 			}
 		case 1:
-			o.local, refusedNames, err = o.localHandoffs()
+			o.local, no, err = o.localHandoffs()
 		case 2:
 			o.changed, err = changedIn(o.top)
 		case 3:
@@ -203,12 +237,104 @@ func (o *opening) gather(mainArg string) error {
 	}); err != nil {
 		return err
 	}
-	if refusedNames > 0 {
-		o.notice("%d file(s) in docs/handoff have a name with characters relevio does not accept (only letters, digits, '.', '_' and '-'), so they were not read. Tell the user, and do not open them.", refusedNames)
+	if no.links > 0 {
+		o.notice("%d handoff(s) in docs/handoff are symbolic links or devices and not files, so they were not read. Tell the user, and do not open them: a link can lead to a file that is not of this project.", no.links)
+	}
+	if no.names > 0 {
+		o.notice("%d file(s) in docs/handoff have a name with characters relevio does not accept (only letters, digits, '.', '_' and '-'), so they were not read. Tell the user, and do not open them.", no.names)
 	}
 	var err error
 	o.head, err = o.objects.commit("HEAD")
 	return err
+}
+
+// others says who is at work in the project with the user away: whoever opens it now, the
+// user or the next session, has to know before touching anything.
+func (o *opening) others() {
+	if lines := leading(o.state, os.Getenv("CLAUDE_CODE_SESSION_ID")); lines != "" {
+		o.notice("other open sessions of this project are working alone:\n%s\n    If the user is here, tell them: each one goes on as if they were away, and relevio-alone.sh stop ends them all. If you take over from one, it is about to end.", lines)
+	}
+}
+
+// openNow is openSessions, asked once: two blocks of one opening must not disagree.
+func (o *opening) openNow() map[string]bool {
+	if o.live == nil {
+		o.live = openSessions(base.ConfigDir())
+	}
+	return o.live
+}
+
+// recorded says whether a session began in this project.
+func (o *opening) recorded(id string) bool {
+	if !sessionID.MatchString(id) {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(o.state, "sessions", id))
+	return err == nil
+}
+
+const openMax = 5
+
+// alsoOpen names the other open sessions of the project that nobody closed: one may lead
+// it, and a second leader would begin beside it, or have stopped halfway with nothing to
+// say so. The ones that work alone have their own notice.
+func (o *opening) alsoOpen() error {
+	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	var talks map[string]string
+	type one struct{ id, end, branch string }
+	var found []one
+	working := map[string]bool{}
+	for _, s := range alone.Others(o.state, me) {
+		working[s.Session] = s.Working()
+	}
+	for id := range o.openNow() {
+		if id == me || o.cut[id] || !o.recorded(id) {
+			continue
+		}
+		if working[id] {
+			continue
+		}
+		if o.dismissed(id) {
+			continue
+		}
+		c, err := o.closing(id)
+		if err != nil {
+			return err
+		}
+		if c.vouched != "" {
+			continue
+		}
+		if talks == nil {
+			talks = transcripts(base.ConfigDir())
+		}
+		if talks[id] == "" {
+			continue // a window where nobody wrote yet
+		}
+		tail, _ := tailOf(talks[id])
+		found = append(found, one{id, lastTime(tail), lastField(tail, "gitBranch")})
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	slices.SortFunc(found, func(a, b one) int { return strings.Compare(b.end+b.id, a.end+a.id) })
+	o.line("\nALSO OPEN\n  other sessions of this project, with their window open and no handoff. One may lead, or have stopped halfway:")
+	for _, s := range found[:min(openMax, len(found))] {
+		line := "  " + s.id
+		if at, err := time.Parse("2006-01-02T15:04:05", s.end); err == nil {
+			line += ", last active " + age(time.Since(at)) + " ago"
+		}
+		if s.branch != "" {
+			line += ", on " + base.Safe(s.branch)
+		}
+		o.line("%s", line)
+		if name := nameLine(talks[s.id]); name != "" {
+			o.line("%s", name)
+		}
+	}
+	if more := len(found) - openMax; more > 0 {
+		o.line("  ... and %d more", more)
+	}
+	return nil
 }
 
 func (o *opening) where() error {
@@ -291,9 +417,9 @@ func (o *opening) baton() error {
 			return err
 		}
 		if !c.found() {
-			note = "this branch has no handoff of its own yet, so this is the last one on the main branch"
+			note = "this branch has no handoff of its own yet, so this is the last one that reached it or the main branch"
 			if c.damaged {
-				note = "this branch's own handoff could not be read (see NOTICE), so this is the last one on the main branch"
+				note = "this branch's own handoff could not be read (see NOTICE), so this is the last one that reached it or the main branch"
 			}
 		}
 	}
@@ -312,6 +438,12 @@ func (o *opening) baton() error {
 			o.line("  note: %s", note)
 		}
 		o.show(c, o.head)
+		o.continued = c
+		if file, err := o.privateElsewhere(c.place.path); err != nil {
+			return err
+		} else if file != "" {
+			o.notice("a newer private handoff is in another folder of this project, outside git: %s. Read it too, and tell the user: if that folder is deleted, it is lost.", base.Printable(file))
+		}
 		return nil
 	}
 	// Another branch may have some: then this is not a first session.
@@ -325,8 +457,118 @@ func (o *opening) baton() error {
 			return nil
 		}
 	}
+	if file, err := o.privateElsewhere(""); err != nil {
+		return err
+	} else if file != "" {
+		o.line("  none in this folder. This project keeps its handoffs private, outside git, and there are some in another folder of it, this one the last: %s", base.Printable(file))
+		return nil
+	}
 	o.line("  none: no session has left a handoff in this project yet, so this is the first one")
 	return nil
+}
+
+// keepsPrivate says whether git ignores the handoffs of this project.
+func (o *opening) keepsPrivate() bool {
+	if o.private == nil {
+		_, err := base.Git(o.top, "check-ignore", "-q", folder+"/2000-01-01_x.md")
+		o.private, o.ignores = map[string][]string{}, err == nil
+	}
+	return o.ignores
+}
+
+// privateOf are the handoffs of another folder of this project that git ignores there and does
+// not track. One that it tracks came with a branch, maybe somebody else's: it is not the user's
+// private one, whatever the rules of that folder say. The folder may be broken, as a worktree
+// whose project moved: that is said, and the opening goes on.
+func (o *opening) privateOf(top string) []string {
+	if !o.keepsPrivate() {
+		return nil
+	}
+	if names, known := o.private[top]; known {
+		return names
+	}
+	names, _, err := (&repo{top: top}).worktreeFiles(func(name string) bool { return handoffName.MatchString(name) && safeName.MatchString(name) })
+	if err == nil && len(names) > 0 {
+		var out []byte
+		if out, err = base.GitBytes(top, nil, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", folder+"/"); err == nil {
+			ignored := strings.Split(string(out), "\x00")
+			names = slices.DeleteFunc(names, func(name string) bool { return !slices.Contains(ignored, folder+"/"+name) })
+		}
+	}
+	if err != nil {
+		names = nil
+		o.cannotRead(top, err)
+	}
+	o.private[top] = names
+	return names
+}
+
+// dismissed says whether the user asked not to hear of a session again.
+func (r *repo) dismissed(id string) bool {
+	_, err := os.Lstat(filepath.Join(r.state, "dismissed", id))
+	return err == nil
+}
+
+func (o *opening) cannotRead(top string, err error) {
+	if !o.broken[top] {
+		if o.broken == nil {
+			o.broken = map[string]bool{}
+		}
+		o.broken[top] = true
+		o.notice("another folder of this project, %s, could not be read, so a private handoff in it would be missed: %s", base.Printable(top), base.Printable(err.Error()))
+	}
+}
+
+// privateElsewhere is the last private handoff of the other folders of this project, if it
+// is newer than one of this folder, or "". git does not carry them from one to another.
+func (o *opening) privateElsewhere(than string) (string, error) {
+	if !o.keepsPrivate() {
+		return "", nil // they are in git, like the rest
+	}
+	type one struct {
+		day, file string
+		at        time.Time
+	}
+	look := func(top, path string) one {
+		r := &repo{top: top}
+		info, err := os.Lstat(r.file(path))
+		if err != nil {
+			return one{}
+		}
+		return one{dayOf(path), r.file(path), info.ModTime()}
+	}
+	newer := func(a, b one) bool { return cmp.Or(strings.Compare(a.day, b.day), a.at.Compare(b.at)) > 0 }
+	last, found := one{}, false
+	tomorrow := time.Now().Add(day).Format(time.DateOnly)
+	if than != "" {
+		last = look(o.top, than)
+	}
+	for _, c := range o.folders {
+		if c.path == o.top {
+			continue
+		}
+		files := o.privateOf(c.path)
+		for _, name := range files {
+			this := look(c.path, folder+"/"+name)
+			if this.day > tomorrow || !newer(this, last) {
+				continue
+			}
+			content, err := (&repo{top: c.path}).read(place{path: folder + "/" + name})
+			if err != nil {
+				o.cannotRead(c.path, err)
+				continue
+			}
+			if _, err := parseHeader(name, content); err != nil {
+				o.notice("a private handoff in another folder of this project was refused and must not be opened until its owner looks at it: %s", base.Printable(this.file))
+				continue
+			}
+			last, found = this, true
+		}
+	}
+	if !found {
+		return "", nil
+	}
+	return last.file, nil
 }
 
 // change is one uncommitted file, as git status tells it.
@@ -472,16 +714,15 @@ func (o *opening) fork() error {
 	}
 	onMain, err := log(o.top, args...)
 	if err != nil {
-		return base.Failf("git could not read the history of %s: %v", o.main, err)
+		return base.Failf("git could not read the history of %s: %v", base.Safe(o.main), err)
 	}
+	behind := false
 	if onMain != "" {
 		commit, err := o.objects.get(onMain)
 		if err != nil {
 			return err
 		}
-		if last.at <= commit.signed("committer").at {
-			return nil
-		}
+		behind = last.at <= commit.signed("committer").at
 	}
 	if err := o.measure([]string{name}); err != nil {
 		return err
@@ -499,6 +740,15 @@ func (o *opening) fork() error {
 		return err
 	}
 	safe, safeMain := base.Safe(name), base.Safe(o.mainName)
+	if behind {
+		// Left behind, unless its handoff says otherwise: after a night, the user merges the
+		// first branches, and that is newer than the work still waiting on the last one.
+		newer, err := o.isNewer(c, l.id)
+		if err == nil && newer {
+			o.notice("branch %s is not on %s, and its last handoff is newer than the one above: %s. Tell the user before going on from the older one.", safe, safeMain, howToRead(c.place))
+		}
+		return err
+	}
 	// An author's email is whatever the committer typed. Commits held by a local
 	// branch are the user's own; ones seen only on the remote are not vouched for.
 	whose := "go on with " + safe + ": it is on the remote and not on this machine, its last commit carries the user's email, and only the user can say it is theirs"
@@ -517,6 +767,19 @@ func (o *opening) fork() error {
 	}
 	o.line("  2. start something new from %s", safeMain)
 	return nil
+}
+
+// isNewer says whether a handoff of another branch was written after the one to continue.
+func (o *opening) isNewer(c choice, tip string) (bool, error) {
+	was := o.continued
+	if !c.found() || !was.found() || c.place.path == was.place.path {
+		return c.found() && !was.found(), nil
+	}
+	if day := strings.Compare(dayOf(c.place.path), dayOf(was.place.path)); day != 0 {
+		return day > 0, nil
+	}
+	at, err := o.written([]string{c.place.path, was.place.path}, []string{tip, o.head, o.mainID})
+	return at[c.place.path] > at[was.place.path], err
 }
 
 // lastWork is the branch, other than the main one, with the user's newest commit

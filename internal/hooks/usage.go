@@ -3,58 +3,25 @@ package hooks
 import (
 	"bytes"
 	"encoding/json"
-	"io"
-	"os"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/compota334/relevio/internal/base"
 )
 
-const firstPiece = 256 << 10
-
-// lastAnswer reads the model and the tokens in context from the main agent's
+// lastAnswer reads the model, the tokens in context and the version of Claude Code from the main agent's
 // last answer in a Claude Code transcript. Both come from the same record, read
 // as JSON: the line that launches a subagent carries that subagent's "model",
 // and the line that ends it carries its usage. This runs on every tool call and
 // a transcript reaches tens of MB, so it is read from its end, in growing
 // pieces, until one holds an answer.
-func lastAnswer(transcript string) (used int64, model string, err error) {
-	err = fromTheEnd(transcript, func(line []byte) (found bool) {
-		used, model, found = answer(line)
+func lastAnswer(transcript string) (used int64, model, version string, err error) {
+	err = base.FromTheEnd(transcript, func(line []byte) (found bool) {
+		used, model, version, found = answer(line)
 		return found
 	})
-	return used, model, err
-}
-
-// fromTheEnd gives the lines of a file to read, the last one first, until it says
-// it has found what it wanted.
-func fromTheEnd(file string, read func(line []byte) bool) error {
-	f, err := os.Open(file)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	for piece := int64(firstPiece); ; piece *= 4 {
-		start := max(info.Size()-piece, 0)
-		data := make([]byte, info.Size()-start)
-		n, err := f.ReadAt(data, start)
-		if err != nil && err != io.EOF {
-			return err
-		}
-		for _, line := range slices.Backward(bytes.Split(data[:n], []byte("\n"))) {
-			if read(line) {
-				return nil
-			}
-		}
-		if start == 0 {
-			return nil
-		}
-	}
+	return used, model, version, err
 }
 
 // codexUsage reads what a Codex session holds in its context and the size of its
@@ -62,7 +29,7 @@ func fromTheEnd(file string, read func(line []byte) bool) error {
 // is needed (codex-rs/protocol, TokenUsageInfo, rust-v0.180.0). last_token_usage
 // is the last call, which is the context; total_token_usage adds up every call.
 func codexUsage(transcript string) (used, window int64, err error) {
-	err = fromTheEnd(transcript, func(line []byte) bool {
+	err = base.FromTheEnd(transcript, func(line []byte) bool {
 		if !bytes.Contains(line, []byte(`"token_count"`)) {
 			return false
 		}
@@ -92,16 +59,16 @@ func codexUsage(transcript string) (used, window int64, err error) {
 // answer, a subagent's (isSidechain), the "<synthetic>" one Claude Code writes
 // when a request fails, one with no usage, and a line that is not whole JSON.
 // Maps and not structs, whose fields would also match "Model" or "TYPE".
-func answer(line []byte) (used int64, model string, ok bool) {
+func answer(line []byte) (used int64, model, version string, ok bool) {
 	if !bytes.Contains(line, []byte(`"assistant"`)) {
-		return 0, "", false
+		return 0, "", "", false
 	}
 	var record, message map[string]json.RawMessage
 	var usage map[string]json.RawMessage
 	if json.Unmarshal(line, &record) != nil || rawText(record["type"]) != "assistant" ||
 		string(record["isSidechain"]) == "true" ||
 		json.Unmarshal(record["message"], &message) != nil || json.Unmarshal(message["usage"], &usage) != nil {
-		return 0, "", false
+		return 0, "", "", false
 	}
 	total := 0.0
 	for _, field := range []string{"input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"} {
@@ -111,12 +78,12 @@ func answer(line []byte) (used int64, model string, ok bool) {
 		}
 		var n float64
 		if json.Unmarshal(raw, &n) != nil {
-			return 0, "", false
+			return 0, "", "", false
 		}
 		total += n
 	}
 	model = rawText(message["model"])
-	return int64(total), model, total > 0 && model != "<synthetic>"
+	return int64(total), model, rawText(record["version"]), total > 0 && model != "<synthetic>"
 }
 
 // zcodeUsage reads the last count ZCode recorded for a session: the input and

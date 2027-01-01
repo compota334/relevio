@@ -28,6 +28,7 @@ type halfway struct {
 	id, transcript, folder, branch, end string
 	commits, files                      int
 	restarted                           bool // the computer, after it stopped
+	open                                bool // its window still is, and an API error cut its last answer
 }
 
 // stopped names the sessions a dropped connection or a closed laptop ended. Their
@@ -36,8 +37,9 @@ type halfway struct {
 // landed, is never brought up:
 //   - it left work behind: commits not on main, or files not committed, made
 //     while it was running, on its branch or in its folder;
-//   - no handoff names it, and none was written on its branch after it stopped;
-//   - its conversation is still on this machine, and nobody has it open;
+//   - no handoff of this machine or of the main branch names it, and none was written on its branch after it stopped;
+//   - its conversation is still on this machine, and nobody has it open, or an API error
+//     cut its last answer and nobody wrote in it since;
 //   - the user did not dismiss it.
 func (o *opening) stopped() ([]string, error) {
 	records, err := os.ReadDir(filepath.Join(o.state, "sessions"))
@@ -45,16 +47,20 @@ func (o *opening) stopped() ([]string, error) {
 		return nil, nil // no session was ever recorded here
 	}
 	claude := base.ConfigDir()
-	live := openSessions(claude)
+	live, me := o.openNow(), os.Getenv("CLAUDE_CODE_SESSION_ID")
 	talks := transcripts(claude)
 	times := map[string][]int64{} // of the uncommitted files, per folder
 	var found []halfway
+	o.cut = map[string]bool{}
 	for _, entry := range records {
 		id := entry.Name()
-		if talks[id] == "" || live[id] || !entry.Type().IsRegular() || !sessionID.MatchString(id) {
+		if talks[id] == "" || id == me || !entry.Type().IsRegular() || !sessionID.MatchString(id) {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(o.state, "dismissed", id)); err == nil {
+		if o.dismissed(id) {
+			continue
+		}
+		if live[id] && !cutByError(talks[id]) {
 			continue
 		}
 		h, err := o.leftBehind(id, talks[id], times)
@@ -62,6 +68,7 @@ func (o *opening) stopped() ([]string, error) {
 			return nil, err
 		}
 		if h != nil {
+			h.open = live[id]
 			found = append(found, *h)
 		}
 	}
@@ -72,14 +79,19 @@ func (o *opening) stopped() ([]string, error) {
 		date, _, _ := strings.Cut(h.end, "T")
 		add("  a session stopped without handing off, last active %s on %s, leaving %d commit(s) not on the main branch and %d uncommitted file(s)",
 			date, base.Safe(h.branch), h.commits, h.files)
-		if name := nameOf(h.transcript); name != "" {
-			add("%s", strings.TrimSuffix(base.Quoted("its name: "+name), "\n"))
+		if name := nameLine(h.transcript); name != "" {
+			add("%s", name)
 		}
 		from := ""
 		if h.folder != "" {
 			from = ", from " + base.Safe(h.folder)
 		}
-		add("    to go on where it stopped%s: claude --resume %s", from, h.id)
+		if h.open {
+			o.cut[h.id] = true
+			add("    its window is still open, and its last answer was cut by an error (the network, a usage limit): to go on, the user writes in that window, and if it works alone its own clock may wake it: do not take its work over without asking. Session %s", h.id)
+		} else {
+			add("    to go on where it stopped%s: claude --resume %s", from, h.id)
+		}
 		if h.restarted {
 			add("    the computer restarted after that: what it had running is gone")
 		}
@@ -176,8 +188,8 @@ func (o *opening) leftBehind(id, transcript string, times map[string][]int64) (*
 			}
 		}
 	}
-	named, err := o.namesSession(id)
-	if err != nil || named {
+	closing, err := o.closing(id)
+	if err != nil || closing.vouched != "" {
 		return nil, err
 	}
 	return h, nil
@@ -210,66 +222,6 @@ func changeTimes(dir string, list []change) []int64 {
 		}
 	}
 	return times
-}
-
-// namesSession: does any handoff, on any branch or not committed yet, name this
-// session as its own? Every ref is searched, because a handoff lives on the branch
-// that wrote it, which is not always the one the session ended on. The
-// session-start hook asks the same question and must give the same answer.
-func (o *opening) namesSession(id string) (bool, error) {
-	if o.resumes == nil {
-		lines := []string{}
-		collect := func(content string) {
-			for line := range strings.Lines(content) {
-				if strings.HasPrefix(line, "Resume:") {
-					lines = append(lines, line)
-				}
-			}
-		}
-		for _, name := range o.local {
-			content, err := o.read(place{path: folder + "/" + name})
-			if err != nil {
-				return false, err
-			}
-			collect(content)
-		}
-		var names []string
-		for _, one := range o.refs {
-			names = append(names, one.id+":"+folder)
-		}
-		// Folders inside it count too: some projects file old handoffs away.
-		for seen := map[string]bool{}; len(names) > 0; {
-			if err := o.objects.load(names); err != nil {
-				return false, err
-			}
-			var inner, files []string
-			for _, name := range names {
-				got, _ := o.objects.get(name)
-				if seen[got.id] {
-					continue
-				}
-				seen[got.id] = true
-				for _, e := range got.entries() {
-					if e.folder {
-						inner = append(inner, e.id)
-					} else if strings.HasSuffix(e.name, ".md") && !seen[e.id] {
-						seen[e.id] = true
-						files = append(files, e.id)
-					}
-				}
-			}
-			if err := o.objects.load(files); err != nil {
-				return false, err
-			}
-			for _, file := range files {
-				got, _ := o.objects.get(file)
-				collect(string(got.data))
-			}
-			names = inner
-		}
-		o.resumes = lines
-	}
-	return slices.ContainsFunc(o.resumes, func(line string) bool { return base.ResumesSession(line, id) }), nil
 }
 
 // openSessions: Claude Code keeps one file per open conversation, named by its
@@ -312,6 +264,25 @@ func transcripts(claude string) map[string]string {
 	return found
 }
 
+// cutByError says whether the last thing in a conversation is an API error in place of
+// the agent's answer: the host gave up, and nothing goes on until somebody writes. Not
+// when the request itself was refused, as for a full window: writing again changes nothing.
+func cutByError(transcript string) (cut bool) {
+	_ = base.FromTheEnd(transcript, func(line []byte) bool {
+		var entry struct {
+			Type     string `json:"type"`
+			APIError bool   `json:"isApiErrorMessage"`
+			Kind     string `json:"error"`
+		}
+		if json.Unmarshal(line, &entry) != nil || entry.Type != "assistant" && entry.Type != "user" {
+			return false // what the host keeps for itself, or a line cut in two
+		}
+		cut = entry.APIError && entry.Kind != "invalid_request"
+		return true
+	})
+	return cut
+}
+
 func tailOf(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -329,11 +300,27 @@ func tailOf(path string) ([]byte, error) {
 // nameOf is the newest name a conversation had: the user's own, or the one the
 // app gave it.
 func nameOf(transcript string) string {
+	// Claude Code writes the user's name again and again: its end is enough, and a
+	// conversation can take tens of MB.
+	if tail, err := tailOf(transcript); err == nil {
+		if name := lastField(tail, "customTitle"); name != "" {
+			return name
+		}
+	}
 	content, _ := os.ReadFile(transcript)
 	if name := lastField(content, "customTitle"); name != "" {
 		return name
 	}
 	return lastField(content, "aiTitle")
+}
+
+// nameLine shows that name as the text of somebody, or "" when there is none.
+func nameLine(transcript string) string {
+	name := nameOf(transcript)
+	if name == "" {
+		return ""
+	}
+	return strings.TrimSuffix(base.Quoted("its name: "+name), "\n")
 }
 
 var (

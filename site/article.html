@@ -1,22 +1,25 @@
 <!doctype html>
-<!-- Template of an article page. The words come from site/articles/<slug>.md:
-     build with python3 site/build.py <out dir>. -->
-<html lang="en">
+<!-- Template of an article in every language. The words come from site/articles/<slug>.md and
+     site/articles/<lang>/<slug>.md: build with python3 site/build.py <out dir>. -->
+<html lang="{{LANG}}">
 <head>
 {{HEAD}}
 </head>
 <body>
 {{NAV}}
-<main>
+<main id="content">
+{{CRUMBS}}
 <article>
 <h1>{{TITLE}}</h1>
 <p class="desc">{{DESCRIPTION}}</p>
-<p class="meta">Published <time datetime="{{PUBLISHED}}">{{PUBLISHED}}</time> · updated <time datetime="{{UPDATED}}">{{UPDATED}}</time></p>
+<p class="meta">{{DATES}}</p>
 {{BODY}}
 </article>
-<nav class="related" aria-label="More guides">
-<h2>More guides</h2>
+{{ABOUT}}
+<nav class="related" aria-labelledby="related">
+<h2 id="related">{{T_RELATED}}</h2>
 <ul class="articles">{{RELATED}}</ul>
+<p><a class="more" href="../">{{T_ALL_ARTICLES}}</a></p>
 </nav>
 </main>
 {{FOOT}}

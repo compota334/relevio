@@ -18,7 +18,13 @@ needs nothing. For each one still running:
 2. Check it yourself, do not take its word: in its own folder,
    `git status --short` prints nothing and no commit is left unpushed; in yours,
    the files it named are there.
-3. Stop it.
+3. Stop it. If its folder is a worktree made for it and its work is already in your
+   branch, remove the folder: `git worktree remove <folder>`, never with `--force`.
+   If git refuses, leave it, and name it in the handoff.
+
+If other sessions that you lead go on working, keep the clock that watches them:
+it stops in "Passing the control", below, and not before (if you work alone,
+where `relevio-alone.sh close` says or, with nobody to pass to, before its `end`).
 
 Then stop this session's own timers (wake-ups, loops, scheduled prompts) and
 background tasks (scripts, servers, watchers), except a job the user wants left
@@ -204,10 +210,12 @@ inexperienced user):
 3. The dated name says that a session is CLOSED, so it comes last: only when
    nothing of this session is running and no question of it waits for an answer
    here (one written under pending in the handoff does not count).
-   Until then it keeps the name it has. If it started other sessions that go on
-   working, detach them first if your host has a tool for that: until then they
-   keep waking this one, and archiving it can take them along. If there is no
-   such tool, tell the user which ones are still tied to it.
+   Check it, in a command of its own: `bash "$S/relevio-header.sh" --closed <session-id>`
+   names the processes still running, also the ones your agents started. Until
+   it finds none but what the handoff names, it keeps the name it has. If it
+   started other sessions that go on working, do "Passing the control", below,
+   first: until then they keep waking this one, and archiving it can take them
+   along.
 4. If you are working alone (relevio said the user is away), nobody would copy
    anything: run `bash "$S/relevio-alone.sh" close`, follow it, and skip the rest.
    Otherwise, close with TWO commands, and put EACH in its own fenced code block so the
@@ -256,6 +264,51 @@ name from the header as the second argument; avoid apostrophes in it):
    the same id relevio gave you at session start, which `relevio-header.sh`
    records in the `Resume:` line (`claude --resume` does not apply on ZCode:
    the conversation reopens from ZCode's task list).
+
+## Passing the control
+
+Only with the user there (if you work alone, 'relevio-alone.sh close' says how), and
+when this session leads others that go on working, or the user wants a new one to
+lead. Do it yourself, in this order: nothing is left without somebody in
+charge, and the user has nothing to chase.
+
+1. In the handoff, under "Pending", name each session that goes on: its title,
+   its id (the one that your host's tool for messages takes, which may not be the
+   one of `Resume`), its branch, what it is doing and what it will deliver. Push it.
+2. Open the new one, in the user's list, never as a subagent, with the kickoff
+   command, the branch and the handoff. If the user prefers to open it, or your
+   host cannot, give them that first message, and find it in the list yourself. Name
+   it for what it leads, in their language, if your host lets you, so that nobody
+   writes to another `/kickoff`. The dated name is only for the close.
+   Write to it: it takes the control, and it answers when it has it. Give it your
+   own id as that tool takes it too, and never one made from the id of `Resume`.
+3. Until it answers, keep your clock and your name. Nobody else is looking. If it
+   has not answered when the clock wakes you, look at it, and tell the user what
+   it waits for.
+4. Then, for each session that goes on: tell it that it reports to the new one,
+   by its id, each time it ends or needs something, since the host will not tell
+   the new one by itself, and that it writes no more here: each message spends the
+   window that this session keeps free to answer the user. Then detach it from this one. If that is refused, ask
+   it to detach itself. Detach the new one too, and tell it that the others know.
+5. Look at the list. If one is still under this one, tell the user which, and not
+   to archive this session yet: it could take that one along. Then stop your clock
+   and go on with the close. Do not give the user the `/kickoff` block: name the
+   session that leads now, or there would be two.
+
+**If you are one of those that report to another**, and your work goes on in a new
+session: tell the one that leads which one replaces you, and tell the new one who
+leads, both by their id. Otherwise it goes on writing to you.
+
+The new one cannot put them under itself: only the user can, in the list, and it
+changes only how it looks.
+
+## After the close
+
+A closed session still answers. When the user writes here again, even months
+later, to ask why something was done, tell them: the part of the window left free
+is for that. If what wakes you is not the user (a message from another agent, a
+clock, a task that ended), start no work: say in one line that this session is
+closed and which handoff goes on.
 
 After this close-out, if the user asks you to write or edit MORE code in this
 same session: do NOT code in place. If you detached in step 2 you are on a

@@ -12,21 +12,32 @@
 # leftovers so you are not left running two copies of the rules.
 set -euo pipefail
 
-VERSION="0.33.0"
+# The file that this is, or nothing when it comes through a pipe. Inside a function bash
+# gives a name there in both cases, and the folder of that name would be the project's.
+SELF="${BASH_SOURCE[0]:-}"
+# Read whole before anything runs: through a pipe, a download that is cut would run half.
+main() {
+# A project can name a program of its own there, and git would run it.
+git() { command git -c core.fsmonitor=false "$@"; }
+
+VERSION="0.34.0"
 REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
 TEMPLATES=(context-warn.sh session-start.sh session-end.sh turn-end.sh handoff.md kickoff.md revisit.md)
 # Since v0.22 the library index is generated rather than hand-edited, so the
 # commands need the generator next to them. These live in scripts/, not
 # templates/: both install channels ship the same copy.
-SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-alone.sh relevio-state.sh relevio-welcome.sh relevio-panel.sh relevio-archive.sh)
+SCRIPTS=(relevio.sh relevio-checksums.txt relevio-index.sh relevio-trace.sh relevio-open.sh relevio-recap.sh relevio-areas.sh relevio-header.sh relevio-migrate.sh relevio-alone.sh relevio-state.sh relevio-welcome.sh relevio-settings.sh relevio-panel.sh relevio-archive.sh)
 # What earlier versions installed there and this one does not have.
 OLD_SCRIPTS=(relevio-handoffs-lib.sh relevio-archive-remote.sh relevio-archive-stamps.sh relevio-ots-helper.py)
-STAMPED=(context-warn.sh session-start.sh session-end.sh turn-end.sh)
-# Legacy markers: only ever used to REMOVE the pre-v0.18 block from CLAUDE.md.
-MARK_START="<!-- relevio:start -->"
-MARK_END="<!-- relevio:end -->"
+HOOKS=("PostToolUse context-warn.sh" "SessionStart session-start.sh" "SessionEnd session-end.sh" "Stop turn-end.sh")
+STAMPED=("${HOOKS[@]#* }")
+# Legacy markers, as grep -E reads them: only ever used to REMOVE the pre-v0.18 block from CLAUDE.md.
+MARK_START="[[:space:]]*<!-- (relevio|claude-baton):start -->[[:space:]]*"
+MARK_END="[[:space:]]*<!-- (relevio|claude-baton):end -->[[:space:]]*"
+# What is written; GI_MARK is what is looked for.
 GI_START="# >>> relevio private mode >>>"
 GI_END="# <<< relevio private mode <<<"
+GI_MARK="# >>> (relevio|claude-baton) private mode >>>"
 
 usage() {
   cat <<EOF
@@ -55,7 +66,8 @@ Options:
 
 WHAT BELONGS TO WHOM: the hooks in .claude/hooks/, the slash commands in
 .claude/commands/ and the scripts in .claude/scripts/ are relevio's and are
-REPLACED whole on --update, so never write your own instructions in them. CLAUDE.md is yours and relevio does not
+REPLACED whole on --update, so never write your own instructions in them. A file
+of your own with the name of one of them stops the install instead. CLAUDE.md is yours and relevio does not
 touch it.
 
 Uninstall:
@@ -78,6 +90,130 @@ done
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "  $*"; }
+# A link is usually a dotfiles manager's, and its file is not in this project; one that
+# leads to a pipe would never finish reading.
+not_ordinary() { [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; }
+# The same function is in install.sh and uninstall.sh, which are downloaded alone. Every
+# version ever released opens its files with one of these lines.
+carries_relevio() {
+  case "$1" in
+    *.md) LC_ALL=C grep -qE '^(This command runs when the USER asks for it, or when a relevio message told|Write a handoff for the next agent, following the (relevio handoff|"Sessions and handoffs")|Open this session following the (relevio cycle|"Sessions and handoffs" convention)|Find an old session in the library and give back the exact command to reopen)' "$1" ;;
+    *) LC_ALL=C grep -qE '^(# relevio( v|: | archive: )|# claude-baton: |"""relevio: |[0-9a-f]{64}  relevio-)' <<<"$(head -n 3 "$1" | LC_ALL=C tr -d '\000')" ;;
+  esac
+}
+# Without the \r that a Windows checkout adds.
+sum_of() {
+  local sum; sum="$(LC_ALL=C tr -d '\r' < "$1" | if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi)" || return 1
+  echo "${sum%% *}"
+}
+# The numbers of the lines that are exactly $2, whatever their line ending. Files of the
+# user are cut and joined with head and tail, which keep every byte on every system.
+lines_of() { LC_ALL=C tr -d '\r\000' < "$1" | LC_ALL=C grep -nxE -- "$2" | cut -d: -f1 || true; }
+# A repository can commit a folder that is a link, and then its files are somewhere else.
+behind_link() {
+  local dir="$1"
+  while case "$dir" in */*) ;; *) return 1 ;; esac; do
+    dir="${dir%/*}"; [ ! -L "$dir" ] || return 0
+  done
+}
+# One rule for every file that is about to be written: it is an ordinary one, in its own
+# place, that can be written. What is not goes to BLOCKED, which stops everything while
+# nothing has changed yet.
+BLOCKED=""
+must_write() {
+  local dir="$1" why=""
+  while [ ! -e "$dir" ] || [ "$dir" = "$1" ]; do
+    case "$dir" in */*) dir="${dir%/*}" ;; *) dir=.; break ;; esac
+  done
+  if not_ordinary "$1"; then why="it is a link, or not an ordinary file"
+  elif behind_link "$1"; then why="one of its folders is a link"
+  elif [ -e "$1" ] && [ ! -w "$1" ]; then why="it is read-only"
+  elif [ ! -w "$dir" ]; then why="its folder is read-only"; fi
+  [ -z "$why" ] || BLOCKED="$BLOCKED
+         $1 ($why)"
+}
+# jq with its text as it is written. Git Bash on Windows takes what looks like a path in an
+# argument, as the /.claude/hooks/ of a hook's command, for one of its own, and puts
+# "C:/Program Files/Git" before it. The file comes by the input: its name is not translated then.
+jq_text() { MSYS2_ARG_CONV_EXCL='*' jq "$@"; }
+# One JSON object and nothing else: with a comment in it, jq cannot read the file.
+json_object() { [ -f "$1" ] && jq -es 'length == 1 and (.[0] | type == "object")' "$1" >/dev/null 2>&1; }
+# Puts the content of $2 in $1, whole or not at all. A file that was there keeps its mode.
+replace_file() {
+  local beside; beside="$(mktemp "$1.relevio-tmp-XXXXXX")" && { if [ -e "$1" ]; then cp -p "$1" "$beside"; else chmod 644 "$beside"; fi; } \
+    && cat "$2" > "$beside" && mv -f "$beside" "$1" || { rm -f "$beside"; fail "could not write $1"; }
+  rm -f "$2"
+}
+# Takes the lines $2 to $3 out of a file, and leaves every other byte.
+drop_lines() {
+  local new; new="$(mktemp)"
+  { [ "$2" -eq 1 ] || head -n "$(($2 - 1))" "$1"; tail -n "+$(($3 + 1))" "$1"; } > "$new"
+  replace_file "$1" "$new"
+}
+# A kill can leave the copies that are written beside a file before they take its place.
+drop_leftovers() {
+  local f
+  for f in .claude/*.relevio-tmp-?????? .gitignore.relevio-tmp-?????? CLAUDE.md.relevio-tmp-?????? \
+           .claude/hooks/*.relevio-tmp-?????? .claude/commands/*.relevio-tmp-?????? .claude/scripts/*.relevio-tmp-??????; do
+    if [ -f "$f" ] && [ ! -L "$f" ]; then rm -f "$f"; fi
+  done
+}
+# Before something that may have the user's words in it goes: a copy where git does not see it.
+save_copy() {
+  local dir copy; dir="$(git rev-parse --git-common-dir 2>/dev/null)" || dir=.
+  copy="$(mktemp "$dir/$1.before-relevio.XXXXXX")" && cp "$1" "$copy" || fail "could not save a copy of $1, so it was left as it is"
+  info "saved: $copy ($1 as it was, in case you had written something in it)"
+}
+# ours: a command that is only a hook of relevio, in the ways that people write it. names:
+# one that runs it in any other way (up to 0.33, on Windows, a folder of Git's went in the
+# middle, and the hook never ran: that one is relevio's too), which only its author can take apart. One of somebody
+# else's can have the same file name in another folder.
+HOOK_JQ='def file($script): "\\.claude/hooks/" + ($script | gsub("\\."; "\\."));
+  def text: .command // "" | tostring;
+  def ours($script): text | test("^((ba)?sh )?\"?(\\$\\{?CLAUDE_PROJECT_DIR\\}?\"?([A-Za-z]:/[^\"]*)?/|\\./)?" + file($script) + "\"?$");
+  def names($script): text | test("CLAUDE_PROJECT_DIR[^/]*/" + file($script) + "($|[^A-Za-z0-9._-])")
+    or contains($ENV.PWD + "/.claude/hooks/" + $script) or test("(^|[ \"\u0027])(\\./)?" + file($script) + "($|[^A-Za-z0-9._-])");'
+# A settings file with nothing in it is what Claude Code takes for no settings.
+blank() { [ -f "$1" ] && ! grep -q '[^[:space:]]' "$1"; }
+# What --private hides is also in the clone's own list, which counts on every branch: one
+# without these lines in its .gitignore would show private handoffs. From the top folder.
+EXCLUDE="$(git rev-parse --git-path info/exclude 2>/dev/null || true)"
+# It is in git's own folder, which no repository can commit, and its path can be a whole one:
+# the folders above it are the user's, and may well be links.
+must_write_exclude() {
+  if not_ordinary "$EXCLUDE" || { [ -e "$EXCLUDE" ] && [ ! -w "$EXCLUDE" ]; }; then BLOCKED="$BLOCKED
+         $EXCLUDE (it is a link, or not an ordinary file, or it is read-only)"; fi
+}
+excluded() { # usage: excluded <folder>: its line
+  printf '/%s%s\n' "$(git rev-parse --show-prefix 2>/dev/null | sed 's/[][\\*?]/\\&/g')" "$1"
+}
+# The block that v0.17 and older (v0.3 and older under another name) kept in CLAUDE.md:
+# its first and last line in FROM and TO, or FROM empty. Without one whole pair of markers
+# nobody can tell where it ends, and a guess would delete the user's text.
+find_old_block() {
+  FROM="" TO=""
+  [ -f CLAUDE.md ] || return 0
+  FROM="$(lines_of CLAUDE.md "$MARK_START")"; TO="$(lines_of CLAUDE.md "$MARK_END")"
+  [ -n "$FROM" ] || return 0
+  case "$FROM:$TO" in
+    *[!0-9:]*|*:) ;;
+    *) [ "$FROM" -ge "$TO" ] || return 0 ;;
+  esac
+  fail "CLAUDE.md has relevio's old block, without one start marker and then one end marker, so
+       relevio cannot tell where the block ends and your text begins. Nothing was changed.
+       Take the block out by hand (from <!-- relevio:start --> to <!-- relevio:end -->, which
+       may be missing), then run this again."
+}
+# Cuts it, and deletes the file when that leaves nothing that somebody wrote.
+cut_old_block() {
+  save_copy CLAUDE.md
+  drop_lines CLAUDE.md "$FROM" "$TO"
+  if [ -n "$(LC_ALL=C tr -d '\r' < CLAUDE.md | LC_ALL=C grep -av '^[[:space:]]*$' | LC_ALL=C grep -avx '# Instructions for agents' || true)" ]; then
+    info "updated: CLAUDE.md (relevio's old block removed; everything you wrote is untouched)"
+  else
+    rm CLAUDE.md; info "removed: CLAUDE.md (it held nothing but relevio's old block)"
+  fi
+}
 
 echo "relevio v${VERSION} installer"
 echo "Target project: $(pwd)"
@@ -100,7 +236,7 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "this directory is n
 # A CLAUDE.md that names relevio, or a project where relevio is already
 # installed, is describing relevio's own cycle, not a second one: blocking it
 # would block every update of a project that writes about relevio.
-if [ "$FORCE" -ne 1 ] && [ -f CLAUDE.md ] && ! grep -qF "$MARK_START" CLAUDE.md \
+if [ "$FORCE" -ne 1 ] && [ -f CLAUDE.md ] && [ -z "$(lines_of CLAUDE.md "$MARK_START")" ] \
    && ! grep -qi 'relevio' CLAUDE.md && ! grep -qs '^# relevio v' .claude/hooks/session-start.sh \
    && grep -qEi 'docs/handoff|/kickoff|/handoff' CLAUDE.md; then
   fail "CLAUDE.md already describes a session/handoff methodology of its own.
@@ -128,7 +264,7 @@ if [ "$FORCE" -ne 1 ] && [ -f CLAUDE.md ] && ! grep -qF "$MARK_START" CLAUDE.md 
 fi
 
 # --- Locate templates: local clone, or fetch from GitHub --------------------
-SRC="${BASH_SOURCE[0]:-}"
+SRC="$SELF"
 if [ -n "$SRC" ] && [ -f "$(dirname "$SRC")/templates/context-warn.sh" ]; then
   TPL="$(cd "$(dirname "$SRC")/templates" && pwd)"
   [ "$(dirname "$TPL")" = "$(pwd)" ] && fail "you are running the installer inside the relevio repo itself.
@@ -188,46 +324,100 @@ if [ -f "$(dirname "$TPL")/VERSION" ]; then
 fi
 echo
 
-# --- Helper: copy a template, refusing to clobber local edits ---------------
+# --- What is already there, looked at whole before the first change ---------
+INSTALLED=.claude/scripts/relevio-installed.txt   # what the uninstaller deletes by
+each_file() { # usage: each_file <function>, called with the source, the destination and the mode
+  local f
+  for f in "${STAMPED[@]}"; do "$1" "$TPL/$f" ".claude/hooks/$f" 755; done
+  for f in handoff.md kickoff.md revisit.md; do "$1" "$TPL/$f" ".claude/commands/$f" 644; done
+  for f in "${SCRIPTS[@]}"; do
+    if [ "$f" = relevio-checksums.txt ]; then "$1" "$SCR/$f" ".claude/scripts/$f" 644
+    else "$1" "$SCR/$f" ".claude/scripts/$f" 755; fi
+  done
+}
+FOREIGN="" OLDER=""
+look_at() {
+  if [ -f "$2" ] && [ ! -L "$2" ]; then
+    if cmp -s "$1" "$2"; then return 0
+    elif carries_relevio "$2"; then OLDER="$OLDER
+         $2"
+    else FOREIGN="$FOREIGN
+         $2"; fi
+  fi
+  must_write "$2"
+}
+each_file look_at
+must_write "$INSTALLED"
+if [ -f "$INSTALLED" ] && ! carries_relevio "$INSTALLED"; then FOREIGN="$FOREIGN
+         $INSTALLED"; fi
+[ -z "$FOREIGN" ] || fail "relevio installs files with these names, and the ones here are not relevio's:$FOREIGN
+       Nothing was installed or changed. Rename or move them (and the lines of
+       .claude/settings.json that name them), then run this again. No option
+       overwrites them."
+[ -z "$OLDER" ] || [ "$UPDATE" -eq 1 ] || fail "these files of relevio are already here, and differ from this version's:$OLDER
+       Nothing was installed or changed. Re-run with --update to refresh them
+       (any edits you made to THESE files will be lost; your CLAUDE.md is not
+       affected)."
+sum_of "$TPL/handoff.md" >/dev/null 2>&1 || fail "sha256sum or shasum is needed. Nothing was installed."
+for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes docs/handoff/.gitkeep; do must_write "$f"; done
+[ "$PRIVATE" -eq 0 ] || { must_write .gitignore; must_write_exclude; }
+for f in "${OLD_SCRIPTS[@]}"; do [ ! -e ".claude/scripts/$f" ] || must_write ".claude/scripts/$f"; done
+FROM=""; [ "$UPDATE" -eq 0 ] || find_old_block
+[ -z "$FROM" ] || must_write CLAUDE.md
+old_methodology() { [ -f relevio.md ] && grep -qF 'Session methodology (relevio v' relevio.md; }
+if [ "$UPDATE" -eq 1 ] && old_methodology; then must_write relevio.md; fi
+SETTINGS=".claude/settings.json"
+registered() { # also in the file that is only this person's
+  local f
+  for f in "$SETTINGS" .claude/settings.local.json; do
+    if [ -f "$f" ] && jq_text -e --arg ev "$1" --arg script "$2" "$HOOK_JQ"' any(.hooks[$ev][]?.hooks[]?; names($script))' < "$f" >/dev/null 2>&1; then return 0; fi
+  done
+  return 1
+}
+if [ ! -f "$SETTINGS" ] || [ -L "$SETTINGS" ] || blank "$SETTINGS"; then must_write "$SETTINGS"
+else
+  json_object "$SETTINGS" || fail "$SETTINGS exists but is not valid JSON (a comment in it is enough). Nothing was
+       installed or changed. Fix it, then re-run."
+  jq -e '.hooks | . == null or (type == "object" and all(.[]; . == null or type == "array"))' "$SETTINGS" >/dev/null \
+    || fail "the hooks in $SETTINGS do not have the shape that Claude Code reads. Nothing was
+       installed or changed. Fix them, then re-run."
+  for h in "${HOOKS[@]}"; do registered "${h% *}" "${h#* }" || { must_write "$SETTINGS"; break; }; done
+fi
+[ -z "$BLOCKED" ] || fail "relevio would have to write these files, and it neither follows a link nor replaces it:$BLOCKED
+       Nothing was installed or changed. Put an ordinary file that can be written in
+       each place, then run this again."
+
 install_file() {
   local src="$1" dest="$2" mode="$3"
   if [ -f "$dest" ] && cmp -s "$src" "$dest"; then
     info "unchanged: $dest"
     return 0
   fi
-  if [ -f "$dest" ] && [ "$UPDATE" -ne 1 ]; then
-    fail "$dest already exists and differs from the template.
-       Re-run with --update to refresh it to this version (any local edits you
-       made to THIS file will be lost; your CLAUDE.md is not affected)."
-  fi
-  cp "$src" "$dest"
-  chmod "$mode" "$dest"
+  # Whole or not at all: half a file would not be known as relevio's.
+  local beside; beside="$(mktemp "$dest.relevio-tmp-XXXXXX")" && cp "$src" "$beside" && chmod "$mode" "$beside" && mv -f "$beside" "$dest" \
+    || { rm -f "$beside"; fail "could not write $dest. Run this again once it can be written."; }
   info "installed: $dest"
 }
 
 # --- 1. The hooks and slash commands ----------------------------------------
-mkdir -p .claude/hooks .claude/commands
-install_file "$TPL/context-warn.sh" .claude/hooks/context-warn.sh 755
-install_file "$TPL/session-start.sh" .claude/hooks/session-start.sh 755
-install_file "$TPL/session-end.sh" .claude/hooks/session-end.sh 755
-install_file "$TPL/turn-end.sh" .claude/hooks/turn-end.sh 755
-install_file "$TPL/handoff.md" .claude/commands/handoff.md 644
-install_file "$TPL/kickoff.md" .claude/commands/kickoff.md 644
-install_file "$TPL/revisit.md" .claude/commands/revisit.md 644
-mkdir -p .claude/scripts
-for f in "${SCRIPTS[@]}"; do
-  mode=755; [ "$f" != relevio-checksums.txt ] || mode=644
-  install_file "$SCR/$f" ".claude/scripts/$f" "$mode"
-done
+mkdir -p .claude/hooks .claude/commands .claude/scripts
+drop_leftovers
+# Written first: whatever a cut leaves half done can still be uninstalled.
+record() { echo "$(sum_of "$1")  $2"; }
+list="$(mktemp)"
+{ echo "# relevio: what it installed here. The uninstaller deletes only what still has this content."
+  each_file record; } > "$list"
+replace_file "$INSTALLED" "$list"
+each_file install_file
 for f in "${OLD_SCRIPTS[@]}"; do
-  [ -f ".claude/scripts/$f" ] || continue
+  [ -f ".claude/scripts/$f" ] && [ ! -L ".claude/scripts/$f" ] && carries_relevio ".claude/scripts/$f" || continue
   rm ".claude/scripts/$f"
   info "removed: .claude/scripts/$f (the relevio program does its work now)"
 done
 # Git for Windows often rewrites line endings on checkout, and bash cannot run the
 # result: a teammate who cloned the project there would have relevio off in
 # silence. Lines are added, never replaced: the file may be the user's.
-for rule in "hooks/.gitattributes context-warn.sh session-start.sh session-end.sh turn-end.sh" "scripts/.gitattributes relevio*"; do
+for rule in "hooks/.gitattributes ${STAMPED[*]}" "scripts/.gitattributes relevio*"; do
   attributes=".claude/${rule%% *}"
   set -f; for f in ${rule#* }; do
     grep -qxF "$f text eol=lf" "$attributes" 2>/dev/null && continue
@@ -244,76 +434,32 @@ done
 # (without it the agent never learns the cycle exists); SessionEnd/
 # session-end.sh archives each session as it closes, once the archive is set up;
 # Stop/turn-end.sh keeps a session that works alone from going quiet.
-SETTINGS=".claude/settings.json"
 register_hook() {
   local event="$1" script="$2"
   local entry
-  entry=$(jq -nc --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$script" \
-    '{"matcher":"*","hooks":[{"type":"command","command":$cmd}]}')
-  if [ ! -f "$SETTINGS" ]; then
-    jq -n --arg ev "$event" --argjson e "$entry" '{"hooks":{($ev):[$e]}}' > "$SETTINGS"
-    info "installed: $SETTINGS ($event registered)"
-    return 0
-  fi
-  jq -e . "$SETTINGS" >/dev/null 2>&1 || fail "$SETTINGS exists but is not valid JSON. Fix it, then re-run."
-  if jq -e --arg ev "$event" --arg s "$script" \
-       '.hooks[$ev][]?.hooks[]?.command // empty | select(contains($s))' \
-       "$SETTINGS" >/dev/null 2>&1; then
+  if registered "$event" "$script"; then
     info "unchanged: $SETTINGS ($event already registered)"
     return 0
   fi
+  entry=$(jq_text -nc --arg cmd "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$script" \
+    '{"matcher":"*","hooks":[{"type":"command","command":$cmd}]}')
   local tmp; tmp="$(mktemp)"
-  jq --arg ev "$event" --argjson e "$entry" \
-     '.hooks[$ev] = ((.hooks[$ev] // []) + [$e])' "$SETTINGS" > "$tmp"
-  mv "$tmp" "$SETTINGS"
-  info "updated: $SETTINGS ($event registered, existing settings preserved)"
-}
-register_hook PostToolUse context-warn.sh
-register_hook SessionStart session-start.sh
-register_hook SessionEnd session-end.sh
-register_hook Stop turn-end.sh
-
-# Claude Code runs three compaction paths on its own, all on by default:
-# autoCompactEnabled (compact when the window fills), precomputeCompactionEnabled
-# (precompute that summary in the background) and idleCompaction (compact a
-# conversation left idle for about an hour, from v2.1.290). Each destroys the
-# full, reopenable conversation relevio exists to keep, so the project turns
-# all three off. Manual /compact stays available: it is the user's own act.
-# Project scope on purpose: it is the file this installer already owns, it
-# reaches every teammate who clones the repository in team mode, and it leaves
-# the user's other projects alone. It is written whatever Claude Code version
-# is installed: older versions ignore a key they do not know, and leaving it
-# out would let a later update start compacting with no warning. An existing
-# true is switched too: installing relevio in a project IS the decision not to
-# have its conversations compacted, and the two cannot both hold. The
-# installer says so when it does it.
-ensure_compaction_off() {
-  local todo k was tmp
-  # One "key<TAB>previous value" line per key not already false: one read, then
-  # at most one write for all of them.
-  todo="$(jq -r '["autoCompactEnabled", "precomputeCompactionEnabled", "idleCompaction"][] as $k
-    | select(.[$k] != false)
-    | "\($k)\t\(if has($k) then (.[$k] | tojson) else "absent" end)"' "$SETTINGS")"
-  if [ -z "$todo" ]; then
-    info "unchanged: $SETTINGS (automatic compaction already off)"
+  if [ ! -f "$SETTINGS" ] || blank "$SETTINGS"; then
+    jq_text -n --arg ev "$event" --argjson e "$entry" '{"hooks":{($ev):[$e]}}' > "$tmp"
+    replace_file "$SETTINGS" "$tmp"
+    info "installed: $SETTINGS ($event registered)"
     return 0
   fi
-  tmp="$(mktemp)"
-  printf '%s\n' "$todo" | cut -f1 \
-    | jq -Rn --slurpfile doc "$SETTINGS" 'reduce inputs as $k ($doc[0]; .[$k] = false)' > "$tmp"
-  mv "$tmp" "$SETTINGS"
-  while IFS="$(printf '\t')" read -r k was; do
-    if [ "$was" = absent ]; then
-      info "updated: $SETTINGS ($k: false, so Claude Code does not compact this project's conversations on its own)"
-    else
-      info "updated: $SETTINGS ($k was $was, now false: relevio keeps
-        conversations whole, and compaction would summarize them away)"
-    fi
-  done <<EOF
-$todo
-EOF
+  # Nothing that runs is registered, so what is ours here is the one that never ran.
+  jq_text --arg ev "$event" --arg script "$script" --argjson e "$entry" "$HOOK_JQ"'
+     .hooks[$ev] = ([(.hooks[$ev] // [])[] | if any(.hooks[]?; ours($script)) then .hooks |= map(select(ours($script) | not)) | select(.hooks != []) else . end] + [$e])' < "$SETTINGS" > "$tmp"
+  replace_file "$SETTINGS" "$tmp"
+  info "updated: $SETTINGS ($event registered, existing settings preserved)"
 }
-ensure_compaction_off
+for h in "${HOOKS[@]}"; do register_hook "${h% *}" "${h#* }"; done
+
+# Nothing else is written there: how Claude Code deletes and summarizes
+# conversations is each person's setting, and relevio asks them in the first session.
 
 # --- 3. Migration: drop the pre-v0.18 block from CLAUDE.md ------------------
 # Up to v0.17 the methodology lived inside CLAUDE.md between markers. Leaving
@@ -321,54 +467,11 @@ ensure_compaction_off
 # frozen at whatever version it was installed at. It is removed rather than
 # refreshed, because from now on CLAUDE.md belongs to the user alone.
 #
-# Balanced markers are a precondition, not an assumption: with a missing or
-# duplicated marker there is no way to tell where the old block ends, and
-# cutting blind would swallow whatever follows. Check first and refuse.
-if [ -f CLAUDE.md ] && grep -qF "$MARK_START" CLAUDE.md; then
-  if [ "$UPDATE" -eq 1 ]; then
-    n_start=$(grep -cF "$MARK_START" CLAUDE.md || true)
-    n_end=$(grep -cF "$MARK_END" CLAUDE.md || true)
-    if [ "$n_start" -ne 1 ] || [ "$n_end" -ne 1 ]; then
-      fail "CLAUDE.md contains $n_start relevio start marker(s) and $n_end end
-       marker(s). Exactly one balanced pair is needed to know where the old
-       block ends; with anything else, cutting it could delete your text.
-       Nothing was changed in CLAUDE.md. Remove the leftover block by hand
-       (everything from $MARK_START to $MARK_END), then re-run."
-    fi
-    l_start=$(grep -nF "$MARK_START" CLAUDE.md | cut -d: -f1)
-    l_end=$(grep -nF "$MARK_END" CLAUDE.md | cut -d: -f1)
-    if [ "$l_start" -ge "$l_end" ]; then
-      fail "in CLAUDE.md the relevio end marker (line $l_end) comes before the
-       start marker (line $l_start). Nothing was changed in CLAUDE.md. Fix the
-       order by hand, then re-run."
-    fi
-    awk -v s="$MARK_START" -v e="$MARK_END" \
-      'index($0,s){skip=1} !skip{print} index($0,e){skip=0}' CLAUDE.md > CLAUDE.md.tmp
-    # If nothing but relevio's own scaffolding is left, the file IS relevio's
-    # leftover (the installer created it in the first place) and an empty
-    # "Instructions for agents" heading with no instructions under it would be
-    # a lie. Anything the user wrote survives this test and keeps the file.
-    # || true: under pipefail a grep matching no lines exits 1.
-    LEFT="$(grep -v '^[[:space:]]*$' CLAUDE.md.tmp | grep -vx '# Instructions for agents' | wc -l)" || true
-    if [ "$LEFT" -eq 0 ]; then
-      rm CLAUDE.md CLAUDE.md.tmp
-      info "removed: CLAUDE.md (it held nothing but relevio's old block; the
-        methodology now lives in relevio's hooks and slash commands, and
-        CLAUDE.md is yours to create if and when you want project instructions
-        of your own)"
-    else
-      # The cut can leave a blank line where the block used to be. It is left
-      # alone: those lines are now OUTSIDE anything relevio owns, and tidying
-      # them would mean editing the user's file for cosmetics. This cannot
-      # accumulate either, since the markers are gone after this single pass.
-      mv CLAUDE.md.tmp CLAUDE.md
-      info "updated: CLAUDE.md (relevio's old block removed; everything you
-        wrote is untouched, and relevio will not write here again)"
-    fi
-  else
-    info "NOTE: CLAUDE.md still holds relevio's pre-v0.18 block. Re-run with
+# Whether it can be cut was checked at the start.
+if [ -n "$FROM" ]; then cut_old_block
+elif [ -f CLAUDE.md ] && [ -n "$(lines_of CLAUDE.md "$MARK_START")" ]; then
+  info "NOTE: CLAUDE.md still holds relevio's pre-v0.18 block. Re-run with
         --update to remove it; until then the agent sees the rules twice."
-  fi
 fi
 
 # --- 3b. Migration: drop the v0.18-0.19 relevio.md --------------------------
@@ -380,9 +483,9 @@ fi
 # provably relevio's own file (its title line); a user file that happens to
 # share the name is left alone, loudly.
 if [ -f relevio.md ]; then
-  if grep -qF 'Session methodology (relevio v' relevio.md; then
+  if old_methodology; then
     if [ "$UPDATE" -eq 1 ]; then
-      rm relevio.md
+      save_copy relevio.md; rm relevio.md
       info "removed: relevio.md (obsolete since v0.20: the hooks now carry the
         methodology themselves, so no file at the project root is needed)"
     else
@@ -434,22 +537,61 @@ fi
 # CLAUDE.md is deliberately NOT listed: it is yours, and whether it belongs in
 # the repo is your call, not relevio's.
 if [ "$PRIVATE" -eq 1 ]; then
-  if [ -f .gitignore ] && grep -qF "$GI_START" .gitignore; then
-    info "unchanged: .gitignore (private-mode block already present)"
+  # What git does is looked at, not the marker: an uninstall leaves the marker with only
+  # docs/handoff/ in it. Only this project's own rules count, not those of the computer.
+  lacking() { # the lines that .gitignore still needs
+    local f
+    for f in hooks/session-start.sh commands/handoff.md scripts/relevio.sh settings.json; do
+      git -c core.excludesFile= check-ignore -q --no-index ".claude/$f" || { echo '.claude/'; break; }
+    done
+    git -c core.excludesFile= check-ignore -q --no-index docs/handoff/2000-01-01_x.md || echo 'docs/handoff/'
+  }
+  missing="$(lacking)"
+  if [ -z "$missing" ]; then
+    info "unchanged: .gitignore (.claude/ and docs/handoff/ are already ignored)"
   else
-    { [ -f .gitignore ] && [ -s .gitignore ] && echo; cat <<EOF
-$GI_START
-.claude/
-docs/handoff/
-$GI_END
-EOF
-    } >> .gitignore
+    at=""; [ ! -f .gitignore ] || at="$(lines_of .gitignore "$GI_MARK")"; at="${at%%[!0-9]*}"
+    # One that is in the block or after it, and does nothing because of a later rule, is not
+    # repeated. One from before the block is: the rule that undoes it can be in between.
+    if [ -n "$at" ]; then
+      missing="$(while read -r line; do tail -n "+$at" .gitignore | LC_ALL=C tr -d '\r' | grep -xF "$line" >/dev/null || echo "$line"; done <<<"$missing")"
+    fi
+    new="$(mktemp)"
+    if [ -n "$at" ]; then
+      { head -n "$at" .gitignore
+        [ -z "$(head -n "$at" .gitignore | tail -c 1)" ] || echo
+        [ -z "$missing" ] || printf '%s\n' "$missing"
+        tail -n "+$((at + 1))" .gitignore; } > "$new"
+    else
+      { [ ! -s .gitignore ] || { cat .gitignore; echo; }
+        printf '%s\n' "$GI_START" "$missing" "$GI_END"; } > "$new"
+    fi
+    replace_file .gitignore "$new"
+    [ -z "$(lacking)" ] \
+      || fail "relevio is installed, but NOT private: another line of .gitignore (one that starts
+       with !) makes git see .claude/ or docs/handoff/ again. Do not commit until you take
+       that line out. To see which one:
+         git check-ignore -v --no-index .claude/hooks/session-start.sh docs/handoff/2000-01-01_x.md"
     info "updated: .gitignore (private mode: .claude/ and docs/handoff/ ignored)"
+  fi
+  if [ -n "$EXCLUDE" ]; then
+    missing="$(for f in .claude/ docs/handoff/; do grep -qsxF "$(excluded "$f")" "$EXCLUDE" || excluded "$f"; done)"
+    if [ -n "$missing" ]; then
+      new="$(mktemp)"
+      { [ ! -s "$EXCLUDE" ] || { cat "$EXCLUDE"; [ -z "$(tail -c 1 "$EXCLUDE")" ] || echo; }
+        printf '%s\n' "$missing"; } > "$new"
+      mkdir -p "${EXCLUDE%/*}"; replace_file "$EXCLUDE" "$new"; info "updated: $EXCLUDE (the same, on every branch of this clone)"
+    fi
   fi
   TRACKED="$(git ls-files .claude docs/handoff 2>/dev/null | head -1 || true)"
   [ -n "$TRACKED" ] && info "NOTE: some of these files are already tracked by git; .gitignore does
         not untrack them. To untrack (keeping them on disk):
         git rm -r --cached .claude docs/handoff"
+fi
+
+if [ "$PRIVATE" -eq 0 ] && git check-ignore -q --no-index docs/handoff/2000-01-01_x.md 2>/dev/null; then
+  info "NOTE: git ignores docs/handoff/, so your handoffs stay on this computer and no teammate gets
+        them. If you want to share them, take its line out of .gitignore${EXCLUDE:+ and of $EXCLUDE}."
 fi
 
 # --- Done -------------------------------------------------------------------
@@ -459,6 +601,9 @@ Done. Next steps:
 
   1. Open a NEW session in this project and say hello: relevio introduces
      itself in the chat, with what is on and what to say to turn on the rest.
+     It also asks you two things about Claude Code's own settings (not deleting
+     old conversations, not summarizing long ones), and changes nothing in them
+     until you answer.
      (Its hooks load when a session starts, so an open one does not have it.)
   2. Per dev, once:
        - claude update            (old versions do not support the hooks)
@@ -486,3 +631,5 @@ Daily cycle: start every session with /kickoff, close it with /handoff when
 you decide the session ends (the context hook tells the agent when the window
 needs it). The first session has no handoff yet: just start working.
 EOF
+}
+main "$@"

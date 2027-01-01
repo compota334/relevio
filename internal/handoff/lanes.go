@@ -171,7 +171,7 @@ func (r *repo) loadUnmerged(tips []tip) error {
 	// all of them.
 	out, err := base.GitBytes(r.top, []byte(revisions), "rev-list", "--parents", "--stdin")
 	if err != nil {
-		return base.Failf("git could not compare the branches with %s: %v", r.main, err)
+		return base.Failf("git could not compare the branches with %s: %v", base.Safe(r.main), err)
 	}
 	ahead := map[string][]string{} // the parents of each commit main does not have
 	for line := range bytes.Lines(out) {
@@ -206,7 +206,7 @@ func (r *repo) loadUnmerged(tips []tip) error {
 		}
 		out, err := base.Git(r.top, "cherry", r.mainID, todo[i].id)
 		if err != nil {
-			return base.Failf("git cherry could not compare %s with %s.", base.Safe(todo[i].name), r.main)
+			return base.Failf("git cherry could not compare %s with %s.", base.Safe(todo[i].name), base.Safe(r.main))
 		}
 		missing[i] = nil
 		for line := range strings.Lines(out) {
@@ -271,7 +271,7 @@ func (r *repo) filesChanged(tips []tip) (map[string]string, error) {
 	}
 	out, err := logOf(r.top, ids, "--no-merges", "--format=%x00%H", "--name-only", "--no-renames", "--no-color", "--ignore-submodules=none")
 	if err != nil {
-		return nil, base.Failf("git could not read the commits that are not on %s: %v", r.main, err)
+		return nil, base.Failf("git could not read the commits that are not on %s: %v", base.Safe(r.main), err)
 	}
 	files := map[string]string{}
 	for _, commit := range strings.Split(string(out), "\x00")[1:] {
@@ -304,12 +304,14 @@ func (r *repo) board(cat *catalog) ([]boardRow, error) {
 			continue
 		}
 		row := boardRow{branch: name, devs: cat.devs(name), ahead: len(l.unmerged)}
+		if last, found := cat.last(name); found {
+			row.date, row.file = last.date, strings.TrimPrefix(last.path, folder+"/")
+		}
 		var areas []string
 		for _, rec := range cat.records {
 			if rec.branch != name {
 				continue
 			}
-			row.date, row.file = rec.date, strings.TrimPrefix(rec.path, folder+"/")
 			if rec.areas == "none" {
 				continue
 			}

@@ -66,7 +66,7 @@ var inSpanish = map[string]string{
 	"on, %d Claude Code conversations, only on this computer. Say \"keep a copy elsewhere\"":       "prendida, %d conversaciones de Claude Code, solo en esta computadora. Decí \"guardá una copia afuera\"",
 	"turned off. Say \"turn the encrypted copy back on\"":                                          "apagada. Decí \"volvé a prender la copia cifrada\"",
 	"off: nothing is encrypted yet. Say \"set up the encrypted copy\"":                             "apagada: todavía no hay nada cifrado. Decí \"configurá la copia cifrada\"",
-	"on for every session of this project":                                                         "prendido para todas las sesiones de este proyecto",
+	"on for every session of this project, 12 hours each time":                                     "prendido para todas las sesiones de este proyecto, 12 horas cada vez",
 	"when you leave, say \"I'm leaving, go on alone\"":                                             "cuando te vayas, decí \"me voy, seguí solo\"",
 	"%s could not be read": "%s no se pudo leer", "on, in %s": "prendido, en %s",
 	"for several agents in one project. Say \"turn on team mode\"": "para varios agentes en un proyecto. Decí \"prendé el modo equipo\"",

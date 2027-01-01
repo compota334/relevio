@@ -98,7 +98,7 @@ More on the cleanup itself: [Claude Code deletes conversations after 30 days: th
 
 Disclosure: I built [relevio](https://compota334.github.io/relevio/), a free, MIT-licensed Claude Code plugin, after losing conversations this way. For this problem it does two things.
 
-It sets `cleanupPeriodDays` to 36500 in your user settings and tells you what the value was before.
+If you say yes, it sets `cleanupPeriodDays` to 36500 in your user settings, and it can put back the value from before.
 
 It also offers an optional encrypted archive of every conversation in `~/.relevio/`, outside `~/.claude`, encrypted with [age](https://age-encryption.org). Each session is archived when it ends, and each session start sweeps for any that were missed. `restore <id>` checks every file before moving anything, follows the rules in the list above, and prints the `cd ... && claude --resume <id>` line to run ([how the archive works](https://github.com/compota334/relevio/blob/main/docs/archive.md)).
 

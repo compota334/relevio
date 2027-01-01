@@ -149,7 +149,7 @@ func (a *archive) cmdStatus([]string) error {
 // cleanupPeriod is how long Claude Code keeps conversations, as its settings say.
 func cleanupPeriod(file string) string {
 	const unset = "unset (30 days)"
-	content, err := os.ReadFile(file)
+	content, err := base.ReadSettings(file, true)
 	if os.IsNotExist(err) {
 		return unset
 	}

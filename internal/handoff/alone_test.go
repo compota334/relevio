@@ -3,12 +3,16 @@ package handoff
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/compota334/relevio/internal/alone"
 )
 
 // A session ends only when the next one would find all of its work. Each case here is
@@ -148,9 +152,31 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	end("no handoff of its own", "names this session")
 	end("which nothing excuses", "cannot be skipped", "--as-is")
 
+	// Private handoffs are never committed, and are put away all the same.
+	on()
+	if err := os.WriteFile(".gitignore", []byte("docs/handoff/*_private.md\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".gitignore")
+	git("commit", "-qm", "private")
+	end("private, and not written", "names this session", "--as-is")
+	put("docs/handoff/2027-01-02_private.md", "Resume: claude --resume s-1\n")
+	later := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes("docs/handoff/2027-01-02_private.md", later, later); err != nil {
+		t.Fatal(err)
+	}
+	end("private, and written", ended)
+	if err := os.RemoveAll("docs/handoff"); err != nil {
+		t.Fatal(err)
+	}
+	git("reset", "-q", "--hard", "HEAD~1")
+
 	// The mode of a session with no start record can still be turned off.
 	git("config", "relevio.alone", "true")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-9")
+	if s, err := alone.Start(".", "s-9"); err != nil || s.Mode != alone.On {
+		t.Fatalf("%s %v", s.Mode, err)
+	}
 	if got := run("off"); !strings.Contains(got, "OFF for this session") {
 		t.Errorf("it cannot be turned off: %q", got)
 	}
@@ -171,4 +197,72 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	if got := run("end", "--as-is", "--other"); !strings.Contains(got, "usage:") {
 		t.Errorf("an unknown option was taken: %q", got)
 	}
+}
+
+// The user's own way in from a terminal, where there is no session.
+func TestStopAndStatusFromATerminal(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "cfg"))
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	project := filepath.Join(dir, "project")
+	if out, err := exec.Command("git", "init", "-q", project).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	t.Chdir(project)
+	run := func(session, want string, args ...string) {
+		t.Helper()
+		t.Setenv("CLAUDE_CODE_SESSION_ID", session)
+		var b bytes.Buffer
+		out := bufio.NewWriter(&b)
+		err := runAlone(out, args)
+		out.Flush()
+		got := b.String()
+		if err != nil {
+			got += "REFUSED " + err.Error()
+		}
+		if !strings.Contains(got, want) {
+			t.Errorf("%v: got %q, want %q", args, got, want)
+		}
+	}
+	for file, text := range map[string]string{
+		".git/relevio/sessions/s-1": "1700000000\n", ".git/relevio/sessions/s-2": fmt.Sprintln(time.Now().Unix() + 2),
+		filepath.Join(dir, "cfg/sessions", strconv.Itoa(os.Getpid())+".json"): `{"sessionId":"s-1"}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := time.Now().Add(3 * time.Hour).Format("Mon 2 Jan 15:")
+	run("", "no open session of this project works alone", "status")
+	run("s-1", "until "+at, "on", "--for", "3h")
+	run("s-1", "until "+at, "status")
+	run("s-2", "only they can make it longer", "on", "--for", "9h")
+	run("s-2", "usage:", "on", "--for")
+	run("", "s-1, open for", "status")
+	run("", "until "+at, "status")
+	// The user comes back in another one, and hears that this one goes on without them.
+	run("s-2", "STILL WORKING ALONE, in this project, as if the user were away:\n  s-1, open for", "off")
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "are working alone:\n  s-1, open for") {
+		t.Errorf("who opens the project is not told: %s", got)
+	}
+	run("", "takes no session id", "stop", "s-1")
+	run("", "worked alone: 1.", "stop")
+	run("", "no open session of this project works alone", "status")
+	run("s-1", "STOPPED, from a terminal", "status")
+	run("s-1", "not working alone", "close")
+	run("s-1", "the user stopped", "on")
+	run("s-1", "OFF for this session", "off")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-1")
+	if got := output(runOpen, "--offline"); strings.Contains(got, "working alone") {
+		t.Errorf("nobody works alone: %s", got)
+	}
+	run("s-1", "ON for this session", "on")
+	// What the next session has to be told to find the work, and who lets go of whom.
+	for _, want := range []string{"the branch to switch to and the full path of the handoff", "detaches itself from it", "git switch --detach", "detach it from this session", "it has to be this same one"} {
+		run("s-1", want, "close")
+	}
+	run("s-2", "detach it from this session if the host has a tool for that, and then end", "on")
 }

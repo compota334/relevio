@@ -1,5 +1,11 @@
 Lo mismo que news.md, en el mismo orden, para el panel. Una prueba compara las entradas.
 
+## 0.34.0
+- new: relevio pregunta antes de cambiar los ajustes de Claude Code, recuerda tu respuesta y vuelve a poner lo que había si cambiás de idea o lo desinstalás. Decí "¿qué es relevio?".
+- new: Un agente puede pasarle el mando de los otros a uno nuevo, por sí solo. Decí "pasale el mando a una sesión nueva".
+- new: Un agente que pedís se abre como una sesión en tu lista, donde lo podés ver y detener, y no escondido en el chat.
+- new: Al abrir una sesión, relevio nombra las otras del proyecto que están abiertas, y las que perdieron la conexión.
+
 ## 0.33.0
 - new: relevio se presenta en el chat y, después de una actualización, dice qué cambió. Preguntá "¿qué es relevio?" cuando quieras.
 - new: Modo equipo, para varios agentes en un proyecto: un archivo dice en qué está, quién lo lleva y qué te espera a vos, y relevio lo comprueba. Decí "prendé el modo equipo".

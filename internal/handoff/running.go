@@ -1,9 +1,10 @@
 package handoff
 
 import (
+	"bufio"
 	"fmt"
 	"os"
-	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -33,6 +34,11 @@ func runningLines(keep func(base.Launched) bool) []string {
 	return lines
 }
 
+// runningOf is what one session left running.
+func runningOf(id string) []string {
+	return runningLines(func(p base.Launched) bool { return p.Session == id })
+}
+
 func age(d time.Duration) string {
 	switch {
 	case d < time.Minute:
@@ -48,25 +54,61 @@ func age(d time.Duration) string {
 // warnRunning tells the session that is closing what it is about to leave behind.
 // It does not stop the header: the user may want one of them running.
 func warnRunning(id string) {
-	lines := runningLines(func(p base.Launched) bool { return p.Session == id })
+	lines := runningOf(id)
 	if len(lines) > 0 {
 		fmt.Fprintf(os.Stderr, "relevio-header: STILL RUNNING, started by this session. Nobody will be watching once it closes. Stop each one now, or, if the user wants it left running, hand it over first under \"Pending\": %s.\n%s\n",
 			base.HandOver, strings.Join(lines, "\n"))
 	}
 }
 
-// leftRunning is what sessions of this repository that are no longer open left
-// behind: from here on it is this session's to look after.
-func (o *opening) leftRunning() {
-	live := openSessions(base.ConfigDir())
+// checkClosed is the last look of a session that closes, after its handoff: what it
+// started since the header was made, or its agents did, is seen only now.
+func checkClosed(out *bufio.Writer, id string) error {
+	const others = "Agents, clocks and background tasks that are not processes are seen only with the host's own tools, and containers and system services (docker ps, systemctl --user) only with theirs: if you started any, look there too."
+	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	if me != "" && me != id {
+		return base.Failf("%s is not this session, which is %s: nothing was checked", base.Printable(id), base.Printable(me))
+	}
+	if me == "" || runtime.GOOS != "linux" { // only Claude Code marks what its commands start
+		out.WriteString("relevio-header: NOT CHECKED, here relevio cannot see what a session left running. " + others + "\n")
+		return nil
+	}
+	lines := runningOf(id)
+	if len(lines) > 0 {
+		return base.Failf("STILL RUNNING, started by this session or its agents:\n%s\nIt is not closed until each one is stopped, or the handoff names it for the next session (%s). %s",
+			strings.Join(lines, "\n"), base.HandOver, others)
+	}
+	out.WriteString("relevio-header: no process of this session is running. " + others + "\n")
+	return nil
+}
+
+// leftRunning is what sessions of this repository that are closed left behind: from
+// here on it is this session's to look after. A window often stays open after the
+// close, so one whose handoff is written counts as closed.
+func (o *opening) leftRunning() error {
+	live := o.openNow()
+	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	var failed error
+	open := false
 	lines := runningLines(func(p base.Launched) bool {
-		if live[p.Session] || !sessionID.MatchString(p.Session) {
+		if p.Session == me || !o.recorded(p.Session) {
 			return false
 		}
-		_, err := os.Lstat(filepath.Join(o.state, "sessions", p.Session))
-		return err == nil
+		if !live[p.Session] {
+			return true
+		}
+		c, err := o.closing(p.Session)
+		if err != nil {
+			failed = err
+		}
+		open = open || c.vouched != ""
+		return c.vouched != ""
 	})
 	if len(lines) > 0 {
-		o.line("\nRUNNING\n  started by a session that is closed, with nobody watching:\n%s", strings.Join(lines, "\n"))
+		o.line("\nRUNNING\n  started by a session that is closed, or that already wrote its handoff, so nobody may be watching:\n%s", strings.Join(lines, "\n"))
+		if open {
+			o.line("  the window of at least one of those sessions is still open, and the user may have gone on working in it: ask them before you stop anything")
+		}
 	}
+	return failed
 }

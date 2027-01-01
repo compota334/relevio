@@ -452,7 +452,7 @@ func TestTheStateAcrossBranches(t *testing.T) {
 			commit(p)
 			says(p, run(runOpen, "--offline"), "wrote its handoff ("+x+") and is not open on this computer: NOBODY LEADS NOW")
 			put(p, filepath.Join(p.dir, "cfg", "sessions", strconv.Itoa(os.Getpid())+".json"), `{"sessionId":"s-1"}`)
-			says(p, run(runOpen, "--offline"), "is open on this computer: it leads")
+			says(p, run(runOpen, "--offline"), "its window is still open: take over if the user or that session passed you the control")
 		},
 		"a ZCode session's own handoff is no news": func(p project) {
 			put(p, stateFile, strings.Replace(stateOf(goodNow, row, "", ""), "s-1", "sess_ab1", 1))
@@ -533,6 +533,8 @@ func TestTheStateAcrossBranches(t *testing.T) {
 			state(p, "none", strings.Replace(row, "| a |", "| later |", 1))
 			commit(p)
 			says(p, run(runOpen, "--offline"), "it may have gone on")
+			put(p, filepath.Join(p.dir, "cfg", "sessions", strconv.Itoa(os.Getpid())+".json"), `{"sessionId":"s-1"}`)
+			says(p, run(runOpen, "--offline"), "is open on this computer: it leads, and you do not")
 		},
 		"a leader of a host that does not say who is open": func(p project) {
 			put(p, stateFile, strings.Replace(stateOf(goodNow, row, "", ""), "s-1", "sess_ab1", 1))

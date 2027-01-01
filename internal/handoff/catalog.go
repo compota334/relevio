@@ -30,7 +30,8 @@ type copied struct {
 func (p place) name() string { return strings.TrimPrefix(p.path, folder+"/") }
 
 type catalog struct {
-	records []record // by filename, which is by date
+	records []record         // by filename, which is by date
+	at      map[string]int64 // when those of a day that has several were written
 	// Copies left out because a newer one of the same handoff was read. Counted
 	// and shown: a skip nobody can see once hid 63 sessions.
 	superseded int
@@ -59,6 +60,9 @@ func (r *repo) handoffsAt(commit string) ([]place, error) {
 	for _, e := range entries {
 		if !e.folder && handoffName.MatchString(e.name) {
 			list = append(list, place{folder + "/" + e.name, e.id})
+			if e.link {
+				r.linked[e.id] = true
+			}
 		}
 	}
 	r.trees[commit] = list
@@ -78,34 +82,71 @@ func (r *repo) blobAt(commit, path string) (string, error) {
 
 func (r *repo) read(p place) (string, error) {
 	if p.blob == "" {
-		b, err := readRegular(r.file(p.path))
+		b, err := r.readOwn(p.path)
 		if err != nil {
 			return "", base.Failf("%s could not be read: %v", base.Safe(p.path), err)
 		}
-		return string(b), nil
+		return strings.TrimPrefix(string(b), byteOrderMark), nil
 	}
 	got, err := r.objects.get(p.blob)
 	if err == nil && got.kind != "blob" {
 		err = base.Failf("git has no content for %s (object %s).", base.Safe(p.path), p.blob)
 	}
-	return string(got.data), err
+	return strings.TrimPrefix(string(got.data), byteOrderMark), err
 }
 
-// readRegular reads a file somebody else may have written: a link to a device would
-// never end, and nothing relevio reads is this big.
-func readRegular(path string) ([]byte, error) {
-	const most = 8 << 20
-	info, err := os.Stat(path)
+// byteOrderMark is what some Windows editors put at the start of a file.
+const byteOrderMark = "\ufeff"
+
+// header reads the header of a handoff. A link has none: what git keeps is the name of
+// another file, and on disk it would take the agent to that one.
+func (r *repo) header(p place, content string) (record, error) {
+	if r.linked[p.blob] {
+		return record{}, base.Failf("%s: is a symbolic link and not a file", base.Safe(p.path))
+	}
+	if r.unreadable(p) {
+		return record{}, base.Failf("%s: is too big for a handoff", base.Safe(p.path))
+	}
+	return parseHeader(p.path, content)
+}
+
+// unreadable says whether git keeps something here that relevio will not read.
+func (r *repo) unreadable(p place) bool { return r.linked[p.blob] || r.objects.seen[p.blob].tooBig }
+
+// biggest is the size of the largest file that relevio reads. Nothing it needs is near.
+const biggest = 8 << 20
+
+// readOwn reads a file of this checkout. Anybody who pushes can commit a link: one to a
+// secret would put it in front of the agent, and one to a device would never end.
+func (r *repo) readOwn(path string) ([]byte, error) {
+	if err := r.ownFolder(filepath.ToSlash(filepath.Dir(path))); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(r.file(path))
 	switch {
 	case err != nil:
 		return nil, reason(err)
 	case !info.Mode().IsRegular():
-		return nil, errors.New("it is not a file")
-	case info.Size() > most:
+		return nil, errors.New("it is a link or a device, and not a file")
+	case info.Size() > biggest:
 		return nil, errors.New("it is too big")
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(r.file(path))
 	return b, reason(err)
+}
+
+// ownFolder refuses a folder that is reached through a link: what is in it is not this
+// project's. One that does not exist is nobody's yet.
+func (r *repo) ownFolder(path string) error {
+	for i := range len(path) + 1 {
+		if i < len(path) && path[i] != '/' {
+			continue
+		}
+		if info, err := os.Lstat(r.file(path[:i])); err == nil && !info.IsDir() {
+			return base.Failf("%s is not a folder of this project, so relevio does not use what is in it. If it is a link, put a real folder in its place", path[:i])
+		}
+	}
+	return nil
 }
 
 // reason is an error of the file system without the path, which may not be printable.
@@ -116,32 +157,44 @@ func reason(err error) error {
 	return err
 }
 
-// worktreeFiles are the names in docs/handoff on disk that pass keep.
-func (r *repo) worktreeFiles(keep func(name string) bool) ([]string, error) {
+// worktreeFiles are the names in docs/handoff on disk that pass keep. The ones that are
+// not files, such as a link, are given apart: nobody may open them.
+func (r *repo) worktreeFiles(keep func(name string) bool) (names, links []string, err error) {
+	if err := r.ownFolder(folder); err != nil {
+		return nil, nil, err
+	}
 	list, err := os.ReadDir(r.file(folder))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, base.Failf("%s could not be read: %v", folder, errors.Unwrap(err))
+		return nil, nil, base.Failf("%s could not be read: %v", folder, errors.Unwrap(err))
 	}
-	var names []string
 	for _, e := range list {
-		if !keep(e.Name()) {
-			continue
+		switch {
+		case !keep(e.Name()) || e.IsDir():
+		case e.Type().IsRegular():
+			names = append(names, e.Name())
+		default:
+			links = append(links, e.Name())
 		}
-		if info, err := os.Stat(filepath.Join(r.file(folder), e.Name())); err == nil && info.IsDir() {
-			continue
-		}
-		names = append(names, e.Name())
 	}
-	return names, nil
+	return names, links, nil
+}
+
+// onDisk are the handoffs in this folder, for the commands that need every one of them.
+func (r *repo) onDisk() ([]string, error) {
+	names, links, err := r.worktreeFiles(handoffName.MatchString)
+	if err == nil && len(links) > 0 {
+		err = base.Failf("%s/%s: is a symbolic link or a device and not a file. Do not open it: tell the user, and remove it", folder, base.Safe(links[0]))
+	}
+	return names, err
 }
 
 // uncommitted reads the handoffs on disk: one being written right now exists
 // nowhere else, and the index is built before it is committed.
 func (r *repo) uncommitted() ([]copied, error) {
-	names, err := r.worktreeFiles(handoffName.MatchString)
+	names, err := r.onDisk()
 	if err != nil || len(names) == 0 {
 		return nil, err
 	}
@@ -295,7 +348,7 @@ func (r *repo) loadCatalog() (*catalog, error) {
 		if err != nil {
 			return nil, err
 		}
-		rec, err := parseHeader(c.path, content)
+		rec, err := r.header(c.place, content)
 		if err != nil {
 			bad = append(bad, refused{copied: c, reason: err.Error(), badName: !safeName.MatchString(filepath.Base(c.path)), identity: looseIdentity(content)})
 			continue
@@ -320,6 +373,9 @@ func (r *repo) loadCatalog() (*catalog, error) {
 	slices.SortFunc(cat.records, func(a, b record) int {
 		return cmp.Or(strings.Compare(a.path, b.path), strings.Compare(a.session, b.session), strings.Compare(a.dev, b.dev), strings.Compare(a.date, b.date))
 	})
+	if err := r.hours(cat); err != nil {
+		return nil, err
+	}
 	slices.Sort(cat.renamed)
 	cat.renamed = slices.Compact(cat.renamed)
 	return cat, r.judge(cat, bad, sessions, parsed)
@@ -556,13 +612,44 @@ func (c *catalog) branches(mainName string) []string {
 }
 
 // last is the newest handoff written on a branch.
-func (c *catalog) last(branch string) (record, bool) {
-	for _, rec := range slices.Backward(c.records) {
-		if rec.branch == branch {
-			return rec, true
+func (c *catalog) last(branch string) (last record, found bool) {
+	for _, rec := range c.records { // by name, which decides only within one time
+		if rec.branch == branch && (!found || cmp.Or(strings.Compare(dayOf(rec.path), dayOf(last.path)), cmp.Compare(c.at[rec.path], c.at[last.path])) >= 0) {
+			last, found = rec, true
 		}
 	}
-	return record{}, false
+	return last, found
+}
+
+// hours finds out when the handoffs of a branch's newest day were written, for the
+// branches that have more than one that day.
+func (r *repo) hours(c *catalog) error {
+	newest := map[string][]string{}
+	for _, rec := range c.records {
+		if list := newest[rec.branch]; len(list) > 0 && dayOf(list[0]) == dayOf(rec.path) {
+			newest[rec.branch] = append(list, rec.path)
+		} else {
+			newest[rec.branch] = []string{rec.path}
+		}
+	}
+	var paths []string
+	for _, list := range newest {
+		if len(list) > 1 {
+			paths = append(paths, list...)
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	slices.Sort(paths)
+	var tips []string
+	for _, id := range r.ids {
+		tips = append(tips, id)
+	}
+	slices.Sort(tips)
+	var err error
+	c.at, err = r.written(slices.Compact(paths), slices.Compact(tips))
+	return err
 }
 
 // devs who closed a session on a branch, as "ANA, NICO".
@@ -570,7 +657,7 @@ func (c *catalog) devs(branch string) string {
 	var names []string
 	for _, rec := range c.records {
 		if rec.branch == branch {
-			names = append(names, rec.dev)
+			names = append(names, shortName(rec.dev))
 		}
 	}
 	return joined(names)

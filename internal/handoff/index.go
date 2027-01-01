@@ -32,7 +32,7 @@ func runIndex(out *bufio.Writer, args []string) error {
 		case "-h", "--help":
 			return errHelp
 		default:
-			return base.Failf("unknown argument: %s (usage: relevio-index.sh [--main <ref>] [--stdout])", args[0])
+			return base.Failf("unknown argument: %s (usage: relevio-index.sh [--main <ref>] [--stdout])", base.Printable(args[0]))
 		}
 	}
 	r, err := openRepo()
@@ -152,7 +152,7 @@ func (r *repo) renderIndex(cat *catalog, rows []boardRow) string {
 	b.WriteString(text("index-head.md"))
 	switch {
 	case len(rows) > 0:
-		fmt.Fprintf(&b, "\nBranches with handoffs that still exist and are not yet merged into `%s`.\n\n", r.main)
+		fmt.Fprintf(&b, "\nBranches with handoffs that still exist and are not yet merged into `%s`.\n\n", base.Safe(r.main))
 		b.WriteString("| Branch | Dev(s) | Last handoff | Areas | Ahead of main | Note |\n")
 		b.WriteString("|--------|--------|--------------|-------|---------------|------|\n")
 		for _, w := range rows {
@@ -161,7 +161,7 @@ func (r *repo) renderIndex(cat *catalog, rows []boardRow) string {
 	case r.unborn:
 		b.WriteString("\n_No active lanes: this repository has no commits yet._\n")
 	default:
-		fmt.Fprintf(&b, "\n_No active lanes: every branch with a handoff is merged into `%s`, or its branch is gone._\n", r.main)
+		fmt.Fprintf(&b, "\n_No active lanes: every branch with a handoff is merged into `%s`, or its branch is gone._\n", base.Safe(r.main))
 	}
 	if len(cat.needsFix) > 0 {
 		b.WriteString("\n## Needs fixing\n\n" +

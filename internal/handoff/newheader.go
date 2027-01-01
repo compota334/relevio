@@ -25,7 +25,7 @@ var (
 // the host already know, and leaves the agent only what needs judgement: written
 // by hand, those fields came from the previous handoff or from a guess.
 func runHeader(out *bufio.Writer, args []string) error {
-	id, noID, since := "", false, ""
+	id, noID, since, closed := "", false, "", false
 	for ; len(args) > 0; args = args[1:] {
 		switch a := args[0]; {
 		case a == "--since":
@@ -35,15 +35,27 @@ func runHeader(out *bufio.Writer, args []string) error {
 			since, args = args[1], args[1:]
 		case a == "--no-session-id":
 			noID = true
+		case a == "--closed":
+			closed = true
 		case a == "-h" || a == "--help":
 			return errHelp
 		case strings.HasPrefix(a, "-"):
-			return base.Failf("unknown argument: %s (usage: relevio-header.sh <session-id> [--since <date>])", a)
+			return base.Failf("unknown argument: %s (usage: relevio-header.sh <session-id> [--since <date>])", base.Printable(a))
 		case id != "":
 			return base.Failf("more than one session id given")
 		default:
 			id = a
 		}
+	}
+	if closed {
+		if !sessionID.MatchString(id) || noID || since != "" {
+			return base.Failf("usage: relevio-header.sh --closed <session-id>")
+		}
+		return checkClosed(out, id)
+	}
+	// With the id of another, that one would count as closed, and its work as this one's.
+	if me := os.Getenv("CLAUDE_CODE_SESSION_ID"); me != "" && id != "" && me != id {
+		return base.Failf("%s is not this session, which is %s. A handoff names the session that writes it", base.Printable(id), base.Printable(me))
 	}
 	r, err := openRepo()
 	if err != nil {
@@ -69,6 +81,9 @@ func runHeader(out *bufio.Writer, args []string) error {
 	}
 	if r.here == "" {
 		return base.Failf("this checkout is on a detached HEAD, so there is no branch to record. A handoff names the branch its work lives on: switch to that branch first (the close-out detaches only AFTER the handoff is pushed).")
+	}
+	if list := base.Hidden(r.here); len(list) > 0 {
+		return base.Failf("the name of this branch, %s, has a character that nobody can see (%s), and no handoff with it could be read. Give the branch another name, with the user's OK: git branch -m <new-name>", base.Safe(r.here), list[0])
 	}
 	start, startedOn, err := r.sessionStart(id, noID, since)
 	if err != nil {

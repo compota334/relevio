@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions people ask
+    url: https://compota334.github.io/relevio/#faq
+    about: Backups, teams, privacy, and what happens when a conversation is full.
+  - name: A security problem
+    url: https://github.com/compota334/relevio/security/policy
+    about: Please do not open an issue for it.

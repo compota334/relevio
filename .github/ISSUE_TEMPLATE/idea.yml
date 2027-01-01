@@ -1,0 +1,10 @@
+name: An idea or a question
+description: Something you miss, or do not understand. / Una idea o una pregunta.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: In English or Spanish. The problem helps more than the solution.
+    validations:
+      required: true
