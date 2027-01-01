@@ -534,7 +534,7 @@ func (r *repo) buildPanel(content string, written time.Time) (*panel, error) {
 		return nil, err
 	}
 	p := &panel{Views: []panelView{now, have, whatIsNew(in)}, Logo: darkTheme.badge(), Theme: darkTheme, Age: in.say("measured now"), More: in.say("See %d more"), Less: in.say("See less"), Words: panelWords{
-		Which: in.say("Question %d of %d"), Answered: in.say("answered: %d"), Advised: in.say("recommended"), NextKey: in.say("n next"), BackKey: in.say("b back"),
+		Which: in.say("Question %d of %d"), Answered: in.say("answered: %d"), Advised: in.say("recommended"), NextKey: in.say("n next →"), BackKey: in.say("b ← back"),
 		AllKey: in.say("y yes to all I recommend (%d)"), RestKey: in.say("y what I recommend for the others (%d)"), PassKey: in.say("p put my answers in the message (%d)"), ViewKey: in.say("v another view")}}
 	if old := time.Since(written); !written.IsZero() && old >= time.Minute {
 		p.Age += " · " + in.say("notes from %s ago", in.age(old))

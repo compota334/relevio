@@ -80,7 +80,8 @@ test('it draws what relevio measured on every surface, and an answer is written 
     await ui.press({ key: '0-0-0-1' })
     expect(seen.fill).toBe('')
     expect(await ui.find({ type: 'Text', text: /R-2 Later/ })).toBeDefined()
-    await ui.press({ key: '0-0-0-back' })
+    // The arrows do the same (turn), and no test can press them: the kit only gives keys to a Client.
+    for (const key of ['next', 'back', 'back']) await ui.press({ key: `0-0-0-${key}` })
     expect(await ui.find({ type: 'Text', text: /R-1 Publish/ })).toBeDefined()
     await ui.press({ key: '0-0-0-pass' })
     expect([seen.fill, seen.mode]).toEqual(['R-1: No', 'append'])

@@ -119,7 +119,29 @@ async function measure($: EngineInterface): Promise<void> {
   }
 }
 
+const asksOf = (panel: Panel, tab: number) => panel.views[tab]?.sections.flatMap(one => one.pieces).find(one => one.kind === 'questions')?.questions ?? []
+
+// An arrow goes to the question beside, and to the view beside where there are none.
+async function turn($: EngineInterface, by: 1 | -1): Promise<void> {
+  const { panel } = await read($, shown)
+  if (!panel) return
+  const tab = Math.min(await read($, view), panel.views.length - 1)
+  const beside = (now: number, many: number) => (Math.min(now, many - 1) + by + many) % many
+  const many = asksOf(panel, tab).length
+  if (many > 1) await update($, at, now => beside(now, many))
+  else await update($, view, () => beside(tab, panel.views.length))
+}
+
 export const register: Register = on => {
+  // Taken from Claude Code, where the left one sends the whole session to the background: who was reading the panel
+  // thinks that it closed.
+  for (const [key, by] of [['left', -1], ['right', 1]] as const) {
+    on('ui.key', { component: 'Pane', requestId: PANE, key }, $ => {
+      void turn($, by)
+      return {}
+    })
+  }
+
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: PANE, description: "Show relevio's panel beside the chat" })
     $.clock.every(EVERY, () => void read($, isWanted).then(is => (is ? measure($) : undefined)))
@@ -253,8 +275,8 @@ export const register: Register = on => {
                 })}
               </Box>
               <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-                {all.length > 1 && button('back', words.backKey, false, () => update($, at, () => (n + all.length - 1) % all.length))}
-                {all.length > 1 && button('next', words.nextKey, false, () => update($, at, () => (n + 1) % all.length))}
+                {all.length > 1 && button('back', words.backKey, false, () => turn($, -1))}
+                {all.length > 1 && button('next', words.nextKey, false, () => turn($, 1))}
                 {done.length > 0 && button('pass', words.passKey.replace('%d', String(done.length)), true, () => pass($, all, chosen))}
                 {left > 0 && button('all', (done.length > 0 ? words.restKey : words.allKey).replace('%d', String(left)), done.length === 0, () => pass($, all, everything))}
               </Box>
