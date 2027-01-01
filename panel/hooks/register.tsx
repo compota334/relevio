@@ -27,12 +27,12 @@ const full = atom({ plugin: 'relevio-panel', key: 'full' } as const, false, { sh
 const asks = atom({ plugin: 'relevio-panel', key: 'asks' } as const, false, { shape: 'asks-1' })
 const isWanted = atom({ plugin: 'relevio-panel', key: 'isWanted' } as const, false, { shape: 'wanted-1' })
 
-// The logo where nothing draws an SVG: all of it but the last letter, and the letter that takes the accent.
+// The logo where nothing draws an SVG: before, the stroke that takes the accent, and after.
 const LOGO = [
-  ['          ▄            ▄', '    '],
-  ['▄ ▄▄  ▄▄  █  ▄▄  ▄   ▄ ▄', ' ▄▄ '],
-  ['█▀   █▄▄█ █ █▄▄█ ▀▄ ▄▀ █', '█  █'],
-  ['█    ▀▄▄▄ █ ▀▄▄▄  ▀▄▀  █', '▀▄▄▀'],
+  ['          ▄         ', '  ', ' ▄     '],
+  ['▄ ▄▄  ▄▄  █  ▄▄  ▄  ', ' ▄', ' ▄  ▄▄ '],
+  ['█▀   █▄▄█ █ █▄▄█ ▀▄ ', '▄▀', ' █ █  █'],
+  ['█    ▀▄▄▄ █ ▀▄▄▄  ▀▄', '▀ ', ' █ ▀▄▄▀'],
 ] as const
 const SIGN: Record<State, string> = { done: '✓', active: '●', blocked: '!', todo: '○' }
 // The colors come with the data (panel.theme): relevio's program owns them. The accent is for what waits for the
@@ -298,10 +298,11 @@ export const register: Register = on => {
       <Box flexDirection="column">
         {Svg && panel.logo && <Svg source={panel.logo} alt="relevio" width={122} height={40} />}
         {isTerminal &&
-          (isSmall ? [['relevi', 'o']] : LOGO).map(([most, last], n) => (
-            <Box key={`logo-${n}`} flexDirection="row" columnGap={isSmall ? 0 : 1}>
-              <Text weight="semibold">{most}</Text>
-              <Text weight="semibold" color={accent}>{last}</Text>
+          (isSmall ? [['rele', 'v', 'io']] : LOGO).map(([before, stroke, after], n) => (
+            <Box key={`logo-${n}`} flexDirection="row">
+              <Text weight="semibold">{before}</Text>
+              <Text weight="semibold" color={accent}>{stroke}</Text>
+              <Text weight="semibold">{after}</Text>
             </Box>
           ))}
         <Box flexDirection="row" flexWrap="wrap" columnGap={1}>

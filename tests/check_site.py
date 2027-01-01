@@ -142,7 +142,7 @@ def dead_links(md):
     return [u for u in re.findall(r"\]\(([^)\s]+)\)", re.sub(r"(?ms)^ *```.*?^ *```", "", md)) if not u.startswith("https://") or dead(u)]
 
 
-LOGO = re.search(r' d="[^"]+"', read(REPO, "docs", "assets", "logo-dark.svg")).group(0)
+LOGO = max(re.findall(r' d="[^"]+"', read(REPO, "docs", "assets", "logo-dark.svg")), key=len)  # the letters
 # What the program draws with (panelTheme in panel.go, in its order) is what the site has.
 NAMES = ("bg", "panel", "line", "text", "muted", "accent", "on-accent")  # it has no tags
 style = read(REPO, "site", "style.css")

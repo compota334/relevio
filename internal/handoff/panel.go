@@ -122,8 +122,8 @@ func (t panelTheme) line() string {
 		t.Ground, t.Raised, t.Line, t.Text, t.Soft, t.Accent, t.OnAccent, t.Tag, t.OnTag)
 }
 
-// logo is the word as relevio writes it, drawn in the colors of the theme. The last letter takes the accent: where the
-// work arrives. text/logo.svg is the drawing, here and nowhere else; docs/assets has it filled, for the pages.
+// logo is the word as relevio writes it, drawn in the colors of the theme. The v is two strokes, and the
+// second takes the accent: one hands the work over and the other goes on. text/logo.svg is the drawing, here and nowhere else; docs/assets has it filled, for the pages.
 func (t panelTheme) logo() string { return t.drawn("4 6 282 68", "") }
 
 // badge is the logo over its own ground, for a surface whose color relevio does not know.
