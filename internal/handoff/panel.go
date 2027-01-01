@@ -705,6 +705,9 @@ func (r *repo) asked(in language) (panelPiece, error) {
 				}
 			}
 			q.offer(in, names, answers...)
+			if q.Detail != "" { // what is approved is in the message, in its own words
+				q.Answers[0].Writes = names + cut(row["Recommended"], panelText)
+			}
 			p.Questions = append(p.Questions, q)
 		}
 	}

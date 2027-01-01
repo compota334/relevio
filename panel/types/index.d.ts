@@ -21,7 +21,7 @@ export type Key = { key: string; label: string }
 export type Words = { which: string; answered: string; advised: string; less: string; keys: Record<'next' | 'back' | 'all' | 'rest' | 'pass' | 'view' | 'more', Key> }
 export type Panel = { views: View[]; logo: string; theme: Theme; age: string; words: Words }
 
-// What the person chose so far: the label of an answer, by the text of its question.
+// What the person chose so far: what the answer writes, by the text of its question.
 export type Picks = Record<string, string>
 export type Shown = { panel: Panel | null; problem: string }
 

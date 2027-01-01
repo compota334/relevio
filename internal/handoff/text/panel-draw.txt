@@ -29,17 +29,8 @@ THE THEME, the same for every card, so that relevio looks like one thing
     and commits go in a fixed-width letter; names and titles do not.
 
 THE CARDS. Pick the one that fits what is being said; one card for one subject
-  board       how the project stands, in the sections that the panel has, in its order. A question is its id, its words
-              and ALL its answers as buttons, each with the words of its "label", and it writes its "writes": a question
-              with only the recommended one makes the user agree. The one with "isAdvice" takes the accent, the others a
-              line around. A "detail" is soft text under the question. The data has every question: show the first
-              "shown" and draw the others folded, and "N more" opens them right there, in the card. It never
-              sends the user to ask you for them. With two questions or more, a press only marks the answer, which can
-              be changed, and the one with "isOpen" opens a line to write in. One button at the foot of
-              the section says how many are answered and puts them together in the message, a line each, and another one
-              beside it does the same with what you recommend for all the others, with their number. A path is steps in a row, a list is rows with a sign, a free text is a line. A measure gets a
-              bar only when it has a whole to be a part of (a percentage, 9 of 16): a temperature is a number alone. The
-              age of the measure is a caption at the foot.
+  board       how the project stands: one view of the data, the first unless the user asked for another, with its sections in
+              the order they come. Its details are below
   menu        what the user can ask relevio for, as buttons in a few named groups. For "what can relevio do?" and for a
               user who seems not to know what to say next.
   choice      a few options to pick one from, each with a number, a name and one line of what it means. The one you
@@ -49,11 +40,34 @@ THE CARDS. Pick the one that fits what is being said; one card for one subject
   results     a list, each row with its date or id, its name and one thing to do with it.
   notice      one line that matters, with what to do about it.
 
+THE BOARD, from the data of --json
+  - A question is its id, its words and ALL its answers as buttons, each with its "label": with only the recommended one the
+    user could just agree. The one with "isAdvice" takes the accent, the others a line around. A "detail" is soft text under
+    the question. Draw the first "shown" and the others folded: "N more" opens them right there, and sends nothing.
+  - A press marks the answer, and can be changed: a check before its label and a border in the text color, and the recommended
+    one keeps its accent. The one with "isOpen" opens a line to write in, and counts once it has text: it writes its "writes"
+    and that text.
+  - Two buttons at the foot of the section, with a line around and no accent. One puts the marked answers in the message, their
+    "writes", a line each: its label is "pass" of "words", with how many. The other puts those and also the recommended answer
+    of each question with none yet: its label is "rest" ("all" while nothing is marked), with how many it adds. A question with
+    no "isAdvice" is never added: say under the buttons which ids are left without an answer.
+  - After either one, say under them that the answers are in the message and that sending it is what is left, and turn both off
+    until an answer changes: each press adds its words again to what the box has.
+  - "path" is steps in a row. "tree" is a list of rows, and "depth" puts a row inside the one above. done is a check, active a
+    dot and its name in medium weight, blocked an exclamation mark, todo a circle and soft text. The step of a path that is
+    active is a tag, and so is the detail of who is in charge.
+  - A measure of the computer has no sign. It gets a bar, in the text color, only when it is a part of a whole (a percentage,
+    9 of 16), and the bar shows what its name says; a temperature is a number alone.
+  - The "more" of a list is soft text, since the data does not have those rows. The age of the measure is soft text at the foot.
+  - "logo" and the keys of "words" are for the pane of the terminal and not for here.
+  - What waits for the user takes the whole width; the other sections share it in columns of 260 pixels or more. Letters of 14
+    pixels, and 13 for the soft text. Write the questions as HTML and not from a script, which is only for the presses.
+
 WHAT A BUTTON DOES
 A button puts words in the user's message box, and they send them: nothing runs from a press. So what it writes is an
 answer that stands alone, with what it answers ("R-18: yes", "Level 2, until 09:00"), while its label can be the short
-answer. The user can always answer in their own words instead. The chat shows nothing by itself when one is pressed, and each
-press adds its words again to what the box has: the button says that it did, and that what is left is to send. Never a button for
+answer. The user can always answer in their own words instead. The chat shows nothing by itself when one is pressed: the button says that
+it did, and that what is left is to send. Never a button for
 what asks for a secret or deletes something: say where the user types that themselves.
 
 IN A TERMINAL, AND WHERE NOTHING DRAWS

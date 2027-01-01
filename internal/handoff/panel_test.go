@@ -214,7 +214,7 @@ func TestThePanelSaysWhatIsMeasured(t *testing.T) {
 	if q := asked.Questions[0]; q.Text != "R-2 ¿Público?" || !slices.Equal(q.Answers, []panelAnswer{{"Sí", "R-2: Sí", true, false}, {"No", "R-2: No", false, false}, {"In my own words", "R-2: ", false, true}}) {
 		t.Errorf("a question with a short advice: %+v", q)
 	}
-	if q := asked.Questions[1]; !slices.Equal(q.Answers, []panelAnswer{{"What you recommend", "R-3: What you recommend", true, false}, {"In my own words", "R-3: ", false, true}}) || !strings.HasPrefix(q.Detail, "I recommend: long") {
+	if q := asked.Questions[1]; !slices.Equal(q.Answers, []panelAnswer{{"What you recommend", "R-3: " + strings.TrimSpace(strings.Repeat("long ", 9)), true, false}, {"In my own words", "R-3: ", false, true}}) || !strings.HasPrefix(q.Detail, "I recommend: long") {
 		t.Errorf("a question with a long advice: %+v", q)
 	}
 	for i, want := range map[int]panelItem{1: {"active", "session s-1", "in charge", 0}, 2: {"todo", "R-1 the work", "", 0}} {

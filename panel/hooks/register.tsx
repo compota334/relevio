@@ -21,7 +21,7 @@ const view = atom({ plugin: 'relevio-panel', key: 'view' } as const, 0, { shape:
 const full = atom({ plugin: 'relevio-panel', key: 'full' } as const, false, { shape: 'full-1' })
 const noPicks: Picks = {}
 const at = atom({ plugin: 'relevio-panel', key: 'at' } as const, 0, { shape: 'at-1' }) // the question that is shown
-const picks = atom({ plugin: 'relevio-panel', key: 'picks' } as const, noPicks, { shape: 'picks-1' })
+const picks = atom({ plugin: 'relevio-panel', key: 'picks' } as const, noPicks, { shape: 'picks-2' })
 const isWanted = atom({ plugin: 'relevio-panel', key: 'isWanted' } as const, false, { shape: 'wanted-1' })
 
 // The logo where nothing draws an SVG: before, the stroke that takes the accent, and after.
@@ -116,7 +116,7 @@ async function measure($: EngineInterface): Promise<void> {
   }
 }
 
-const pickedOf = (question: Question, chosen: Picks) => question.answers.find(one => one.label === chosen[question.text])
+const pickedOf = (question: Question, chosen: Picks) => question.answers.find(one => one.writes === chosen[question.text])
 const asksOf = (panel: Panel, tab: number) => panel.views[tab]?.sections.flatMap(one => one.pieces).find(one => one.kind === 'questions')?.questions ?? []
 
 // An arrow goes to the question beside, and to the view beside where there are none.
@@ -235,8 +235,8 @@ export const register: Register = on => {
           const question = all[n]
           if (!question) return null
           const done = all.filter(other => pickedOf(other, chosen))
-          const pick = async (label: string) => {
-            await update($, picks, was => ({ ...was, [question.text]: label }))
+          const pick = async (writes: string) => {
+            await update($, picks, was => ({ ...was, [question.text]: writes }))
             const next = [...all.slice(n + 1), ...all.slice(0, n)].find(other => !done.includes(other))
             if (next) await update($, at, () => all.indexOf(next))
           }
@@ -255,10 +255,10 @@ export const register: Register = on => {
               {question.detail !== '' && <Text dimColor>{question.detail}</Text>}
               <Box flexDirection="column" marginTop={1} marginBottom={1}>
                 {question.answers.map((answer, i) => {
-                  const isPicked = chosen[question.text] === answer.label
+                  const isPicked = chosen[question.text] === answer.writes
                   const text = `${isPicked ? '✓ ' : ''}${answer.label}`
                   return (
-                    <Button key={`${key}-${i}`} {...look(answer.isAdvice)} hotkey={String(i + 1)} onPress={() => pick(answer.label)}>
+                    <Button key={`${key}-${i}`} {...look(answer.isAdvice)} hotkey={String(i + 1)} onPress={() => pick(answer.writes)}>
                       {chip(text, answer.isAdvice ? 'main' : 'tag')}
                       {answer.isAdvice && question.detail === '' && <Text dimColor>{` ${words.advised}`}</Text>}
                     </Button>
