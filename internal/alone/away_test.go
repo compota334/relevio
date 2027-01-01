@@ -210,6 +210,11 @@ func TestWhoOpenedASession(t *testing.T) {
 	if by := opens("near", a); by != "second" {
 		t.Errorf("%q leads in another project", by)
 	}
+	// But one that closed here does not lead, even if the one that does is elsewhere.
+	c := State{Session: "x", Mode: Ended, Until: far.Until, file: s.file}
+	if byTimeLeft(far, c) >= 0 {
+		t.Error("one that closed goes before one that leads")
+	}
 	// Its time is over: it is told, and only while the user is away.
 	file := filepath.Join(marksDir(), "near")
 	f := strings.Fields(read1(t, file))

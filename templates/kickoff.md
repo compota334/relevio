@@ -39,7 +39,7 @@ what git already knows.
      under "Read first" and those in the "Read" column of the row of your task,
      as many as the task needs. You take over as the session in charge when
      the user or that session passes it to you, or when the block says nobody leads
-     now and you go on with that session's `BATON`. A handoff alone never passes it. Then put yourself in "In charge" and correct what `BEHIND` says first: read each
+     now and you go on with that session's `BATON`. While somebody leads, a handoff alone never passes it. Then put yourself in "In charge" and correct what `BEHIND` says first: read each
      handoff it names, bring what it left to the state, and mark it with
      `relevio-state.sh taken <handoff>`. If you do not, never edit that file: what
      has to change in it goes in your handoff, under "Pending, in order".

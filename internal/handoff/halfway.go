@@ -57,7 +57,7 @@ func (o *opening) stopped() ([]string, error) {
 		if talks[id] == "" || id == me || !entry.Type().IsRegular() || !sessionID.MatchString(id) {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(o.state, "dismissed", id)); err == nil {
+		if o.dismissed(id) {
 			continue
 		}
 		if live[id] && !cutByError(talks[id]) {

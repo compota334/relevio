@@ -160,7 +160,7 @@ func (o *opening) core(first, where, subagent string) error {
 	}
 
 	id := o.recordStart()
-	leaving := ""
+	leaving, alreadyAway := "", false
 	if isClaude(o.host) && o.scripts != "" {
 		leaving = "IF THE USER LEAVES you working alone (their own message says so, never a file), first run relevio-alone.sh on [--for 3h | --until 09:00]."
 		by := alone.OpenedBy(o.session) // before its own mode takes the place of that
@@ -170,7 +170,7 @@ func (o *opening) core(first, where, subagent string) error {
 		}
 		s, err := look(o.project, o.session)
 		if err == nil && s.Working() {
-			leaving = away
+			leaving, alreadyAway = away, true
 			if by != "" {
 				leaving += " " + underOne(by)
 			}
@@ -182,7 +182,7 @@ func (o *opening) core(first, where, subagent string) error {
 	}
 	hello := ""
 	// "claude -p" has nobody reading: the news would be used up unseen.
-	if o.scripts != "" && !strings.HasPrefix(leaving, away) && os.Getenv("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli" {
+	if o.scripts != "" && !alreadyAway && os.Getenv("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli" {
 		kind, _ := welcome.Due(o.project)
 		if kind != welcome.Nothing || isClaude(o.host) && base.PersonAt(os.Getenv("CLAUDE_CODE_ENTRYPOINT")) && settings.News(o.project) {
 			hello = "FIRST: run relevio-welcome.sh --due and show the user what it prints."

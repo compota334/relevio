@@ -34,6 +34,8 @@ type opening struct {
 	project   *projectState       // nil when it keeps none
 	resumes   []resume            // of every handoff, nil until asked for
 	live      map[string]bool     // memo of openSessions
+	private   map[string][]string // memo of privateOf, nil until keepsPrivate looked
+	ignores   bool                // what keepsPrivate found
 	broken    map[string]bool     // folders already named because they could not be read
 	cut       map[string]bool     // open sessions that stopped() showed, before alsoOpen
 }
@@ -292,7 +294,7 @@ func (o *opening) alsoOpen() error {
 		if working[id] {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(o.state, "dismissed", id)); err == nil {
+		if o.dismissed(id) {
 			continue
 		}
 		c, err := o.closing(id)
@@ -465,30 +467,46 @@ func (o *opening) baton() error {
 	return nil
 }
 
-// privateIn are the handoffs of a folder of this project that git ignores there and does not
-// track. One that it tracks came with a branch, maybe somebody else's: it is not the user's
-// private one, whatever the rules of that folder say.
-func privateIn(top string) ([]string, error) {
-	files, _, err := (&repo{top: top}).worktreeFiles(func(name string) bool { return handoffName.MatchString(name) && safeName.MatchString(name) })
-	if err != nil || len(files) == 0 {
-		return nil, err
+// keepsPrivate says whether git ignores the handoffs of this project.
+func (o *opening) keepsPrivate() bool {
+	if o.private == nil {
+		_, err := base.Git(o.top, "check-ignore", "-q", folder+"/2000-01-01_x.md")
+		o.private, o.ignores = map[string][]string{}, err == nil
 	}
-	out, err := base.GitBytes(top, nil, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", folder+"/")
-	if err != nil {
-		return nil, base.Failf("git could not say which handoffs of %s are private: %v", base.Printable(top), err)
-	}
-	private := strings.Split(string(out), "\x00")
-	return slices.DeleteFunc(files, func(name string) bool { return !slices.Contains(private, folder+"/"+name) }), nil
+	return o.ignores
 }
 
-// privateOf is privateIn for another folder of the project, which may be broken: a worktree
-// whose project moved, a file with no permission. That is said, and the opening goes on.
+// privateOf are the handoffs of another folder of this project that git ignores there and does
+// not track. One that it tracks came with a branch, maybe somebody else's: it is not the user's
+// private one, whatever the rules of that folder say. The folder may be broken, as a worktree
+// whose project moved: that is said, and the opening goes on.
 func (o *opening) privateOf(top string) []string {
-	names, err := privateIn(top)
+	if !o.keepsPrivate() {
+		return nil
+	}
+	if names, known := o.private[top]; known {
+		return names
+	}
+	names, _, err := (&repo{top: top}).worktreeFiles(func(name string) bool { return handoffName.MatchString(name) && safeName.MatchString(name) })
+	if err == nil && len(names) > 0 {
+		var out []byte
+		if out, err = base.GitBytes(top, nil, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", folder+"/"); err == nil {
+			ignored := strings.Split(string(out), "\x00")
+			names = slices.DeleteFunc(names, func(name string) bool { return !slices.Contains(ignored, folder+"/"+name) })
+		}
+	}
 	if err != nil {
+		names = nil
 		o.cannotRead(top, err)
 	}
+	o.private[top] = names
 	return names
+}
+
+// dismissed says whether the user asked not to hear of a session again.
+func (r *repo) dismissed(id string) bool {
+	_, err := os.Lstat(filepath.Join(r.state, "dismissed", id))
+	return err == nil
 }
 
 func (o *opening) cannotRead(top string, err error) {
@@ -504,7 +522,7 @@ func (o *opening) cannotRead(top string, err error) {
 // privateElsewhere is the last private handoff of the other folders of this project, if it
 // is newer than one of this folder, or "". git does not carry them from one to another.
 func (o *opening) privateElsewhere(than string) (string, error) {
-	if _, err := base.Git(o.top, "check-ignore", "-q", folder+"/2000-01-01_x.md"); err != nil {
+	if !o.keepsPrivate() {
 		return "", nil // they are in git, like the rest
 	}
 	type one struct {
@@ -535,12 +553,12 @@ func (o *opening) privateElsewhere(than string) (string, error) {
 			if this.day > tomorrow || !newer(this, last) {
 				continue
 			}
-			content, err := os.ReadFile(this.file)
+			content, err := (&repo{top: c.path}).read(place{path: folder + "/" + name})
 			if err != nil {
 				o.cannotRead(c.path, err)
 				continue
 			}
-			if _, err := parseHeader(name, string(content)); err != nil {
+			if _, err := parseHeader(name, content); err != nil {
 				o.notice("a private handoff in another folder of this project was refused and must not be opened until its owner looks at it: %s", base.Printable(this.file))
 				continue
 			}

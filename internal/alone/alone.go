@@ -98,14 +98,11 @@ func (s State) Limit() string { return time.Unix(s.Until, 0).Format("Mon 2 Jan 1
 
 // Of reads the state of a session of the project that dir belongs to.
 func Of(dir, session string) (State, error) {
-	if !base.SessionID.MatchString(session) {
-		return State{}, base.Failf("there is no session id to keep the mode under")
-	}
 	state, err := base.StateDir(dir)
 	if err != nil {
 		return State{}, err
 	}
-	return read(state, session), nil
+	return At(state, session)
 }
 
 // At is Of for a repository known by its StateDir.
@@ -394,14 +391,17 @@ func byTimeLeft(a, b State) int {
 		}
 		return 1
 	}
-	if gone := func(s State) bool { return s.Mode == Ended || s.done }; gone(a) != gone(b) {
-		if gone(b) {
+	if a.gone() != b.gone() {
+		if b.gone() {
 			return -1
 		}
 		return 1
 	}
 	return cmp.Or(cmp.Compare(b.Until, a.Until), cmp.Compare(b.Since, a.Since), strings.Compare(a.Session, b.Session))
 }
+
+// gone says whether it put its work away: its time still counts, and it leads nobody.
+func (s State) gone() bool { return s.Mode == Ended || s.done }
 
 // The stop is one file for the whole project, not a change in each session's: a
 // session that is writing its own at that moment cannot undo it. It counts the stops,

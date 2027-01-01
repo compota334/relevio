@@ -19,7 +19,10 @@ type resume struct {
 // write one in a file. So only some are vouched for: the ones in this folder, on a branch
 // of this machine, where a session that ran here wrote its own, and on the main branch,
 // which somebody let in. An email proves nothing: the committer types it.
-type closing struct{ vouched, other string }
+type closing struct {
+	vouched, other string
+	all            []string // every vouched one: which is the last takes git, so it is asked apart
+}
 
 // closing searches every branch, because a handoff lives on the one that wrote it, which
 // is not always the one the session ended on.
@@ -39,14 +42,13 @@ func (o *opening) closing(id string) (closing, error) {
 			other = append(other, r.path)
 		}
 	}
-	last, err := o.lastOf(vouched)
-	if err != nil {
-		return closing{}, err
-	}
-	if last == "" && len(other) > 0 {
+	switch {
+	case len(vouched) > 0:
+		return closing{vouched: slices.Max(vouched), all: vouched}, nil
+	case len(other) > 0:
 		return closing{other: slices.Max(other)}, nil
 	}
-	return closing{vouched: last}, nil
+	return closing{}, nil
 }
 
 // lastOf is the newest of some handoffs: by its day, and within one day by when it was
@@ -203,5 +205,11 @@ func ClosedBy(project, session string) (path string, unvouched bool, err error) 
 		return "", false, err
 	}
 	c, err := o.closing(session)
+	if err == nil && len(c.all) > 1 {
+		c.vouched, err = o.lastOf(c.all)
+	}
+	if err == nil && c.vouched == "" && len(o.broken) > 0 {
+		err = base.Failf("%s", strings.Join(o.notices, "; "))
+	}
 	return c.vouched, c.vouched == "" && c.other != "", err
 }

@@ -279,7 +279,7 @@ func openers(all map[string]mark, session string, start int64, states []string, 
 		return s.file != "" && slices.ContainsFunc(states, func(state string) bool { return base.Slash(state) == base.Slash(s.state()) })
 	}
 	slices.SortFunc(from, func(a, b State) int {
-		if same(a) != same(b) && a.going() == b.going() {
+		if same(a) != same(b) && a.going() == b.going() && a.gone() == b.gone() {
 			if same(a) {
 				return -1
 			}
@@ -381,14 +381,15 @@ func (m mark) reaches(state string, all map[string]mark) bool {
 	return Began(state, m.session) > 0
 }
 
-// OpenedFrom are the sessions that a stop in a repository was for, and did not stop.
+// OpenedFrom are the sessions that the last stop in a repository was for, and did not stop.
 func OpenedFrom(state string) (ids []string) {
 	all, err := marks()
 	if err != nil {
 		return nil
 	}
+	_, at := stops(state)
 	for _, m := range all {
-		if m.reaches(state, all) {
+		if m.end > 0 && m.end >= at && m.reaches(state, all) {
 			ids = append(ids, m.session)
 		}
 	}

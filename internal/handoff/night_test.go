@@ -132,7 +132,7 @@ func TestTheLastHandoffOfANight(t *testing.T) {
 	if got := output(runOpen, "--offline"); !strings.Contains(got, "could not be read, so a private handoff in it would be missed") || !strings.Contains(got, "\nNEXT\n") {
 		t.Errorf("a broken folder: %s", got)
 	}
-	if _, _, err := ClosedBy(".", id); err != nil {
+	if _, _, err := ClosedBy(".", id); err == nil || !strings.Contains(err.Error(), "could not be read") {
 		t.Errorf("a broken folder, resumed: %v", err)
 	}
 	put(link, string(was))
