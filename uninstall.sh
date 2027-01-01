@@ -88,10 +88,11 @@ drop_lines() {
   { [ "$2" -eq 1 ] || head -n "$(($2 - 1))" "$1"; tail -n "+$(($3 + 1))" "$1"; } > "$new"
   replace_file "$1" "$new"
 }
-# A kill can leave the copies that replace_file writes beside a file. They are relevio's.
+# A kill can leave the copies that are written beside a file before they take its place.
 drop_leftovers() {
   local f
-  for f in .claude/settings.json.relevio.?????? .claude/settings.local.json.relevio.?????? .gitignore.relevio.?????? CLAUDE.md.relevio.??????; do
+  for f in .claude/settings.json.relevio.?????? .claude/settings.local.json.relevio.?????? .gitignore.relevio.?????? CLAUDE.md.relevio.?????? \
+           .claude/hooks/*.relevio.?????? .claude/commands/*.relevio.?????? .claude/scripts/*.relevio.??????; do
     if [ -f "$f" ] && [ ! -L "$f" ]; then rm -f "$f"; fi
   done
 }
@@ -235,7 +236,8 @@ drop_each() {
 attributes_of() {
   [ ! -f "$1" ] || lines_of "$1" '(context-warn\.sh|session-start\.sh|session-end\.sh|turn-end\.sh|relevio\*) text eol=lf' | sort -rn
 }
-for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes; do [ -z "$(attributes_of "$f")" ] || must_write "$f"; done
+ATTRIBUTES=""
+for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes; do [ -z "$(attributes_of "$f")" ] || { ATTRIBUTES=1; must_write "$f"; }; done
 find_old_block
 [ -z "$FROM" ] || must_write CLAUDE.md
 # The lines of .gitignore that are relevio's own. The one of docs/handoff/ stays while the
@@ -286,7 +288,7 @@ for f in "$SETTINGS" .claude/settings.local.json; do
     if names_hooks "$f"; then REGISTERED=1; must_write "$f"; fi
   fi
 done
-if [ -z "$FROM$GI_OURS$REGISTERED$KEPT" ] && [ "${#DELETE[@]}" -eq 0 ] && [ ! -f "$INSTALLED" ] && [ ! -f relevio.md ]; then
+if [ -z "$FROM$GI_OURS$REGISTERED$KEPT$ATTRIBUTES" ] && [ "${#DELETE[@]}" -eq 0 ] && [ ! -f "$INSTALLED" ] && [ ! -f relevio.md ]; then
   fail "relevio is not installed in this project ($(pwd)), so nothing was removed. Run this from
        the folder where it was installed. To put back Claude Code's settings by hand:
        https://github.com/compota334/relevio/blob/main/docs/install.md#uninstall"
@@ -372,7 +374,7 @@ for f in "$SETTINGS" .claude/settings.local.json; do
   [ -f "$f" ] && [ ! -L "$f" ] || continue
   # Again: putting the settings back can have changed this file too.
   without_hooks "$f" || fail "$f changed meanwhile, and cannot be read now. Fix it, and run this again."
-  if [ "$(cat "$CLEAN")" = "{}" ]; then rm -f "$f"; info "removed: $f (nothing left in it)"
+  if [ "$(cat "$CLEAN")" = "{}" ] && { [ "$f" = "$SETTINGS" ] || names_hooks "$f"; }; then rm -f "$f"; info "removed: $f (nothing left in it)"
   elif names_hooks "$f"; then
     replace_file "$f" "$CLEAN"
     info "updated: $f (relevio hooks unregistered, rest preserved)"
@@ -382,7 +384,6 @@ done
 # --- 2. Hooks and slash commands ---------------------------------------------
 for f in ${DELETE[@]+"${DELETE[@]}"}; do rm -f "$f"; info "removed: $f"; done
 [ -z "$KEPT" ] || printf '%s' "$KEPT"
-if [ -f "$INSTALLED" ] && [ ! -L "$INSTALLED" ] && carries_relevio "$INSTALLED"; then rm -f "$INSTALLED"; info "removed: $INSTALLED"; fi
 for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes; do
   ours="$(attributes_of "$f")"; [ -n "$ours" ] || continue
   # shellcheck disable=SC2086  # one argument for each number
@@ -390,10 +391,19 @@ for f in .claude/hooks/.gitattributes .claude/scripts/.gitattributes; do
   [ -s "$f" ] || rm "$f"
   info "removed: relevio's lines in $f"
 done
-rmdir .claude/hooks .claude/commands .claude/scripts 2>/dev/null || true
 # The session records, the index and its cache live in git's own directory, never in the
 # repository's files, so nothing else would ever remove them.
-if GITCOMMON="$(git rev-parse --git-common-dir 2>/dev/null)" && [ -d "$GITCOMMON/relevio" ]; then
+# Every worktree of the clone shares them.
+in_another_worktree() {
+  local top here; here="$(git rev-parse --show-toplevel)"
+  while read -r top; do
+    if [ "$top" != "$here" ] && [ -f "$top/.claude/hooks/session-start.sh" ]; then echo "$top"; return 0; fi
+  done < <(git worktree list --porcelain | tr -d '\r' | sed -n 's/^worktree //p')
+  return 1
+}
+if GITCOMMON="$(git rev-parse --git-common-dir 2>/dev/null)" && [ -d "$GITCOMMON/relevio" ] && top="$(in_another_worktree)"; then
+  info "KEPT: $GITCOMMON/relevio (session records, index, cache), because $top still has relevio"
+elif [ -n "$GITCOMMON" ] && [ -d "$GITCOMMON/relevio" ]; then
   rm -rf "$GITCOMMON/relevio"; info "removed: $GITCOMMON/relevio (relevio's local state: session records, index, cache)"
 fi
 
@@ -408,8 +418,6 @@ elif [ -f relevio.md ]; then
     info "unchanged: relevio.md (not relevio's file: its title line does not match)"
   fi
 fi
-
-rmdir .claude 2>/dev/null || true
 
 # --- 3. Legacy CLAUDE.md block (installs from v0.17 and earlier) ------------
 if [ -n "$FROM" ]; then cut_old_block
@@ -438,6 +446,10 @@ if [ -d docs/handoff ] && [ -n "$PRIVATE" ]; then
     [ -n "$EXPOSED" ] || EXPOSED="(any handoff written there)"
   fi
 fi
+
+# The last one: while it is here, running this again finishes what a cut left half done.
+if [ -f "$INSTALLED" ] && [ ! -L "$INSTALLED" ] && carries_relevio "$INSTALLED"; then rm -f "$INSTALLED"; info "removed: $INSTALLED"; fi
+rmdir .claude/hooks .claude/commands .claude/scripts .claude 2>/dev/null || true
 
 # --- Done --------------------------------------------------------------------
 echo

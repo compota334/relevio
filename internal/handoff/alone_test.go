@@ -152,6 +152,25 @@ func TestASessionEndsOnlyWhenItsWorkIsPutAway(t *testing.T) {
 	end("no handoff of its own", "names this session")
 	end("which nothing excuses", "cannot be skipped", "--as-is")
 
+	// Private handoffs are never committed, and are put away all the same.
+	on()
+	if err := os.WriteFile(".gitignore", []byte("docs/handoff/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".gitignore")
+	git("commit", "-qm", "private")
+	end("private, and not written", "no handoff in docs/handoff names this session", "--as-is")
+	put("docs/handoff/2027-01-02_private.md", "Resume: claude --resume s-1\n")
+	later := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes("docs/handoff/2027-01-02_private.md", later, later); err != nil {
+		t.Fatal(err)
+	}
+	end("private, and written", ended)
+	if err := os.RemoveAll("docs/handoff"); err != nil {
+		t.Fatal(err)
+	}
+	git("reset", "-q", "--hard", "HEAD~1")
+
 	// The mode of a session with no start record can still be turned off.
 	git("config", "relevio.alone", "true")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-9")

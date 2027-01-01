@@ -1565,6 +1565,16 @@ echo x > "$d/.claude/settings.json.relevio.abc123"; out="$(uni)"
 check "uninstall: CLAUDE.md is saved as it was before the old block goes, and it runs no program of the project's" \
   "$([ "$(sum_of "$(ls "$d"/.git/CLAUDE.md.before-relevio.*)")" = "$before" ] && echo same):$(contains "$out" 'saved: '):$(exists "$d/ran"):$(exists "$d/.claude")" "same:yes:no:no"
 rm -rf "$d"
+d="$(fixture '')"; ins >/dev/null; echo '{}' > "$d/.claude/settings.local.json"; echo x > "$d/.claude/hooks/turn-end.sh.relevio.a1b2c3"; uni >/dev/null
+check "uninstall: an empty file of the user's stays, and a copy that a kill left goes" "$(cd "$d" && find .claude -type f)" ".claude/settings.local.json"
+ins >/dev/null; rm "$d"/.claude/hooks/*.sh "$d"/.claude/commands/*.md "$d"/.claude/scripts/*; rm "$d/.claude/settings.json"; mkdir -p "$d/.git/relevio"; uni >/dev/null
+check "uninstall: one that was cut once the files were gone is finished too" "$(exists "$d/.git/relevio"):$(cd "$d" && find .claude -type f)" "no:.claude/settings.local.json"
+rm -rf "$d"
+d="$(fixture '')"; printf '.claude/\n!.claude/\n%s\ndocs/handoff/\n%s\n' "$S_GI" "$E_GI" > "$d/.gitignore"; ins --private >/dev/null
+check "private: a line that another rule undid before the block is added in the block" "$(both)" "hidden:hidden"
+git -C "$d" worktree add -q "$d-wt" -b side 2>/dev/null; ( cd "$d-wt" && bash "$INSTALLER" >/dev/null 2>&1 ); mkdir -p "$d/.git/relevio"; main="$d"; d="$d-wt"; out="$(uni)"
+check "uninstall: the records that another worktree still uses stay, and it is said" "$(exists "$main/.git/relevio"):$(contains "$out" 'still has relevio')" "yes:yes"
+rm -rf "$d" "$main"
 # A relative cache folder would be one of the project's.
 d="$(fixture '')"; ins >/dev/null; mkdir "$d/relevio"; echo mine > "$d/relevio/a"
 ( cd "$d" && XDG_CACHE_HOME=. bash "$UNINSTALLER" --keep-settings >/dev/null 2>&1 )

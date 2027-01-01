@@ -156,6 +156,22 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	if _, err := base.Git(top, "rev-parse", "-q", "--verify", "HEAD"); err != nil {
 		return noHandoff, nil // a repository with no commit yet
 	}
+	// Private handoffs are only in this folder: git ignores them, and they are never sent.
+	if _, err := base.Git(top, "check-ignore", "-q", folder+"/2000-01-01_x.md"); err == nil {
+		at := privateHandoff(top, session)
+		if at == 0 {
+			return "no handoff in " + folder + " names this session: write it, or go to the folder where you wrote it", nil
+		}
+		if at < since {
+			add("the handoff is from before you began to work alone: bring it up to date")
+		}
+		if later, err := base.Git(top, "log", "--no-merges", "--format=%ce", fmt.Sprintf("--since=@%d", at+1), "HEAD"); err != nil {
+			unknown("what was committed after the handoff", err)
+		} else if mineAmong(top, later) {
+			add("there are commits after the handoff: bring it up to date")
+		}
+		return "", append(missing, stateLeft(session)...)
+	}
 	// By its Resume line: two branches can hold different handoffs under one name.
 	files, err := base.GitBytes(top, nil, "grep", "--no-color", "-G", "-l", "-z", "-e", "^Resume:.*"+session, "HEAD", "--", folder+"/")
 	if err != nil && base.ExitCode(err) != 1 { // 1 is "no match"
@@ -181,14 +197,9 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 	}
 	// Merges, and what others commit on a shared branch, are not its work.
 	later, err := base.Git(top, "log", "--no-merges", "--format=%ce", "HEAD", "^"+commit)
-	// "Name <email> time zone": what git would sign with, wherever it takes it from.
-	// With no identity set it does not answer, and then any commit may be its own.
-	ident, _ := base.Git(top, "var", "GIT_COMMITTER_IDENT")
-	_, me, _ := strings.Cut(ident, "<")
-	me, _, _ = strings.Cut(me, ">")
 	if err != nil {
 		unknown("what was committed after the handoff", err)
-	} else if later != "" && (me == "" || slices.Contains(strings.Split(later, "\n"), me)) {
+	} else if mineAmong(top, later) {
 		add("there are commits after the handoff: bring it up to date")
 	}
 	if remotes, err := base.Git(top, "remote"); err != nil {
@@ -200,12 +211,43 @@ func notPutAway(session string, since int64) (lost string, missing []string) {
 			add("the handoff is not on the remote: push it")
 		}
 	}
-	if lines, err := stateMissing(session); err != nil {
-		unknown("whether the state is up to date", err)
-	} else {
-		missing = append(missing, lines...)
+	return "", append(missing, stateLeft(session)...)
+}
+
+// mineAmong says whether one of these committers, one on each line, is the one of here.
+func mineAmong(top, committers string) bool {
+	// "Name <email> time zone": what git would sign with, wherever it takes it from.
+	// With no identity set it does not answer, and then any commit may be its own.
+	ident, _ := base.Git(top, "var", "GIT_COMMITTER_IDENT")
+	_, me, _ := strings.Cut(ident, "<")
+	me, _, _ = strings.Cut(me, ">")
+	return committers != "" && (me == "" || slices.Contains(strings.Split(committers, "\n"), me))
+}
+
+// privateHandoff is when the last handoff on disk that names the session was written, or 0.
+func privateHandoff(top, session string) (at int64) {
+	entries, _ := os.ReadDir(filepath.Join(top, folder))
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() || info.Size() > biggest || !strings.HasSuffix(e.Name(), ".md") {
+			continue
+		}
+		content, _ := os.ReadFile(filepath.Join(top, folder, e.Name()))
+		for line := range strings.Lines(string(content)) {
+			if strings.HasPrefix(line, "Resume:") && strings.Contains(line, session) {
+				at = max(at, info.ModTime().Unix())
+			}
+		}
 	}
-	return "", missing
+	return at
+}
+
+func stateLeft(session string) []string {
+	lines, err := stateMissing(session)
+	if err != nil {
+		return []string{fmt.Sprintf("git could not say whether the state is up to date: %v", err)}
+	}
+	return lines
 }
 
 // stateMissing is what the session in charge left out of the project's state.

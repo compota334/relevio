@@ -143,10 +143,11 @@ drop_lines() {
   { [ "$2" -eq 1 ] || head -n "$(($2 - 1))" "$1"; tail -n "+$(($3 + 1))" "$1"; } > "$new"
   replace_file "$1" "$new"
 }
-# A kill can leave the copies that replace_file writes beside a file. They are relevio's.
+# A kill can leave the copies that are written beside a file before they take its place.
 drop_leftovers() {
   local f
-  for f in .claude/settings.json.relevio.?????? .claude/settings.local.json.relevio.?????? .gitignore.relevio.?????? CLAUDE.md.relevio.??????; do
+  for f in .claude/settings.json.relevio.?????? .claude/settings.local.json.relevio.?????? .gitignore.relevio.?????? CLAUDE.md.relevio.?????? \
+           .claude/hooks/*.relevio.?????? .claude/commands/*.relevio.?????? .claude/scripts/*.relevio.??????; do
     if [ -f "$f" ] && [ ! -L "$f" ]; then rm -f "$f"; fi
   done
 }
@@ -518,9 +519,12 @@ if [ "$PRIVATE" -eq 1 ]; then
   if [ -z "$missing" ]; then
     info "unchanged: .gitignore (.claude/ and docs/handoff/ are already ignored)"
   else
-    # One that is there already, and does nothing because of another rule, is not repeated.
-    for line in $missing; do [ -z "$([ ! -f .gitignore ] || lines_of .gitignore "${line/./\\.}")" ] || missing="$(grep -vxF "$line" <<<"$missing" || true)"; done
     at=""; [ ! -f .gitignore ] || at="$(lines_of .gitignore "$GI_MARK")"; at="${at%%[!0-9]*}"
+    # One that is in the block or after it, and does nothing because of a later rule, is not
+    # repeated. One from before the block is: the rule that undoes it can be in between.
+    if [ -n "$at" ]; then
+      missing="$(while read -r line; do tail -n "+$at" .gitignore | LC_ALL=C tr -d '\r' | grep -xF "$line" >/dev/null || echo "$line"; done <<<"$missing")"
+    fi
     new="$(mktemp)"
     if [ -n "$at" ]; then
       { head -n "$at" .gitignore
@@ -529,7 +533,7 @@ if [ "$PRIVATE" -eq 1 ]; then
         tail -n "+$((at + 1))" .gitignore; } > "$new"
     else
       { [ ! -s .gitignore ] || { cat .gitignore; echo; }
-        printf '%s\n' "$GI_START" ${missing:+"$missing"} "$GI_END"; } > "$new"
+        printf '%s\n' "$GI_START" "$missing" "$GI_END"; } > "$new"
     fi
     [ -f .gitignore ] || : > .gitignore
     replace_file .gitignore "$new"
