@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md dbab20a70f18. If they differ, the English one is right. -->
+<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md 501160545590. If they differ, the English one is right. -->
 ---
 title: "병렬 AI 에이전트가 서로의 작업을 덮어쓰지 않게 하는 법"
 published: false

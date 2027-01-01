@@ -108,6 +108,10 @@ class Page(html.parser.HTMLParser):
             if any(t == "h1" for t, _, _ in self.open): self.h1[-1] += data
 
 
+def data_of(page, kind):
+    return next((d for d in page.data if d["@type"] == kind), {})
+
+
 def under(md, head):
     """What a Markdown text has below a heading, up to the next one."""
     at = ("\n" + md).find("\n%s\n" % head)
@@ -212,6 +216,8 @@ for name, (lang, path, page) in pages.items():
     m = {k: v[0] for k, v in page.meta.items()}
     for what, value in (("title", page.title), ("description", m.get("description"))):
         if not value or seen.setdefault((what, value), name) != name: say("search", "%s missing or repeated" % what)
+    if not m.get("og:image:alt"): say("search", "the share image has no description")
+    if not path and (data_of(page, "VideoObject").get("contentUrl", "")[len(BASE):] not in FILES or not re.fullmatch(r"\d{4}-\d\d-\d\d", data_of(page, "VideoObject").get("uploadDate", ""))): say("search", "the video is not described")
     if "robots" in m: say("search", "robots says %s" % m["robots"])
     if m.get("og:image", "")[len(BASE):] not in FILES: say("search", "og:image does not exist")
     if [r["href"] for r in page.rel if r["rel"] == "canonical"] != [here]: say("search", "canonical")
@@ -221,7 +227,7 @@ for name, (lang, path, page) in pages.items():
         say("search", "Open Graph")
     if sorted(page.meta["og:locale:alternate"]) != sorted(LANGS[one]["locale"] for one in LANGS if one != lang): say("search", "og:locale:alternate")
     data = {d["@type"]: d for d in page.data}
-    types = {"TechArticle", "BreadcrumbList"} if slug else {"CollectionPage", "BreadcrumbList"} if path else {"SoftwareApplication", "WebPage", "FAQPage"}
+    types = {"TechArticle", "BreadcrumbList"} if slug else {"CollectionPage", "BreadcrumbList"} if path else {"SoftwareApplication", "WebPage", "VideoObject", "FAQPage"}
     if set(data) != types: say("search", "structured data %s" % sorted(data))
     if any(d.get("inLanguage", lang) != lang or "inLanguage" not in d and t not in ("BreadcrumbList", "SoftwareApplication") for t, d in data.items()): say("search", "inLanguage")
     if any(data[t]["url"] != here for t in types & set(data) & {"TechArticle", "CollectionPage", "WebPage"}): say("search", "an address in the structured data")

@@ -76,7 +76,7 @@ age -d claude-chats-2026-12-31.tar.gz.age | tar -xzf - -C restored
 
 암호 문구와 복구 키는 내 터미널에서 한 번만 입력하며, 다른 누구도 갖고 있지 않습니다. 둘 다 잃어버리면 사본은 열 수 없습니다. 묶음 파일은 평범한 age 파일이라 relevio 없이도 열 수 있습니다.
 
-relevio가 하지 않는 일도 있습니다. 예전 대화 안을 검색하지 않고, 대화를 팀과 공유하지 않으며, Codex나 ZCode의 대화는 보관하지 않습니다. 팀을 위해서는 다른 것이 있습니다. 세션마다 저장소에 남기는 [핸드오프](https://compota334.github.io/relevio/ko/articles/claude-code-handoff-template/)입니다.
+Relevio가 하지 않는 일도 있습니다. 예전 대화 안을 검색하지 않고, 대화를 팀과 공유하지 않으며, Codex나 ZCode의 대화는 보관하지 않습니다. 팀을 위해서는 다른 것이 있습니다. 세션마다 저장소에 남기는 [핸드오프](https://compota334.github.io/relevio/ko/articles/claude-code-handoff-template/)입니다.
 
 ```
 /plugin marketplace add compota334/relevio

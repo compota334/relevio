@@ -45,7 +45,7 @@ models), relevio moves its warnings ahead of the summary
 With auto-compact on, Claude Code replaces the conversation with a summary,
 and the fine detail of the work (what was tried, what failed, what is half
 done) is gone. The agent cannot see how full its own window is, so it may
-start a large change at 85% and hit the wall in the middle. relevio tells the
+start a large change at 85% and hit the wall in the middle. Relevio tells the
 agent its usage in tokens about every 10%, and at 80% has it close the session
 with a written handoff while there is still room to do it well.
 
@@ -74,16 +74,16 @@ private data that an agent read on the way, so relevio does not publish it.
 
 ### Does it work with ZCode or GLM models?
 
-Yes. relevio runs as a plugin in [ZCode](install.md#zcode-zai-support), and GLM models
+Yes. Relevio runs as a plugin in [ZCode](install.md#zcode-zai-support), and GLM models
 plugged into Claude Code are recognized with their real window size.
 
 ### Does it send my code or conversations anywhere?
 
-No. relevio runs locally in your project and sends no code or conversation
+No. Relevio runs locally in your project and sends no code or conversation
 anywhere. Out of the box, opening a session makes two network calls: a `git
 fetch` from your project's own remotes, and reading relevio's published version
 number from GitHub, to tell you when an update exists. The first session of each
 version also downloads relevio's program from its GitHub release. The
 encrypted archive stays in `~/.relevio/` unless you choose to keep a copy off
 the machine or turn on timestamps (which send only fingerprints, never
-content). relevio is free and open source under the [MIT](../LICENSE) license.
+content). Relevio is free and open source under the [MIT](../LICENSE) license.

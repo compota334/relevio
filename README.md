@@ -2,8 +2,8 @@
 
 **Shared memory for Claude Code.** At the end of each session, the agent writes down what was
 done, what is pending and why, in your repo. The next one starts from there: yours, a
-teammate's or another agent's. relevio also warns when two branches change the same files,
-and keeps every conversation, with an encrypted backup if you want it.
+teammate's or another agent's. Relevio also warns when two branches change the same files,
+and keeps every conversation, with an encrypted backup only you can open.
 
 English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.pt-BR.md) · [简体中文](docs/i18n/README.zh-Hans.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Русский](docs/i18n/README.ru.md) · [Українська](docs/i18n/README.uk.md)
 
@@ -43,9 +43,9 @@ English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.p
 - **Work that goes on when you leave.** Say "I'm leaving, go on alone". The agent gets no new
   permissions, so one that it has to ask for can still stop it.
 - **An agent that leads other agents** (team mode). One more file says where the whole project
-  stands: what is open, who leads, what was decided and what waits for you. relevio tells
+  stands: what is open, who leads, what was decided and what waits for you. Relevio tells
   you which lines are out of date. The team here is made of agents, and not of people. [Two ways to work](#two-ways-to-work).
-- **An agent that knows how much room it has left.** It cannot see that by itself. relevio
+- **An agent that knows how much room it has left.** It cannot see that by itself. Relevio
   tells it, so that it does not start something big with no space to finish.
 
 ## What a handoff looks like
@@ -70,7 +70,7 @@ You can read it, correct it, and review it in a pull request like any other file
 | **Full conversations** | On your computer, where Claude Code keeps them | You | No |
 | **Encrypted backup** (optional) | On your computer, and in your own cloud if you want | Only someone with your keys | Yes. On your computer, a list of folder names and sizes is not |
 
-relevio does not share conversations between people: a teammate gets the handoff, which can
+Relevio does not share conversations between people: a teammate gets the handoff, which can
 quote what you decided, and not the chat. It has no server and no account, and sends your code and conversations to nobody. Out of the box, it goes
 online only to fetch from your own remotes, to see if there is a new version, and to download its
 program once per version. [More](docs/faq.md#does-it-send-my-code-or-conversations-anywhere).
@@ -98,7 +98,7 @@ If this folder is not a git repository, explain what that is and offer to make i
    /plugin install relevio@relevio
    ```
 
-2. Open a **new session** and say hello. relevio introduces itself in your language: what
+2. Open a **new session** and say hello. Relevio introduces itself in your language: what
    is on in this project, and what to say to turn on the rest.
 3. Work as usual. When you are done, say "write the handoff". Next time, open a session
    with `/relevio:kickoff` and it goes on from there.
@@ -124,7 +124,7 @@ the main one. To share relevio in one repo with other people, or to use it on ZC
   which keeps them out of git with a few lines in `.gitignore`. Never both in one project.
 - **To take it out:** first say "undo relevio's settings" in a session, then
   `claude plugin uninstall relevio@relevio`. Your handoffs and your backup stay:
-  [what else does](docs/install.md#uninstall). relevio is free and open source, under the MIT license.
+  [what else does](docs/install.md#uninstall). Relevio is free and open source, under the MIT license.
 
 ## How it compares
 
@@ -146,8 +146,8 @@ the main one. To share relevio in one repo with other people, or to use it on ZC
 | **What it adds** | A handoff for each session, in `docs/handoff/` | One more file, `docs/STATE.md`, which relevio checks so that it does not grow old |
 
 You install the same thing for both, and you can change your mind: deleting `docs/STATE.md`
-ends team mode. relevio does not start agents or give them orders. That is up to you, Claude
-Code or the tool you already use. relevio keeps what they know from getting lost.
+ends team mode. Relevio does not start agents or give them orders. That is up to you, Claude
+Code or the tool you already use. Relevio keeps what they know from getting lost.
 [More about team mode](docs/reference.md#team-mode-a-project-led-by-one-agent).
 
 ## Where it works
@@ -177,7 +177,7 @@ Code or the tool you already use. relevio keeps what they know from getting lost
 - [Questions](docs/faq.md)
 - [How the ZCode port was measured](docs/2026-08-26_zcode-investigation.md)
 
-relevio is developed with relevio: its own [handoffs](docs/handoff/) and [state](docs/STATE.md)
+Relevio is developed with relevio: its own [handoffs](docs/handoff/) and [state](docs/STATE.md)
 are in this repository, in Spanish.
 
 ## Guides

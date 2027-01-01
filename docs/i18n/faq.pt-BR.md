@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md df1a12b7a7e2. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md 111aaa42992a. If they differ, the English one is right. -->
 # Perguntas frequentes sobre o relevio
 
 Parte da documentação do [relevio](README.pt-BR.md). O site usa esta página como ela está.

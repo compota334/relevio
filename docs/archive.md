@@ -4,7 +4,7 @@ Part of the [relevio](../README.md) documentation.
 
 Claude Code keeps each conversation as a plain file in `~/.claude/projects/`,
 and files can still disappear: its own cleanup, a bug, a deleted folder.
-relevio keeps an **encrypted copy of every conversation** of this machine in
+Relevio keeps an **encrypted copy of every conversation** of this machine in
 `~/.relevio/` (or `$RELEVIO_HOME`), outside every repository, and can put a
 lost one back so `claude --resume` opens it again.
 
@@ -91,7 +91,7 @@ agent looks it up with `list`, reads `guide`, and has you run `restore`.
 
 ## Keys in the keychain
 
-`setup --keychain` asks for nothing. relevio makes both keys and leaves them in
+`setup --keychain` asks for nothing. Relevio makes both keys and leaves them in
 the computer's own keychain: macOS Keychain, Windows Credential Manager, or the
 Secret Service of a Linux desktop (GNOME Keyring, KWallet). `restore` then opens
 the archive without a passphrase.
@@ -101,7 +101,7 @@ the archive without a passphrase.
   conversations there in clear.
 - **What it does not.** If you lose the computer, you lose the archive. For a copy
   elsewhere you need keys of your own first: `keys save` has you choose a
-  passphrase and shows the recovery key once. relevio refuses to set a copy until
+  passphrase and shows the recovery key once. Relevio refuses to set a copy until
   then.
 - **No keychain** (a server, some Linux desktops): it says so and sets nothing up.
   Use `setup`, with a passphrase.
@@ -128,7 +128,7 @@ Two ways to send it, one code path:
 
 1. **A synced folder**: any folder a sync client already mirrors (Google Drive
    for desktop, Dropbox, OneDrive, iCloud, Syncthing, a NAS mount).
-   `remote set folder <path>`. relevio writes there; the client uploads.
+   `remote set folder <path>`. Relevio writes there; the client uploads.
 2. **rclone**: talks to the provider itself (Google Drive, S3, B2, SFTP,
    WebDAV and about 70 more), which is the way on Linux, where Google has no
    Drive client. Connect it once in your terminal, for Google Drive with

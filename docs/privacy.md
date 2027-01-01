@@ -1,6 +1,6 @@
 # Privacy: what relevio reads, keeps and sends
 
-Part of the [relevio](../README.md) documentation. relevio has no server, no account and no
+Part of the [relevio](../README.md) documentation. Relevio has no server, no account and no
 analytics. Its author receives nothing about you, your code or your conversations.
 
 ## What it reads, and why

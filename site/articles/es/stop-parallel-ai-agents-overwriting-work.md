@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md dbab20a70f18. If they differ, the English one is right. -->
+<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md 501160545590. If they differ, the English one is right. -->
 ---
 title: "Cómo evitar que agentes de IA en paralelo se pisen el trabajo"
 published: false
@@ -80,7 +80,7 @@ Es una instrucción y no un candado, así que un agente puede saltársela. Solo 
 
 ## Si quieres que esa comprobación se haga por ti
 
-[relevio](https://compota334.github.io/relevio/es/), un plugin gratuito para Claude Code que desarrollo yo, le da al agente un script para esa comprobación y le indica que lo ejecute antes de la primera edición. Lista las ramas abiertas que tienen commits que cambian los mismos archivos, y quién está en ellas si dejaron un handoff. Compara los cambios y no los ID de los commits, así que una rama integrada con rebase normalmente no da una falsa alarma. Una integrada con squash todavía puede darla. También es una instrucción, así que no bloquea nada, y no puede ver el trabajo sin commit ni a dos agentes en la misma rama.
+[Relevio](https://compota334.github.io/relevio/es/), un plugin gratuito para Claude Code que desarrollo yo, le da al agente un script para esa comprobación y le indica que lo ejecute antes de la primera edición. Lista las ramas abiertas que tienen commits que cambian los mismos archivos, y quién está en ellas si dejaron un handoff. Compara los cambios y no los ID de los commits, así que una rama integrada con rebase normalmente no da una falsa alarma. Una integrada con squash todavía puede darla. También es una instrucción, así que no bloquea nada, y no puede ver el trabajo sin commit ni a dos agentes en la misma rama.
 
 ```
 /plugin marketplace add compota334/relevio

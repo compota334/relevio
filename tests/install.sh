@@ -1759,7 +1759,7 @@ PY
   bad="$out/bad"; mkdir -p "$bad/.claude-plugin" "$bad/docs"; cp -r "$REPO/docs/i18n" "$REPO/docs/assets" "$bad/docs/"; cp "$REPO/README.md" "$bad/README.md"
   mkdir -p "$bad/internal/handoff/text"; cp "$REPO/internal/handoff/text/logo.svg" "$bad/internal/handoff/text/"
   cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
-  sed 's/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/docs/faq.md" > "$bad/docs/faq.md"
+  sed 's/^No\. Relevio runs locally/> No. Relevio runs locally/' "$REPO/docs/faq.md" > "$bad/docs/faq.md"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: a quote block in the FAQ stops the build, naming the line" \
     "$(printf '%s' "$msg" | grep -c 'docs/faq.md line [0-9]*: unsupported Markdown for the page')" "1"

@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md df1a12b7a7e2. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md 111aaa42992a. If they differ, the English one is right. -->
 # 常见问题解答
 
 本页是 [relevio](README.zh-Hans.md) 文档的一部分，网站直接使用这一页的内容。
@@ -19,7 +19,7 @@ Claude Code 有三种自动压缩：`autoCompactEnabled`（窗口写满时）、
 
 ### 上下文窗口写满了会怎样？
 
-开启自动压缩时，Claude Code 会用一段摘要替换整个对话，工作中的细节（试过什么、什么失败了、什么做到一半）就此丢失。智能体看不到自己的窗口用了多少，所以可能在 85% 时开始一项大改动，做到一半就撞上上限。relevio 大约每 10% 就告诉智能体一次已用的 token 数，到 80% 时让它写好交接文档（handoff）并结束会话，这时剩下的空间还足够把文档写好。
+开启自动压缩时，Claude Code 会用一段摘要替换整个对话，工作中的细节（试过什么、什么失败了、什么做到一半）就此丢失。智能体看不到自己的窗口用了多少，所以可能在 85% 时开始一项大改动，做到一半就撞上上限。Relevio 大约每 10% 就告诉智能体一次已用的 token 数，到 80% 时让它写好交接文档（handoff）并结束会话，这时剩下的空间还足够把文档写好。
 
 ### 明天怎么接着做，又不丢失上下文？
 
@@ -35,8 +35,8 @@ Claude Code 有三种自动压缩：`autoCompactEnabled`（窗口写满时）、
 
 ### 支持 ZCode 或 GLM 模型吗？
 
-支持。relevio 可以作为插件在 [ZCode](../install.md#zcode-zai-support) 里运行；接入 Claude Code 的 GLM 模型也能被识别，并使用其真实的窗口大小。
+支持。Relevio 可以作为插件在 [ZCode](../install.md#zcode-zai-support) 里运行；接入 Claude Code 的 GLM 模型也能被识别，并使用其真实的窗口大小。
 
 ### 它会把我的代码或对话发送到别处吗？
 
-不会。relevio 在你的项目里本地运行，不会把代码或对话发送到任何地方。默认情况下，打开一个会话会产生两次网络请求：一次是从你项目自己的远程仓库执行 `git fetch`，另一次是从 GitHub 读取 relevio 已发布的版本号，以便在有更新时告诉你。每个版本的第一个会话还会从 GitHub release 下载 relevio 的程序。加密备份只保存在 `~/.relevio/`，除非你选择在这台机器之外再存一份副本，或者开启时间戳（只发送哈希值，绝不发送内容）。relevio 免费且开源，采用 [MIT](../../LICENSE) 许可证。
+不会。Relevio 在你的项目里本地运行，不会把代码或对话发送到任何地方。默认情况下，打开一个会话会产生两次网络请求：一次是从你项目自己的远程仓库执行 `git fetch`，另一次是从 GitHub 读取 relevio 已发布的版本号，以便在有更新时告诉你。每个版本的第一个会话还会从 GitHub release 下载 relevio 的程序。加密备份只保存在 `~/.relevio/`，除非你选择在这台机器之外再存一份副本，或者开启时间戳（只发送哈希值，绝不发送内容）。Relevio 免费且开源，采用 [MIT](../../LICENSE) 许可证。

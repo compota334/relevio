@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md e57fb7d211f4. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md 1a860a2d724f. If they differ, the English one is right. -->
 ---
 title: "Claude Codeのセッション間メモリ：8ツールを比較"
 published: false
@@ -33,7 +33,7 @@ Claude Codeの新しいセッションは、いつも空のコンテキストウ
 | **cc-handoff** | エージェントが、`/handoff`と入力したときに | `~/.claude/handoffs/<project>/` |
 | **auto-handoff** | エージェントが、50分間の無操作の後に | `docs/handoffs/`（コミットしない） |
 | **handover** | エージェントが、`/handover`と入力したときに | 1つのファイル`.claude/handover.md` |
-| **relevio** | エージェントが、セッションの終わりに | `docs/handoff/`（gitにコミット） |
+| **Relevio** | エージェントが、セッションの終わりに | `docs/handoff/`（gitにコミット） |
 
 利害関係の開示：relevioは私が作りました。公平を期すため、以下の説明はすべて、各ツール自身のREADMEやドキュメントに基づいています。2026年12月3日に確認しました（relevioの説明は12月30日に更新）。スター数はGitHub APIによる2026年12月の値です。
 
@@ -83,7 +83,7 @@ handoverは、セッションごとに1ファイルではなく、`.claude/hando
 
 リポジトリからインストールするようClaudeに頼むか、スキルのファイルを`.claude/skills/`にコピーします。READMEによるとMITです。
 
-## relevio
+## Relevio
 
 私が作ったものなので、そのつもりで読んでください（[README](https://github.com/compota334/relevio)）。どのセッションも、書かれた引き継ぎメモで終わります。セッションごとに日付入りのファイルが`docs/handoff/`に1つでき、gitにコミットされます。ヘッダー（日付、ブランチ、コミット範囲、触れた領域、`claude --resume`コマンド）は、モデルが書くのではなくgitから算出します。生成される索引はコミットの対象外で、すべてのブランチの引き継ぎメモが一覧になります。
 
@@ -91,19 +91,19 @@ handoverは、セッションごとに1ファイルではなく、`.claude/hando
 
 始めるときは、`/relevio:kickoff`が自分のブランチの最新の引き継ぎメモを読み、そこから続けます。どのブランチを続けるかを尋ねるのは、直近の作業が別のブランチに残っている場合だけです。チームでは、ブランチごとに独立したレーンになります（[チーム向け](https://github.com/compota334/relevio/blob/main/docs/teams.md)）。Linux、macOS、Windowsで動き、gitリポジトリが必要です。Claude Codeのほか、ZCodeで使え、Codexには実験的に対応しています。MIT。
 
-## relevioが向かないケース
+## Relevioが向かないケース
 
-- 過去のセッションを検索したい場合。relevioには、意味検索も全文検索もありません。`/relevio:revisit`は、引き継ぎメモの索引からセッションを探します。claude-memには、キーワード検索と意味検索があります。
-- ひとりでに書かれるメモリがほしい場合。relevioが引き継ぎメモを書くのは、セッションの終わりだけです。あなたが頼むか、80%の警告がエージェントに促します。自動メモリ、claude-mem、claude-rememberは、作業しながら記録します。
-- gitリポジトリで作業していない場合。relevioの引き継ぎメモはgitの中にあります。
-- 長いセッションをそのまま自動で続けたい場合。relevioはコンパクトをオフにすることを勧めていて、オフにすると、ウィンドウがいっぱいになったセッションは、要約されずに停止します（[理由](https://compota334.github.io/relevio/ja/articles/claude-code-disable-auto-compact/)）。
-- Claude CodeとZCode以外に、CursorやOpenCodeなどのエージェントを使う場合。relevioのCodex対応は実験的です。Linux上の本物のCodexを模擬モデルで動かして試しただけで、日常の作業ではまだ使っていません。暗号化アーカイブは、Codexの会話を保存しません。claude-memは、Codex、Cursor、OpenCodeなどに対応しています。
+- 過去のセッションを検索したい場合。Relevioには、意味検索も全文検索もありません。`/relevio:revisit`は、引き継ぎメモの索引からセッションを探します。claude-memには、キーワード検索と意味検索があります。
+- ひとりでに書かれるメモリがほしい場合。Relevioが引き継ぎメモを書くのは、セッションの終わりだけです。あなたが頼むか、80%の警告がエージェントに促します。自動メモリ、claude-mem、claude-rememberは、作業しながら記録します。
+- gitリポジトリで作業していない場合。Relevioの引き継ぎメモはgitの中にあります。
+- 長いセッションをそのまま自動で続けたい場合。Relevioはコンパクトをオフにすることを勧めていて、オフにすると、ウィンドウがいっぱいになったセッションは、要約されずに停止します（[理由](https://compota334.github.io/relevio/ja/articles/claude-code-disable-auto-compact/)）。
+- Claude CodeとZCode以外に、CursorやOpenCodeなどのエージェントを使う場合。RelevioのCodex対応は実験的です。Linux上の本物のCodexを模擬モデルで動かして試しただけで、日常の作業ではまだ使っていません。暗号化アーカイブは、Codexの会話を保存しません。claude-memは、Codex、Cursor、OpenCodeなどに対応しています。
 
 ## 組み合わせて使う
 
 これらのツールは、排他的ではありません。CLAUDE.mdはどれとも併用でき、auto-handoffは別のプラグインの引き継ぎコマンドを起動できます。どれを選ぶにしても、古い会話がClaude Codeのデフォルトである30日後のクリーンアップで消えないかを確認してください（[詳細](https://compota334.github.io/relevio/ja/articles/claude-code-deletes-conversations/)）。
 
-relevioを試すには：
+Relevioを試すには：
 
 ```
 /plugin marketplace add compota334/relevio

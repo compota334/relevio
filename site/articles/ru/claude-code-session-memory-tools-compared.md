@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md e57fb7d211f4. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md 1a860a2d724f. If they differ, the English one is right. -->
 ---
 title: "Память Claude Code между сессиями: сравнение восьми инструментов"
 published: false
@@ -33,7 +33,7 @@ canonical_url: https://compota334.github.io/relevio/ru/articles/claude-code-sess
 | **cc-handoff** | Агент, когда вы вводите `/handoff` | `~/.claude/handoffs/<project>/` |
 | **auto-handoff** | Агент после 50 минут простоя | `docs/handoffs/`, без коммита |
 | **handover** | Агент, когда вы вводите `/handover` | Один файл, `.claude/handover.md` |
-| **relevio** | Агент, когда сессия заканчивается | `docs/handoff/`, с коммитом в git |
+| **Relevio** | Агент, когда сессия заканчивается | `docs/handoff/`, с коммитом в git |
 
 Сразу оговорюсь: relevio сделал я. Чтобы всё было честно, каждое описание ниже взято из README или документации самого инструмента, прочитанных 3 декабря 2026 года (описание relevio обновлено 30 декабря). Число звёзд взято из API GitHub, декабрь 2026 года.
 
@@ -83,7 +83,7 @@ Auto memory хранит заметки, которые Claude пишет сам
 
 Установка: попросите Claude установить из репозитория или скопируйте файлы скилла в `.claude/skills/`. MIT, по README.
 
-## relevio
+## Relevio
 
 Мой, так что читайте с учётом этого ([README](https://github.com/compota334/relevio)). Каждая сессия заканчивается письменным handoff, по одному файлу с датой на сессию в `docs/handoff/`, с коммитом в git. Шапка (дата, ветка, диапазон коммитов, затронутые области, команда `claude --resume`) вычисляется из git, а не пишется моделью, а сгенерированный указатель, который не попадает в ваши коммиты, перечисляет все handoff на всех ветках.
 
@@ -94,9 +94,9 @@ Auto memory хранит заметки, которые Claude пишет сам
 ## Когда relevio вам не подойдёт
 
 - Вам нужен поиск по прошлым сессиям. В relevio нет ни семантического, ни полнотекстового поиска; `/relevio:revisit` находит сессии по указателю handoff. В claude-mem есть поиск и по ключевым словам, и семантический.
-- Вам нужна память, которая пишется сама. relevio пишет handoff, только когда сессия заканчивается, когда вы об этом просите или когда к этому подталкивает агента предупреждение на 80 %. Auto memory, claude-mem и claude-remember записывают по ходу работы.
+- Вам нужна память, которая пишется сама. Relevio пишет handoff, только когда сессия заканчивается, когда вы об этом просите или когда к этому подталкивает агента предупреждение на 80 %. Auto memory, claude-mem и claude-remember записывают по ходу работы.
 - У вас нет git-репозитория. Handoff в relevio живут в git.
-- Вы хотите, чтобы долгие сессии шли сами собой. relevio советует отключить сжатие, и тогда сессия, заполнившая окно, останавливается, а не пересказывается ([почему](https://compota334.github.io/relevio/ru/articles/claude-code-disable-auto-compact/)).
+- Вы хотите, чтобы долгие сессии шли сами собой. Relevio советует отключить сжатие, и тогда сессия, заполнившая окно, останавливается, а не пересказывается ([почему](https://compota334.github.io/relevio/ru/articles/claude-code-disable-auto-compact/)).
 - Вы пользуетесь Cursor, OpenCode или другим агентом, кроме Claude Code и ZCode. Поддержка Codex в relevio экспериментальная: она опробована внутри настоящего Codex на Linux с имитацией модели, но не в повседневной работе, и зашифрованный архив не хранит разговоры Codex. claude-mem охватывает Codex, Cursor, OpenCode и другие.
 
 ## Сочетать можно

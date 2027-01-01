@@ -164,7 +164,7 @@ class Site:
     def crumbs(self, lang, path, title):
         """Where a page is: (for the page, for the structured data)."""
         ui, up = LANGS[lang], "../" * path.count("/")
-        steps = [("relevio", "", up)] + ([(ui["articles"], INDEX, "../")] if path != INDEX else [])
+        steps = [("Relevio", "", up)] + ([(ui["articles"], INDEX, "../")] if path != INDEX else [])
         shown = '<nav class="crumbs" aria-label="%s"><ol>%s</ol></nav>' % (esc(ui["crumbs"]), "".join(
             '<li><a href="%s">%s</a></li>' % (href, esc(name)) for name, _, href in steps))
         return shown, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
@@ -204,6 +204,10 @@ class Site:
              "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
              "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
             {"@context": "https://schema.org", "@type": "WebPage", "url": address(lang), "name": ui["title"], "inLanguage": lang,
+             "about": {"@id": PAGE + "#relevio"}},
+            # What the page shows first, for a search engine that cannot watch it.
+            {"@context": "https://schema.org", "@type": "VideoObject", "name": ui["headline"], "description": doc["demo"], "inLanguage": lang,
+             "thumbnailUrl": PAGE + "social-preview.png", "contentUrl": PAGE + "demo.mp4", "uploadDate": dates("docs/assets/demo.mp4")[1],
              "about": {"@id": PAGE + "#relevio"}},
             {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": lang, "url": address(lang) + "#faq",
              "mainEntity": [{"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": text}}

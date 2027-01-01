@@ -89,4 +89,4 @@ claude --worktree login
 /plugin install relevio@relevio
 ```
 
-그런 다음 새 세션을 열고 "팀 모드 켜 줘"라고 말하세요. 위의 `docs/STATE.md`를 이미 만들었다면, 먼저 이름을 바꾸고(예: `docs/STATE-old.md`) 그 행들을 새 파일로 옮겨 달라고 에이전트에게 요청하세요. relevio는 자기가 쓰지 않은 파일은 건드리지 않습니다.
+그런 다음 새 세션을 열고 "팀 모드 켜 줘"라고 말하세요. 위의 `docs/STATE.md`를 이미 만들었다면, 먼저 이름을 바꾸고(예: `docs/STATE-old.md`) 그 행들을 새 파일로 옮겨 달라고 에이전트에게 요청하세요. Relevio는 자기가 쓰지 않은 파일은 건드리지 않습니다.

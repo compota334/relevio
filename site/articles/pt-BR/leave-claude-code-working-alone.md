@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/leave-claude-code-working-alone.md 8d620e15f896. If they differ, the English one is right. -->
+<!-- Translated from site/articles/leave-claude-code-working-alone.md 859a578dc3be. If they differ, the English one is right. -->
 ---
 title: "Como deixar o Claude Code trabalhando sozinho e achar tudo pronto, não travado"
 published: false

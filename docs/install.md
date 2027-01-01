@@ -93,7 +93,7 @@ settings is relevio's own, downloaded again if it is not beside it.
 
 1. **One person** runs the installer above in the repo, commits `.claude/` and pushes. Nobody
    else installs anything.
-2. **The others** pull and open a new Claude Code session. relevio is on. The first session on
+2. **The others** pull and open a new Claude Code session. Relevio is on. The first session on
    each computer downloads its program, and asks that person about Claude Code's settings,
    which are their own and not the repo's. On Linux it needs `curl`, and on Windows, Git for Windows.
 3. **Everybody** works on a branch of their own, and says "write the handoff" at the end. The
@@ -193,7 +193,7 @@ that is simply wrong.
 
 ## ZCode (Z.ai) support
 
-relevio also runs inside [ZCode](https://zcode.z.ai), Z.ai's agentic desktop
+Relevio also runs inside [ZCode](https://zcode.z.ai), Z.ai's agentic desktop
 environment, as a plugin. ZCode's plugin format is Claude Code-compatible
 (same manifest fallback, same `hooks/hooks.json` shape, same
 `CLAUDE_PLUGIN_ROOT` variable), so the same plugin works on both hosts.
@@ -234,7 +234,7 @@ the percentages need no table of models. What differs there:
   `codex resume <id>`.
 - Codex summarizes a conversation at 90% of its window and has no switch to turn
   that off. The handoff is asked for at 80%, before that.
-- relevio changes no setting of Codex, and the encrypted archive does not keep its
+- Relevio changes no setting of Codex, and the encrypted archive does not keep its
   conversations.
 - Codex does not list a plugin's commands. Ask for "the kickoff" or "a handoff" in
   plain words: the agent is told which file to follow.

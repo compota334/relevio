@@ -61,9 +61,9 @@ canonical_url: https://compota334.github.io/relevio/ko/articles/claude-code-cont
 
 ## 알아서 해 주기를 원한다면
 
-위의 일을 손으로 하는 데 지쳐서, 무료 오픈 소스 Claude Code 플러그인 [relevio](https://compota334.github.io/relevio/ko/)를 만들었습니다. relevio는 에이전트의 첫 도구 호출 때, 그 뒤로는 약 10%마다 윈도우가 얼마나 찼는지 사용한 토큰과 남은 토큰으로 알려 줍니다. 80%가 되면 날짜가 적힌 핸드오프로 마무리하기 위한 체크리스트를 건네고, 85, 90, 95%에서 다시 경고하며, 99%에서는 사용자가 확인할 때까지 에이전트를 멈춥니다. 또한 사용자가 동의하면 Claude Code의 세 가지 자동 압축을 끄고 `cleanupPeriodDays`를 늘리며, 원래 값으로 되돌릴 수도 있습니다. 다음 세션은 `/relevio:kickoff`로 열면 최신 핸드오프에서 시작합니다.
+위의 일을 손으로 하는 데 지쳐서, 무료 오픈 소스 Claude Code 플러그인 [relevio](https://compota334.github.io/relevio/ko/)를 만들었습니다. Relevio는 에이전트의 첫 도구 호출 때, 그 뒤로는 약 10%마다 윈도우가 얼마나 찼는지 사용한 토큰과 남은 토큰으로 알려 줍니다. 80%가 되면 날짜가 적힌 핸드오프로 마무리하기 위한 체크리스트를 건네고, 85, 90, 95%에서 다시 경고하며, 99%에서는 사용자가 확인할 때까지 에이전트를 멈춥니다. 또한 사용자가 동의하면 Claude Code의 세 가지 자동 압축을 끄고 `cleanupPeriodDays`를 늘리며, 원래 값으로 되돌릴 수도 있습니다. 다음 세션은 `/relevio:kickoff`로 열면 최신 핸드오프에서 시작합니다.
 
-relevio가 하지 않는 일도 있습니다. 컨텍스트 윈도우를 키우거나 위의 자동 압축 버그를 고치지는 않습니다. 세션이 느닷없이 끝나는 대신 의도한 대로 끝나게 해 줄 뿐입니다.
+Relevio가 하지 않는 일도 있습니다. 컨텍스트 윈도우를 키우거나 위의 자동 압축 버그를 고치지는 않습니다. 세션이 느닷없이 끝나는 대신 의도한 대로 끝나게 해 줄 뿐입니다.
 
 ```
 /plugin marketplace add compota334/relevio

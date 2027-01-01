@@ -1,10 +1,10 @@
-<!-- Translated from README.md e64bfb12e692. If they differ, the English one is right. -->
+<!-- Translated from README.md c0d107dafc4b. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Memória compartilhada para o Claude Code.** No fim de cada sessão, o agente escreve o que foi
 feito, o que falta e por quê, no seu repositório. A próxima sessão parte dali: a sua, a de alguém da sua
 equipe ou a de outro agente. O relevio também avisa quando duas branches mudam os mesmos arquivos,
-e guarda todas as conversas, com um backup criptografado se você quiser.
+e guarda todas as conversas, com um backup criptografado que só você pode abrir.
 
 [English](../../README.md) · [Español](README.es.md) · Português · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 
