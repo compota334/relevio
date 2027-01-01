@@ -4,6 +4,7 @@
 package alone
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/compota334/relevio/internal/base"
 )
@@ -20,9 +22,9 @@ import (
 //go:embed text
 var texts embed.FS
 
-// Text is what the agent is told when the mode goes "on" or "off", and when it has to "close".
-func Text(mode string) string {
-	b, err := texts.ReadFile("text/" + mode + ".txt")
+// Text is one of the texts for the agent, by the name of its file.
+func Text(name string) string {
+	b, err := texts.ReadFile("text/" + name + ".txt")
 	if err != nil {
 		panic(err) // the file is part of the program
 	}
@@ -30,28 +32,59 @@ func Text(mode string) string {
 	return strings.ReplaceAll(plain, "{scripts}", base.ScriptsDir())
 }
 
+// Text is Text with this session's limit in it.
+func (s State) Text(name string) string {
+	return strings.ReplaceAll(Text(name), "{until}", s.Limit())
+}
+
+// Close is how this session ends. Past its limit it passes nothing on.
+func (s State) Close() string {
+	next := "pass-on"
+	if s.Mode == Over {
+		next = "pass-nothing"
+	}
+	return strings.ReplaceAll(Text("close"), "{next}", strings.TrimSpace(s.Text(next)))
+}
+
 // Setting makes every session of a project start in the mode.
 const Setting = "relevio.alone"
+
+const (
+	// Default covers a night away, from the evening to the next morning.
+	Default = 12 * time.Hour
+	// Max is for a long weekend or a week off. Without one, a limit could be no limit.
+	Max = 7 * 24 * time.Hour
+)
 
 // The mode of a session.
 const (
 	Off   = "off"
 	On    = "on"    // the user left it working alone
 	Ended = "ended" // it put its work away, and relevio has not seen its last turn end
+	// These two are never written: an "on" file becomes one of them.
+	Over    = "over"    // its time is up
+	Stopped = "stopped" // the user stopped every session from a terminal
 )
 
 // State is the mode of one session.
 type State struct {
-	file string
-	Mode string
-	// Since is when it was turned on, in seconds, or 0 when a setting of the project did.
-	Since int64
+	file    string
+	kept    bool // there is a file, so somebody already decided for this session
+	Session string
+	Mode    string
+	// Since and Until are when it was turned on and its limit, in seconds. They are
+	// times of day and not a count, so a restart of the computer changes nothing.
+	Since, Until int64
 	// Seen is what the project looked like the last time a turn ended with
 	// nothing but a clock.
 	Seen string
 }
 
-// Of reads the state of a session of the project that dir belongs to.
+// Limit is when the session has to stop, for a person to read.
+func (s State) Limit() string { return time.Unix(s.Until, 0).Format("Mon 2 Jan 15:04") }
+
+// Of reads the state of a session of the project that dir belongs to. Where the
+// project's setting turns the mode on, the first look writes down when it began.
 func Of(dir, session string) (State, error) {
 	if !base.SessionID.MatchString(session) {
 		return State{}, base.Failf("there is no session id to keep the mode under")
@@ -60,26 +93,254 @@ func Of(dir, session string) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	s := State{file: filepath.Join(state, "alone", session), Mode: Off}
-	content, err := os.ReadFile(s.file)
-	if err != nil {
-		if always, _ := base.Git(dir, "config", "--type=bool", "--get", Setting); always == "true" {
-			s.Mode = On
-		}
+	s := read(state, session)
+	if s.kept {
 		return s, nil
 	}
-	f := append(base.Words(string(content)), "", "", "")
-	if f[0] == On || f[0] == Ended {
-		s.Mode = f[0]
+	if always, _ := base.Git(dir, "config", "--type=bool", "--get", Setting); always == "true" {
+		now := time.Now()
+		s.begin(state, now, now.Add(Default))
+		// The first is the one with most time left. When all are over, this is a new
+		// absence and not their successor: the setting is the user's standing order.
+		if all := others(state, session); len(all) > 0 && all[0].going() {
+			s.Until = all[0].Until
+		}
+		return s, s.Save()
 	}
-	s.Since, _ = strconv.ParseInt(f[1], 10, 64)
-	s.Seen = f[2]
 	return s, nil
+}
+
+// Glance is Of for the hook that runs on every tool call: it starts no process. A
+// session with nothing written down is not working alone: its start wrote it.
+func Glance(dir, session string) State {
+	state := stateDir(dir)
+	if state == "" || !base.SessionID.MatchString(session) {
+		return State{Mode: Off}
+	}
+	return read(state, session)
+}
+
+// stateDir is base.StateDir without asking git, or "" when it is not where git
+// usually puts it. The check at the end of the turn asks git.
+func stateDir(dir string) string {
+	for {
+		git := filepath.Join(dir, ".git")
+		if info, err := os.Stat(git); err == nil {
+			if info.IsDir() {
+				return filepath.Join(git, "relevio")
+			}
+			content, _ := os.ReadFile(git)
+			folder, is := strings.CutPrefix(strings.TrimRight(string(content), "\r\n"), "gitdir: ")
+			if !is {
+				return ""
+			}
+			if !filepath.IsAbs(folder) {
+				folder = filepath.Join(dir, folder)
+			}
+			// A worktree names the folder it shares; a submodule has its own.
+			if common, err := os.ReadFile(filepath.Join(folder, "commondir")); err == nil {
+				shared := strings.TrimRight(string(common), "\r\n")
+				if filepath.IsAbs(shared) {
+					folder = shared
+				} else {
+					folder = filepath.Join(folder, shared)
+				}
+			}
+			return filepath.Join(folder, "relevio")
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return ""
+		}
+		dir = up
+	}
+}
+
+func read(state, session string) State {
+	s := State{file: filepath.Join(state, "alone", session), Session: session, Mode: Off}
+	content, err := os.ReadFile(s.file)
+	if err != nil {
+		return s
+	}
+	f := append(base.Words(string(content)), "", "", "", "")
+	s.Since, _ = strconv.ParseInt(f[1], 10, 64)
+	s.Until, _ = strconv.ParseInt(f[2], 10, 64)
+	s.Seen = f[3]
+	if f[0] != On && f[0] != Ended {
+		s.kept = true
+		return s
+	}
+	if s.Since == 0 {
+		return s // relevio 0.33 wrote it for a project's setting, with no beginning
+	}
+	// A file with no limit, or an impossible one, never means "no limit".
+	if s.Until < s.Since || s.Until > s.Since+int64(Max/time.Second) {
+		s.Until = s.Since + int64(Default/time.Second)
+	}
+	s.kept, s.Mode = true, f[0]
+	now := time.Now().Unix()
+	switch {
+	case s.Since <= stoppedAt(state):
+		s.Mode = Stopped
+	// A clock set back to before the beginning cannot measure the limit.
+	case s.Mode == On && (now >= s.Until || now < s.Since-60):
+		s.Mode = Over
+	}
+	return s
 }
 
 // Save writes the state down.
 func (s State) Save() error {
-	return base.ReplaceWith(s.file, 0o644, []byte(strings.TrimSpace(fmt.Sprintf("%s %d %s", s.Mode, s.Since, s.Seen))+"\n"))
+	mode := s.Mode
+	if mode == Over || mode == Stopped {
+		mode = On
+	}
+	return base.ReplaceWith(s.file, 0o644, []byte(strings.TrimSpace(fmt.Sprintf("%s %d %d %s", mode, s.Since, s.Until, s.Seen))+"\n"))
+}
+
+// Begin turns the mode on, until the time the user gave, or with none (zero) until
+// the default. A session never gets more time than the one it takes over from, and
+// one whose time is running or is over never gives itself more: both would make a
+// chain with no end. Only 'off', which says that the user is here, opens a new time.
+func (s *State) Begin(dir string, until time.Time) error {
+	state, err := base.StateDir(dir)
+	if err != nil {
+		return err
+	}
+	const again = " If the user wrote to you in this conversation and asked for it, run 'relevio-alone.sh off' first, and then this again. If not, do not."
+	now := time.Now()
+	from := *s // whose time it is
+	if !s.kept {
+		if all := others(state, s.Session); len(all) > 0 {
+			from = all[0]
+		}
+	}
+	switch {
+	case from.Mode == Off: // nobody's: a new time
+		if until.IsZero() {
+			until = now.Add(Default)
+		}
+		s.begin(state, now, until)
+		return nil
+	case from.Mode == Stopped:
+		return base.Failf("the user stopped the sessions of this project that worked alone, from a terminal." + again)
+	case !from.going():
+		return base.Failf("the time the user gave for working alone ended on %s, and a new session does not start it again: put away what there is and stop.%s", from.Limit(), again)
+	case !until.IsZero() && until.Unix() > from.Until:
+		return base.Failf("the user left this project working alone until %s, and only they can make it longer.%s", from.Limit(), again)
+	case until.IsZero():
+		until = time.Unix(from.Until, 0)
+	}
+	if s.Mode == On {
+		s.Until = until.Unix() // the same absence, maybe shorter
+		return nil
+	}
+	s.begin(state, now, until)
+	return nil
+}
+
+func (s *State) begin(state string, now, until time.Time) {
+	// Turned on in the very second of a stop, it is still after it.
+	s.Mode, s.Since, s.Until, s.Seen = On, max(now.Unix(), stoppedAt(state)+1), until.Unix(), ""
+	s.kept = true
+}
+
+// going says whether there is time left for whoever takes over.
+func (s State) going() bool {
+	return s.Mode == On || s.Mode == Ended && time.Now().Unix() < s.Until
+}
+
+// Others are the other sessions of the project that were left working alone and were
+// not turned off: first the ones with time left, and of those the one with most.
+func Others(dir, me string) ([]State, error) {
+	state, err := base.StateDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	return others(state, me), nil
+}
+
+func others(state, me string) []State {
+	var all []State
+	entries, _ := os.ReadDir(filepath.Join(state, "alone"))
+	for _, e := range entries {
+		if e.Name() == me || !base.SessionID.MatchString(e.Name()) {
+			continue
+		}
+		if s := read(state, e.Name()); s.Mode != Off {
+			all = append(all, s)
+		}
+	}
+	slices.SortFunc(all, func(a, b State) int {
+		if a.going() != b.going() {
+			if a.going() {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(b.Until, a.Until)
+	})
+	return all
+}
+
+// The stop is one file for the whole project, not a change in each session's: a
+// session that is writing its own at that moment cannot undo it.
+func stopFile(state string) string { return filepath.Join(state, "alone-stopped") }
+
+func stoppedAt(state string) int64 {
+	content, _ := os.ReadFile(stopFile(state))
+	at, _ := strconv.ParseInt(strings.TrimSpace(string(content)), 10, 64)
+	return at
+}
+
+// Stop ends the mode for every session of the project that is in it now.
+func Stop(dir string) error {
+	state, err := base.StateDir(dir)
+	if err != nil {
+		return err
+	}
+	at := time.Now().Unix()
+	for _, s := range others(state, "") {
+		at = max(at, s.Since) // the clock may have been set back
+	}
+	return base.ReplaceWith(stopFile(state), 0o644, []byte(strconv.FormatInt(at, 10)+"\n"))
+}
+
+// ParseLimit reads what the user said: "3h" or "90m" for how long, "09:00" (the next
+// time it is nine) or "2027-01-31 09:00" for until when. With neither it is zero.
+func ParseLimit(long, until string, now time.Time) (time.Time, error) {
+	var at time.Time
+	switch {
+	case long != "" && until != "":
+		return at, base.Failf("give --for or --until, not both")
+	case long != "":
+		d, err := time.ParseDuration(long)
+		if err != nil {
+			return at, base.Failf("--for takes hours and minutes, like 3h or 1h30m, not %s", base.Printable(long))
+		}
+		at = now.Add(d)
+	case until != "":
+		if day, err := time.ParseInLocation("2006-01-02 15:04", strings.Replace(until, "T", " ", 1), now.Location()); err == nil {
+			at = day
+		} else if hour, err := time.Parse("15:04", until); err == nil {
+			y, m, d := now.Date()
+			at = time.Date(y, m, d, hour.Hour(), hour.Minute(), 0, 0, now.Location())
+			if !at.After(now) { // tomorrow by the calendar: that day may have 23 or 25 hours
+				at = time.Date(y, m, d+1, hour.Hour(), hour.Minute(), 0, 0, now.Location())
+			}
+		} else {
+			return at, base.Failf("--until takes an hour, like 09:00, or a day and an hour, like \"2027-01-31 09:00\", not %s", base.Printable(until))
+		}
+	default:
+		return at, nil
+	}
+	if !at.After(now) {
+		return at, base.Failf("that time is already past")
+	}
+	if at.Sub(now) > Max {
+		return at, base.Failf("a session can work alone for 7 days at most")
+	}
+	return at, nil
 }
 
 // Look sums up the project's work: every branch, and every uncommitted file of every

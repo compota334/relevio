@@ -82,12 +82,22 @@ func encode(v any, indent string) []byte {
 }
 
 // say hands a message to the agent, in the form both hosts read.
-func say(out io.Writer, event, message string) error {
+func say(out io.Writer, event, message string) error { return sayBoth(out, event, message, "") }
+
+// sayBoth also shows a text to the user. Either one may be empty.
+func sayBoth(out io.Writer, event, message, toUser string) error {
 	type specific struct {
 		Event   string `json:"hookEventName"`
 		Context string `json:"additionalContext"`
 	}
-	_, err := out.Write(encode(map[string]specific{"hookSpecificOutput": {event, message}}, "  "))
+	answer := map[string]any{}
+	if message != "" {
+		answer["hookSpecificOutput"] = specific{event, message}
+	}
+	if toUser != "" {
+		answer["systemMessage"] = toUser
+	}
+	_, err := out.Write(encode(answer, "  "))
 	return err
 }
 

@@ -3655,6 +3655,10 @@ check "session-start: a session that works alone still knows it after a compacti
 check "alone: end refuses while something is missing, and says what" \
   "$(contains "$(alc end)" 'not put away yet'):$(contains "$(alc end)" 'names this session')" "yes:yes"
 check "alone: off brings back the questions" "$(contains "$(aln off)" 'every question you wrote down'):$(quiet)" "yes:"
+aln on --for 2h >/dev/null
+check "alone: the user stops it from a terminal, with no session, and the next step is cut" \
+  "$(contains "$(aln status)" 'It lasts until'):$( ( cd "$d" && env -u CLAUDE_CODE_SESSION_ID bash .claude/scripts/relevio-alone.sh stop 2>&1 ) | grep -c 'STOPPED.*: 2\.'):$(printf '{"session_id":"s-1","transcript_path":"%s"}' "$d/t.jsonl" | CLAUDE_PROJECT_DIR="$d" bash "$d/.claude/hooks/context-warn.sh" | jq -r .continue)" "yes:1:false"
+aln off >/dev/null
 check "alone: with no session id it says what is missing" \
   "$( ( cd "$d" && env -u CLAUDE_CODE_SESSION_ID bash .claude/scripts/relevio-alone.sh on 2>&1 ) | grep -c 'SESSION ID')" "1"
 ( cd "$d" && bash "$REPO/uninstall.sh" >/dev/null 2>&1 )
