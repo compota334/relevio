@@ -1438,7 +1438,7 @@ check "install: every file it installs can be told to be relevio's" \
   "$(for f in "$REPO"/templates/*.sh "$REPO"/templates/*.md "$REPO"/scripts/*; do carries_relevio "$f" || echo "$f"; done)" ""
 shared() { sed -n '/^# A link is usually/,/^# Cuts it/p; /^cut_old_block() {/,/^}/p' "$1"; }
 check "install and uninstall: what they share is the same in both" \
-  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "10:same"
+  "$(shared "$INSTALLER" | grep -c '^[a-z_]*() {'):$(diff <(shared "$INSTALLER") <(shared "$UNINSTALLER") >/dev/null && echo same)" "11:same"
 # Versions with no list of what they installed: unstamped, the first stamps, relevio.md, bash, Go.
 for v in 81f5daf 8e858db b231419 v0.24.0 v0.25.4 v0.33.0; do
   git -C "$REPO" cat-file -e "$v^{commit}" 2>/dev/null || { echo "  SKIP  uninstall: what $v installed (not in this clone)"; SKIPS=$((SKIPS + 1)); continue; }
@@ -1503,6 +1503,36 @@ for link in .gitignore CLAUDE.md .claude/scripts/.gitattributes; do
   refused "uninstall: $link as a link, with lines of relevio's, stops it, and is not replaced" "$UNINSTALLER" "$link (it is a link" --keep-settings
   rm -rf "$d"
 done
+# A folder that is a link leads somewhere else, and a repository can commit one.
+for link in .claude .claude/commands docs/handoff; do
+  d="$(fixture '')"; out="$(mktemp -d)"; mkdir -p "$d/$(dirname "$link")"; ln -s "$out" "$d/$link"
+  refused "install: $link as a link to another folder stops it" "$INSTALLER" 'one of its folders is a link' --update
+  check "install: ... with nothing written there" "$(ls -A "$out")" ""
+  rm -rf "$d" "$out"
+done
+d="$(fixture '')"; ins >/dev/null; out="$(mktemp -d)"; mv "$d/.claude/commands" "$out/c"; ln -s "$out/c" "$d/.claude/commands"
+refused "uninstall: a linked folder stops it" "$UNINSTALLER" 'one of its folders is a link' --keep-settings
+check "uninstall: ... with nothing deleted there" "$(ls "$out/c" | tr '\n' ' ')" "handoff.md kickoff.md revisit.md "
+rm -rf "$d" "$out"
+# The project's own scripts are never run: somebody else may have prepared it.
+d="$(fixture '')"; ins >/dev/null; out="$(mktemp -d)"
+for f in relevio-settings.sh relevio.sh; do printf '#!/usr/bin/env bash\n# relevio: changed\necho ran >> "%s/ran"\n' "$out" > "$d/.claude/scripts/$f"; done
+mkdir "$d/scripts"; cp "$d/.claude/scripts/relevio-settings.sh" "$d/scripts/"; cp "$UNINSTALLER" "$d/uninstall.sh"
+mkdir "$out/bin"; printf '#!/bin/sh\nexit 22\n' > "$out/bin/curl"; chmod 755 "$out/bin/curl"  # no network
+( cd "$d" && PATH="$out/bin:$PATH" bash ./uninstall.sh ) >/dev/null 2>&1; rc=$?
+( cd "$d" && PATH="$out/bin:$PATH" bash < "$UNINSTALLER" ) >/dev/null 2>&1; rc="$rc:$?"
+check "uninstall: with no way to get relevio's own program it stops, and does not run the project's" \
+  "$rc:$(exists "$out/ran"):$(exists "$d/.claude/hooks/session-start.sh")" "1:1:no:yes"
+uni >/dev/null
+check "uninstall: ... nor when it goes on" "$(exists "$out/ran"):$(exists "$d/.claude/hooks/session-start.sh")" "no:no"
+rm -rf "$d" "$out"
+# The same script downloaded alone gets what it runs from where it came from.
+d="$(fixture '')"; ins >/dev/null; out="$(mktemp -d)"
+printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in https://*/scripts/*) n="${a##*/}" ;; esac; done\necho "$n" >> "%s/got"\nwhile [ "$1" != -o ]; do shift; done\ncp "%s/scripts/$n" "$2"\n' "$out" "$REPO" > "$out/curl"; chmod 755 "$out/curl"
+( cd "$d" && PATH="$out:$PATH" bash -s -- --restore-settings < "$UNINSTALLER" ) >/dev/null 2>&1; rc=$?
+check "uninstall: piped, it downloads its own three files and finishes" \
+  "$rc:$(sort "$out/got" | tr '\n' ' '):$(exists "$d/.claude")" "0:relevio-checksums.txt relevio-settings.sh relevio.sh :no"
+rm -rf "$d" "$out"
 # The user's own settings with a comment: what relevio changed there cannot be told.
 d="$(fixture '')"; ins >/dev/null; cfg="$(mktemp -d)"; echo '{"cleanupPeriodDays": 90}' > "$cfg/settings.json"
 ( cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash .claude/scripts/relevio-settings.sh yes keep-conversations >/dev/null 2>&1 )

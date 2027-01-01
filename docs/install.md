@@ -84,7 +84,9 @@ If the project already has a file of its own with the name of one of relevio's (
 `.claude/commands/handoff.md`), the installer names every one of them and stops before it changes
 anything. No option overwrites them: rename yours first. It also stops there, with nothing changed,
 if `.claude/settings.json` is not valid JSON (a comment in it is enough), or if a file that it has to
-write is read-only or a link: relevio neither follows a link nor replaces it. The uninstaller does the same.
+write is read-only, a link, or in a folder that is one: relevio neither follows a link nor replaces it.
+The uninstaller does the same. It runs nothing of the project's: what it needs to read and restore your
+settings is relevio's own, downloaded again if it is not beside it.
 
 ### Several people in one repo, step by step
 

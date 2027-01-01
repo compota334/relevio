@@ -101,6 +101,13 @@ sum_of() {
 # The numbers of the lines that are exactly $2, whatever their line ending. Files of the
 # user are cut and joined with head and tail, which keep every byte on every system.
 lines_of() { LC_ALL=C tr -d '\r\000' < "$1" | LC_ALL=C grep -nxE -- "$2" | cut -d: -f1 || true; }
+# A repository can commit a folder that is a link, and then its files are somewhere else.
+behind_link() {
+  local dir="$1"
+  while case "$dir" in */*) ;; *) return 1 ;; esac; do
+    dir="${dir%/*}"; [ ! -L "$dir" ] || return 0
+  done
+}
 # One rule for every file that is about to be written: it is an ordinary one, in its own
 # place, that can be written. What is not goes to BLOCKED, which stops everything while
 # nothing has changed yet.
@@ -111,6 +118,7 @@ must_write() {
     case "$dir" in */*) dir="${dir%/*}" ;; *) dir=.; break ;; esac
   done
   if not_ordinary "$1"; then why="it is a link, or not an ordinary file"
+  elif behind_link "$1"; then why="one of its folders is a link"
   elif [ -e "$1" ] && [ ! -w "$1" ]; then why="it is read-only"
   elif [ ! -w "$dir" ]; then why="its folder is read-only"; fi
   [ -z "$why" ] || BLOCKED="$BLOCKED

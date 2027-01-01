@@ -355,3 +355,20 @@ func TestALockThatIsNotGivenBack(t *testing.T) {
 		t.Errorf("the lock of a live one: %v", err)
 	}
 }
+
+// The folder of a project's file can be a link that somebody committed.
+func TestALinkedFolderIsNotTheProjects(t *testing.T) {
+	_, project := sandbox(t)
+	elsewhere := t.TempDir()
+	if err := os.RemoveAll(filepath.Join(project, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	const text = `{"autoCompactEnabled":false,"precomputeCompactionEnabled":false,"idleCompaction":false}`
+	put(t, filepath.Join(elsewhere, "settings.json"), text)
+	if err := os.Symlink(elsewhere, filepath.Join(project, ".claude")); err != nil {
+		t.Skip(err)
+	}
+	if err := look(t, project, Whole).UndoInProject(project); err == nil || get(filepath.Join(elsewhere, "settings.json")) != text {
+		t.Errorf("it was written through the link: %v", err)
+	}
+}

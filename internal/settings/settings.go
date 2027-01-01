@@ -422,6 +422,10 @@ func (s State) Undo() (theirs []string, unknown bool, err error) {
 func (s State) InProject() bool { return s.project }
 
 func (s State) UndoInProject(project string) error {
+	folder := filepath.Dir(projectFile(project))
+	if info, err := os.Lstat(folder); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return base.Failf("%s is a link, so the file in it is not this project's, and relevio leaves it alone.", folder)
+	}
 	return update(projectFile(project), func(o *Object) (bool, error) {
 		for _, key := range s.keys {
 			o.remove(key)

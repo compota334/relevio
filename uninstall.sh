@@ -18,6 +18,8 @@
 #   --keep-settings     leave them as they are
 set -euo pipefail
 
+REPO_RAW="https://raw.githubusercontent.com/compota334/relevio/main"
+
 MARK_START="[[:space:]]*<!-- (relevio|claude-baton):start -->[[:space:]]*"
 MARK_END="[[:space:]]*<!-- (relevio|claude-baton):end -->[[:space:]]*"
 GI_START="# >>> (relevio|claude-baton) private mode >>>"
@@ -44,6 +46,13 @@ sum_of() {
 # The numbers of the lines that are exactly $2, whatever their line ending. Files of the
 # user are cut and joined with head and tail, which keep every byte on every system.
 lines_of() { LC_ALL=C tr -d '\r\000' < "$1" | LC_ALL=C grep -nxE -- "$2" | cut -d: -f1 || true; }
+# A repository can commit a folder that is a link, and then its files are somewhere else.
+behind_link() {
+  local dir="$1"
+  while case "$dir" in */*) ;; *) return 1 ;; esac; do
+    dir="${dir%/*}"; [ ! -L "$dir" ] || return 0
+  done
+}
 # One rule for every file that is about to be written: it is an ordinary one, in its own
 # place, that can be written. What is not goes to BLOCKED, which stops everything while
 # nothing has changed yet.
@@ -54,6 +63,7 @@ must_write() {
     case "$dir" in */*) dir="${dir%/*}" ;; *) dir=.; break ;; esac
   done
   if not_ordinary "$1"; then why="it is a link, or not an ordinary file"
+  elif behind_link "$1"; then why="one of its folders is a link"
   elif [ -e "$1" ] && [ ! -w "$1" ]; then why="it is read-only"
   elif [ ! -w "$dir" ]; then why="its folder is read-only"; fi
   [ -z "$why" ] || BLOCKED="$BLOCKED
@@ -181,7 +191,7 @@ for f in .claude/hooks/context-warn.sh .claude/hooks/session-start.sh .claude/ho
   if [ -L "$f" ]; then keep "$f" "it is a link, and relevio installs none"
   elif [ ! -f "$f" ]; then continue
   elif as_installed "$f"; then
-    DELETE+=("$f"); [ -w "${f%/*}" ] || must_write "$f"
+    DELETE+=("$f"); { [ -w "${f%/*}" ] && ! behind_link "$f"; } || must_write "$f"
     continue
   elif carries_relevio "$f"; then
     keep "$f" "it is relevio's, but was changed after relevio installed it. Without relevio it
@@ -221,7 +231,8 @@ if [ -f .gitignore ] && PRIVATE="$(lines_of .gitignore "$GI_START")" && [ -n "$P
   done
 fi
 [ -z "$GI_OURS" ] || must_write .gitignore
-SETTINGS=".claude/settings.json" CLEAN=""
+SETTINGS=".claude/settings.json" CLEAN="" OWN_TMP=""
+trap 'rm -f "$CLEAN"; [ -z "$OWN_TMP" ] || rm -rf "$OWN_TMP"' EXIT
 # Drop relevio's hooks by their whole command, since somebody else's can have the
 # same file name, and only them: an entry can hold others. Then prune what that left
 # empty, and nothing that was empty already.
@@ -243,7 +254,7 @@ without_hooks() {
 }
 if not_ordinary "$SETTINGS"; then must_write "$SETTINGS"
 elif [ -f "$SETTINGS" ]; then
-  CLEAN="$(mktemp)"; trap 'rm -f "$CLEAN"' EXIT
+  CLEAN="$(mktemp)"
   without_hooks || fail "$SETTINGS cannot be read as Claude Code's settings (a comment in it is enough).
        Nothing was removed. Fix it, and run this again."
   cmp -s <(jq -S . "$SETTINGS") <(jq -S . "$CLEAN") || must_write "$SETTINGS"
@@ -254,12 +265,31 @@ fi
 
 # --- 0. Claude Code's settings, while the program that can restore them is here ---
 ASKER=.claude/scripts/relevio-settings.sh
+# That one is only looked for, never run: it belongs to the project, and a project that
+# somebody else prepared could have anything in it. What runs is relevio's own, from the
+# copy that this script is in or from where it was downloaded.
+OWN=""
+own_asker() {
+  local src="${BASH_SOURCE[0]:-}" f
+  if [ -n "$src" ] && [ -f "$(dirname "$src")/scripts/relevio-settings.sh" ]; then
+    OWN="$(cd "$(dirname "$src")/scripts" && pwd -P)"
+    case "$OWN/" in "$(pwd -P)"/*) OWN="" ;; *) return 0 ;; esac
+  fi
+  command -v curl >/dev/null 2>&1 || { echo "curl is required to get relevio's own program."; return 1; }
+  OWN_TMP="$(mktemp -d)"; OWN="$OWN_TMP"
+  for f in relevio-settings.sh relevio.sh relevio-checksums.txt; do
+    curl -fsSL "$REPO_RAW/scripts/$f" -o "$OWN/$f" 2>/dev/null || { echo "could not download $f from $REPO_RAW"; return 1; }
+  done
+}
+ask() { bash "$OWN/relevio-settings.sh" "$@"; }
 CHANGED=""
 CONFIG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 if [ -f "$ASKER" ] && [ "$SETTINGS_TOO" = keep ]; then
-  CHANGED="$(bash "$ASKER" changed 2>/dev/null)" || CHANGED="(relevio could not read which ones)"
+  own_asker >/dev/null && CHANGED="$(ask changed 2>/dev/null)" || CHANGED="(relevio could not read which ones)"
 elif [ -f "$ASKER" ]; then
-  CHANGED="$(bash "$ASKER" changed 2>&1)" || fail "relevio could not look at what it changed in Claude Code's settings:
+  own_asker || fail "without it relevio cannot look at what it changed in Claude Code's settings.
+       Nothing was removed. To go on and leave them as they are: --keep-settings"
+  CHANGED="$(ask changed 2>&1)" || fail "relevio could not look at what it changed in Claude Code's settings:
 $CHANGED
        Nothing was removed. To go on and leave them as they are: --keep-settings"
   if [ -n "$CHANGED" ]; then
@@ -289,7 +319,7 @@ $CHANGED
     fi
   fi
   if [ -n "$CHANGED" ] && [ "$SETTINGS_TOO" = restore ]; then
-    bash "$ASKER" restore || fail "the settings were not put back. Nothing was removed."
+    ask restore || fail "the settings were not put back. Nothing was removed."
   fi
 elif [ "$SETTINGS_TOO" = restore ] && [ ! -f .claude/scripts/relevio.sh ] && [ ! -f .claude/hooks/session-start.sh ]; then
   fail "relevio is not installed in this project, so there is nothing here to put the
