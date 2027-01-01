@@ -1,7 +1,7 @@
-<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
+<!-- Translated from README.md fe6af19fdbbf. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
-**Claude Code 的共享记忆**。每个会话结束时，智能体把做完了什么、还剩什么、为什么，写在你的仓库里。下一个会话从这里接着做：可以是你的会话、队友的会话，或另一个智能体的会话。当两个分支改动了同样的文件时，relevio 还会提醒你；它也会保存每一段对话，并提供只有你能打开的加密备份。
+**Claude Code 的共享记忆**。每个会话结束时，智能体把做完了什么、还剩什么、为什么，写在你的仓库里。下一个会话从这里接着做：可以是你的会话、队友的会话，或另一个智能体的会话。当两个分支改动了同样的文件时，relevio 还会提醒你；它也会保存每一段对话，还可以做只有你能打开的加密备份。
 
 [English](../../README.md) · [Español](README.es.md) · [Português](README.pt-BR.md) · 简体中文 · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 

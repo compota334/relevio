@@ -1,10 +1,10 @@
-<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
+<!-- Translated from README.md fe6af19fdbbf. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Спільна пам'ять для Claude Code.** Наприкінці кожної сесії агент записує у вашому репозиторії,
 що зроблено, що залишилося і чому. Наступна сесія починає з цього місця: ваша, колеги по команді
 чи іншого агента. Relevio також попереджає, коли дві гілки змінюють ті самі файли, і зберігає
-кожну розмову, із зашифрованою резервною копією, яку можете відкрити лише ви.
+кожну розмову, а ще може робити зашифровану резервну копію, яку відкриєте лише ви.
 
 [English](../../README.md) · [Español](README.es.md) · [Português](README.pt-BR.md) · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · Українська
 

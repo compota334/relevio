@@ -39,6 +39,8 @@ for i, (t, kind, name) in enumerate(events):
         speed[began:i] = [fast] * (i - began)
         began = None
 W, H = head["width"], head["height"]
+if any("\ufffd" in e[2] for e in events):
+    sys.exit("render.py: the recording has broken letters, and what follows them is out of place. Record again.")
 
 font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", SIZE)
 bold = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", SIZE)
@@ -172,6 +174,8 @@ def color(c, default):
 
 # What is of the person who records, and not of the demo: where the clone is, and the lines about their account.
 PLACE = re.compile(r"(?:~|/)\S*/tools/demo/(?=shop-api)")
+HOME = os.path.expanduser("~")
+PLAN = re.compile(r" · Claude (?:Pro|Max|Ultra|Team|Enterprise).*")
 OWN = re.compile(r"weekly limit|usage limit|You've got mail|of your .*limit")
 
 
@@ -187,7 +191,14 @@ def tidy(screen):
         if m:
             row = row[:m.start()] + [row[m.start()]._replace(data=c) for c in "~/"] + row[m.end():]
             row += [row[-1]._replace(data=" ")] * (W - len(row))
+        plan = PLAN.search(text)
+        if plan:
+            row[plan.start():plan.end()] = [c._replace(data=" ") for c in row[plan.start():plan.end()]]
         rows.append(row)
+    # A path can go on in the next row.
+    whole = "".join("".join(c.data[:1] or " " for c in row).strip() for row in rows)
+    if any(own in whole for own in (HOME, HOME.replace("/", "-") + "-")):
+        sys.exit("render.py: a folder of this computer would be in the video. Hide it in tidy(), or record again.")
     return rows
 
 

@@ -1,10 +1,10 @@
-<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
+<!-- Translated from README.md fe6af19fdbbf. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Claude Code를 위한 공유 메모리.** 세션이 끝날 때마다 에이전트가 무엇을 끝냈고, 무엇이
 남았고, 왜 그런지를 저장소 안에 적어 둡니다. 다음 세션은 거기서부터 시작합니다. 내 세션이든,
 팀원의 세션이든, 다른 에이전트의 세션이든 똑같습니다. Relevio는 두 브랜치가 같은 파일을 바꾸면
-경고하고, 모든 대화를 보관하며, 나만 열 수 있는 암호화된 백업도 만듭니다.
+경고하고, 모든 대화를 보관하며, 나만 열 수 있는 암호화된 백업도 만들 수 있습니다.
 
 [English](../../README.md) · [Español](README.es.md) · [Português](README.pt-BR.md) · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · 한국어 · [Русский](README.ru.md) · [Українська](README.uk.md)
 

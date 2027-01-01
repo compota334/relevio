@@ -28,7 +28,8 @@ project="$here/shop-api" # made again every time, and left there: see above
 rm -rf "$project"
 trap 'rm -rf "$work"' EXIT
 bash "$here/demo-project.sh" "$repo" "$project"
-python3 "$here/record.py" "$project" "$repo/panel" "$work/demo.cast" \
+# An archive of its own: the one of this computer says how many conversations it has.
+RELEVIO_HOME="$work/archive" python3 "$here/record.py" "$project" "$repo/panel" "$work/demo.cast" \
   "say: what is relevio?" \
   "say: /kickoff do the first pending item. Reply in English, short" \
   "say: /relevio-panel" "keys: 1 right y"
@@ -42,4 +43,7 @@ python3 "$here/record.py" "$project" "$repo/panel" "$work/demo.cast" \
 # The website's video comes from the same pictures and not from the GIF, which has few colors and half the size.
 ffmpeg -v error -y -f concat -safe 0 -i list.txt -movflags +faststart -pix_fmt yuv420p \
   -vf "fps=12,scale=1600:-2:flags=lanczos" -c:v libx264 -crf 24 -preset veryslow -tune animation "$repo/docs/assets/demo.mp4")
+# What a page shows before it plays: the panel, which is near the end.
+last="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$repo/docs/assets/demo.mp4")"
+ffmpeg -v error -y -ss "$(awk "BEGIN { print $last - 9.5 }")" -i "$repo/docs/assets/demo.mp4" -frames:v 1 -q:v 4 "$repo/docs/assets/demo.jpg"
 echo "make-gif: wrote docs/assets/demo.gif ($(du -h "$repo/docs/assets/demo.gif" | cut -f1)) and demo.mp4 ($(du -h "$repo/docs/assets/demo.mp4" | cut -f1)). Look at them before committing: they show whatever the session printed."

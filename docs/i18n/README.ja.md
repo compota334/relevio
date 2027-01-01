@@ -1,4 +1,4 @@
-<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
+<!-- Translated from README.md fe6af19fdbbf. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Claude Codeの共有メモリ**。セッションが終わるたびに、エージェントが何をしたか、何が残っているか、それはなぜかを、あなたのリポジトリに書き残します。次のセッションはそこから始まります。開くのがあなたでも、チームの仲間でも、別のエージェントでも同じです。Relevioは、2つのブランチが同じファイルを変更すると警告もします。そして、すべての会話を残します。あなただけが開ける、暗号化したバックアップも作れます。

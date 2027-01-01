@@ -1,10 +1,10 @@
-<!-- Translated from README.md 96810885aacb. If they differ, the English one is right. -->
+<!-- Translated from README.md fe6af19fdbbf. If they differ, the English one is right. -->
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Memoria compartida para Claude Code.** Al final de cada sesión, el agente escribe en tu repo
 qué se hizo, qué falta y por qué. La siguiente parte de ahí: la tuya, la de alguien de tu
 equipo o la de otro agente. Relevio además avisa cuando dos ramas cambian los mismos archivos,
-y conserva todas las conversaciones, con una copia cifrada que solo tú puedes abrir.
+y conserva todas las conversaciones, y puede guardar una copia cifrada que solo tú puedes abrir.
 
 [English](../../README.md) · Español · [Português](README.pt-BR.md) · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 

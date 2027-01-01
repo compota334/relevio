@@ -34,7 +34,7 @@ from config import GROUPS, HOST, LANGS, NAME, OWNER, PAGE, REPO, ROOT, SITE, VER
 from render import plain, slug  # noqa: E402
 from sources import PARTS, check_groups, check_guides, dates, read_article, read_home  # noqa: E402
 
-ASSETS = ["demo.mp4", "social-preview.png"]
+ASSETS = ["demo.mp4", "demo.jpg", "social-preview.png"]
 STATIC = ["site.js", "icon.svg"]
 # IndexNow key: public by design (published as <key>.txt), it only proves that
 # requests about pages under this site come from its owner.
@@ -147,7 +147,7 @@ class Site:
         return fill(template, dict(fills, **{
             "{{LANG}}": lang,
             "{{HEAD}}": fill("head.html", {
-                "{{TITLE}}": esc(title), "{{DESCRIPTION}}": esc(description), "{{CANONICAL}}": address(lang, path),
+                "{{TITLE}}": esc(title), "{{PICTURE}}": esc("relevio. " + LANGS[lang]["headline"]), "{{DESCRIPTION}}": esc(description), "{{CANONICAL}}": address(lang, path),
                 "{{ALTERNATES}}": "".join('<link rel="alternate" hreflang="%s" href="%s">\n' % one for one in self.alternates(path)),
                 "{{OGTYPE}}": "article" if article else "website", "{{PAGE}}": PAGE, "{{ROOT}}": root,
                 "{{OGMORE}}": "".join('<meta property="%s" content="%s">\n' % (k, esc(v)) for k, v in og),
@@ -207,7 +207,7 @@ class Site:
              "about": {"@id": PAGE + "#relevio"}},
             # What the page shows first, for a search engine that cannot watch it.
             {"@context": "https://schema.org", "@type": "VideoObject", "name": ui["headline"], "description": doc["demo"], "inLanguage": lang,
-             "thumbnailUrl": PAGE + "social-preview.png", "contentUrl": PAGE + "demo.mp4", "uploadDate": dates("docs/assets/demo.mp4")[1],
+             "thumbnailUrl": PAGE + "demo.jpg", "contentUrl": PAGE + "demo.mp4", "uploadDate": dates("docs/assets/demo.mp4")[1],
              "about": {"@id": PAGE + "#relevio"}},
             {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": lang, "url": address(lang) + "#faq",
              "mainEntity": [{"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": text}}

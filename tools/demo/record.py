@@ -11,10 +11,12 @@ permission prompt shows up, since nobody is there to answer it. Used by make-gif
 A marker ("m") goes where somebody who looks needs time to read, and one named "work"
 where the agent begins to: render.py holds the first and speeds up the second.
 """
+import codecs
 import fcntl
 import json
 import os
 import pty
+import re
 import select
 import signal
 import struct
@@ -51,6 +53,8 @@ fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
 t0 = time.time()
 events = []
 tail = b""
+# A read can end in the middle of a letter: what is left of it waits for the next one.
+text = codecs.getincrementaldecoder("utf-8")("replace")
 last_out = time.time()
 
 
@@ -71,7 +75,7 @@ def pump(timeout):
         data = os.read(fd, 65536)
     except OSError:
         return True  # the session ended
-    events.append([round(time.time() - t0, 4), "o", data.decode("utf-8", "replace")])
+    events.append([round(time.time() - t0, 4), "o", text.decode(data)])
     tail = (tail + data)[-20000:]
     last_out = time.time()
     return False
@@ -82,7 +86,9 @@ def wait_idle(idle, min_s, max_s, label):
     while True:
         if pump(0.2):
             return
-        if b"Do you want to proceed" in tail or b"Allow once" in tail:
+        # The words of a line can be apart by codes that move the cursor: compared with neither.
+        plain = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]|\s", b"", tail)
+        if b"Doyouwanttoproceed" in plain or b"Allowonce" in plain:
             save()
             sys.exit("record.py: a permission prompt appeared during " + label)
         now = time.time()

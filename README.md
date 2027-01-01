@@ -2,8 +2,8 @@
 
 **Shared memory for Claude Code.** At the end of each session, the agent writes down what was
 done, what is pending and why, in your repo. The next one starts from there: yours, a
-teammate's or another agent's. Relevio also warns when two branches change the same files,
-and keeps every conversation, with an encrypted backup only you can open.
+teammate's or another agent's. Relevio also warns when two branches change the same files
+and keeps every conversation, and it can back them up encrypted, so that only you can open them.
 
 English · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.pt-BR.md) · [简体中文](docs/i18n/README.zh-Hans.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Русский](docs/i18n/README.ru.md) · [Українська](docs/i18n/README.uk.md)
 
