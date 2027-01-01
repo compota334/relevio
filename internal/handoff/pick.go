@@ -159,8 +159,9 @@ func (r *repo) written(paths, commits []string) (map[string]int64, error) {
 					at[line] = max(at[line], when)
 				}
 			}
-			// A name with a day later than its commit: then all of it, once.
-			if bound == "" || !slices.ContainsFunc(paths, func(p string) bool { return at[p] == 0 && !isFile(r.file(p)) }) {
+			// git stops at the first commit that is too old, and one with a wrong clock can be
+			// the newest; or a name has a day later than its commit. Then all of it, once.
+			if bound == "" || !r.inGit(slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return at[p] != 0 })) {
 				break
 			}
 		}
@@ -175,9 +176,21 @@ func (r *repo) written(paths, commits []string) (map[string]int64, error) {
 	return at, nil
 }
 
-func isFile(file string) bool {
-	info, err := os.Lstat(file)
-	return err == nil && info.Mode().IsRegular()
+// inGit says whether git has any of some files: it tracks it here, or it is not on disk, so
+// it came from a commit.
+func (r *repo) inGit(paths []string) bool {
+	args := []string{"--literal-pathspecs", "ls-files", "--"}
+	for _, p := range paths {
+		if info, err := os.Lstat(r.file(p)); err != nil || !info.Mode().IsRegular() {
+			return true
+		}
+		args = append(args, p)
+	}
+	if len(paths) == 0 {
+		return false
+	}
+	tracked, err := base.Git(r.top, args...)
+	return err != nil || tracked != ""
 }
 
 // namesBranch looks for the whole line: "login" must not bring in "login-2".

@@ -34,6 +34,15 @@ func TestTheLastHandoffOfANight(t *testing.T) {
 		from += i
 	}
 
+	// The clock of whoever committed last was wrong, and git would stop there.
+	t.Setenv("GIT_COMMITTER_DATE", "@100000000 +0000")
+	git("commit", "-q", "--allow-empty", "-m", "long ago")
+	if err := os.Chtimes("docs/handoff/2026-12-01_search-page.md", time.Now(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := output(runOpen, "--offline"); !strings.Contains(got, "file: docs/handoff/2026-12-01_invoices.md") {
+		t.Errorf("after a commit with a wrong clock: %s", got)
+	}
 	// The board and the recap name the same one.
 	third := strings.Replace(aHandoff, "Date: 2026-12-01", "Date: 2026-12-03", 1)
 	git("switch", "-qc", "lane")
