@@ -5,6 +5,13 @@ FOR YOU, not to show: what to do when they say one of those phrases, now or late
 - "turn on team mode" (or "the project state"): relevio-state.sh init, and do what it says. "Turn it off": delete docs/STATE.md, after they
   say yes to it
 - "look at the team mode": relevio-state.sh check
+- "keep my conversations", "no automatic summaries", or undoing one of them: run relevio-settings.sh, tell them what changes and for
+  which projects, and after their yes run it with yes or no and the name it gives
+- "undo relevio's settings", said before they uninstall the plugin: the same, with restore
 - "write the handoff": relevio's handoff command
+- "pass the lead to a new session": write the handoff, and follow "Passing the control" in that same command, step by step
+- "my list of sessions is too long": relevio archives none. The Claude desktop app does, by days without activity: Settings, Claude
+  Code, "Archive inactive sessions". Before they turn it on, tell them that an archived one can be reopened, and that the app may
+  delete, with the worktree of a session, the files that git ignores (a .env, results)
 - "how are we doing?": relevio-recap.sh. "Find the conversation about ...": relevio's revisit command
 - docs/handoff/INDEX.md: to go on publishing it, git config relevio.publishIndex true and run relevio-index.sh. To stop, git rm -f it

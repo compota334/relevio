@@ -50,27 +50,30 @@ type repo struct {
 	commits map[string][]string // memo of unmerged
 	trees   map[string][]place  // memo of handoffsAt
 	past    *mainPast           // memo of pastOfMain
+	linked  map[string]bool     // the blobs that handoffsAt found to be symbolic links
 }
 
-func openRepo() (*repo, error) {
-	r := &repo{lanes: map[string]lane{}, commits: map[string][]string{}, trees: map[string][]place{}}
+func openRepo() (*repo, error) { return openRepoAt("") }
+
+func openRepoAt(dir string) (*repo, error) {
+	r := &repo{linked: map[string]bool{}, lanes: map[string]lane{}, commits: map[string][]string{}, trees: map[string][]place{}}
 	var outside error
 	err := each(4, func(i int) (err error) {
 		var out string
 		switch i {
 		case 0:
-			out, outside = base.Git("", "rev-parse", "--show-toplevel", "--absolute-git-dir")
+			out, outside = base.Git(dir, "rev-parse", "--show-toplevel", "--absolute-git-dir")
 			r.top, r.gitDir, _ = strings.Cut(out, "\n")
 		case 1:
-			r.state, err = base.StateDir("")
+			r.state, err = base.StateDir(dir)
 		case 2:
-			out, err = base.Git("", "config", "--list", "--null")
+			out, err = base.Git(dir, "config", "--list", "--null")
 			r.config = parseConfig(out)
 			if err != nil {
 				return base.Failf("git could not read its configuration: %v", err)
 			}
 		case 3:
-			out, _ = base.Git("", "symbolic-ref", "-q", "HEAD")
+			out, _ = base.Git(dir, "symbolic-ref", "-q", "HEAD")
 			r.here = strings.TrimPrefix(out, localRefs)
 		}
 		return err

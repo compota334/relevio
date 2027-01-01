@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"runtime"
 	"strings"
 
 	"github.com/compota334/relevio/internal/base"
@@ -82,12 +81,22 @@ func encode(v any, indent string) []byte {
 }
 
 // say hands a message to the agent, in the form both hosts read.
-func say(out io.Writer, event, message string) error {
+func say(out io.Writer, event, message string) error { return sayBoth(out, event, message, "") }
+
+// sayBoth also shows a text to the user. Either one may be empty.
+func sayBoth(out io.Writer, event, message, toUser string) error {
 	type specific struct {
 		Event   string `json:"hookEventName"`
 		Context string `json:"additionalContext"`
 	}
-	_, err := out.Write(encode(map[string]specific{"hookSpecificOutput": {event, message}}, "  "))
+	answer := map[string]any{}
+	if message != "" {
+		answer["hookSpecificOutput"] = specific{event, message}
+	}
+	if toUser != "" {
+		answer["systemMessage"] = toUser
+	}
+	_, err := out.Write(encode(answer, "  "))
 	return err
 }
 
@@ -167,29 +176,6 @@ func projectDir(cwd string) string {
 
 func zcodeDB() string {
 	return base.EnvPath("RELEVIO_ZCODE_DB", base.HomeDir()+"/.zcode/cli/db/db.sqlite")
-}
-
-// managedFiles are the places an organization's Claude Code settings come from
-// (code.claude.com/docs/en/managed-settings, 2026-11-04), the one that wins
-// last: drop-ins over managed-settings.json, and the admin console's cached
-// remote-settings.json over both. RELEVIO_MANAGED_DIR is for tests.
-func managedFiles() []string {
-	dir := "/etc/claude-code"
-	switch {
-	case base.OnWindows:
-		dir = "C:/Program Files/ClaudeCode"
-	case runtime.GOOS == "darwin":
-		dir = "/Library/Application Support/ClaudeCode"
-	}
-	dir = base.EnvPath("RELEVIO_MANAGED_DIR", dir)
-	files := []string{dir + "/managed-settings.json"}
-	entries, _ := os.ReadDir(dir + "/managed-settings.d") // sorted by name
-	for _, e := range entries {
-		if n := e.Name(); strings.HasSuffix(n, ".json") && !strings.HasPrefix(n, ".") {
-			files = append(files, dir+"/managed-settings.d/"+n)
-		}
-	}
-	return append(files, base.ConfigDir()+"/remote-settings.json")
 }
 
 func readable(file string) bool {

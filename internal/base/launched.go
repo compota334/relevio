@@ -22,3 +22,15 @@ type Launched struct {
 
 // SessionID is the form of a session's id, checked before it becomes a file name.
 var SessionID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// PersonAt says whether a session of Claude Code was opened by a person, from its
+// CLAUDE_CODE_ENTRYPOINT: the terminal, the VS Code extension or the desktop app, of
+// the values its documentation lists (monitoring-usage, app.entrypoint, read
+// 2027-01-01). The others are programs, and so is one that is not known.
+func PersonAt(entrypoint string) bool {
+	switch entrypoint {
+	case "cli", "claude-vscode", "claude-desktop":
+		return true
+	}
+	return false
+}

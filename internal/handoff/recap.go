@@ -2,7 +2,9 @@ package handoff
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -47,7 +49,7 @@ func runRecap(out *bufio.Writer, args []string) error {
 		case "-h", "--help":
 			return errHelp
 		default:
-			return base.Failf("unknown argument: %s (usage: relevio-recap.sh [--since <date>] [--main <ref>] [--offline])", args[0])
+			return base.Failf("unknown argument: %s (usage: relevio-recap.sh [--since <date>] [--main <ref>] [--offline])", base.Printable(args[0]))
 		}
 	}
 	r, err := openRepo()
@@ -122,7 +124,7 @@ func (o *opening) landed(from time.Time) error {
 		list, err = log(o.top, append(args, "--", ".", ":(exclude)"+folder)...)
 	}
 	if err != nil {
-		return base.Failf("git could not read the history of %s: %v", o.main, err)
+		return base.Failf("git could not read the history of %s: %v", base.Safe(o.main), err)
 	}
 	if list == "" {
 		o.line("\nLANDED on %s\n  nothing in this period", base.Safe(o.mainName))
@@ -232,10 +234,23 @@ func (o *opening) sessions(cat *catalog, from time.Time) error {
 	o.line("\nSESSIONS closed in the period, newest first")
 	day := from.Format(time.DateOnly)
 	told := 0
-	for _, rec := range slices.Backward(cat.records) {
-		if rec.date < day {
-			continue
+	var recent []record
+	var paths []string
+	for _, rec := range cat.records {
+		if rec.date >= day {
+			recent, paths = append(recent, rec), append(paths, rec.path)
 		}
+	}
+	if len(recent) > 1 {
+		at, err := o.written(slices.Compact(paths), slices.Collect(maps.Values(o.ids)))
+		if err != nil {
+			return err
+		}
+		slices.SortStableFunc(recent, func(a, b record) int {
+			return cmp.Or(strings.Compare(b.date, a.date), cmp.Compare(at[b.path], at[a.path]), strings.Compare(b.path, a.path))
+		})
+	}
+	for _, rec := range recent {
 		told++
 		if told > recapSessions {
 			if told <= recapSessions+recapNamed {

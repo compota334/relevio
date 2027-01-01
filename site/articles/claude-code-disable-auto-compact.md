@@ -22,7 +22,7 @@ Typing `/compact` yourself still works. These keys only stop Claude Code from do
 
 ## Why three keys and not one
 
-Most answers you will find mention `autoCompactEnabled` and stop there. That leaves two other automatic compactions running, and all three are on by default:
+Most answers you will find mention `autoCompactEnabled` and stop there. In current versions that one is enough: with it off, Claude Code does none of the three (I checked v2.1.316). I set the other two as well, so that they stay off if somebody turns the first one back on. All three are on by default:
 
 - `autoCompactEnabled` summarizes the conversation when the context window fills.
 - `precomputeCompactionEnabled` writes that summary in the background, before it is needed. If you have seen "Compacted using a summary written while you were away", this is the one.
@@ -50,7 +50,7 @@ The old conversation stays on disk in full, so you can reopen it with `claude --
 
 ## If you want this set up for you
 
-I wrote [relevio](https://compota334.github.io/relevio/), a free, open source Claude Code plugin, to make the steps above the default. It sets the three keys to `false` and raises `cleanupPeriodDays`, telling you the values they had before. It reports the context usage to the agent in tokens about every 10% and, at 80%, gives it the checklist for closing with a handoff. `/relevio:handoff` writes one and `/relevio:kickoff` starts the next session from the latest. There is also an optional encrypted archive that keeps a copy of every conversation outside `~/.claude`.
+I wrote [relevio](https://compota334.github.io/relevio/), a free, open source Claude Code plugin, to make the steps above the default. If you say yes, it sets the three keys to `false` and raises `cleanupPeriodDays`, and it can put back the values they had before. It reports the context usage to the agent in tokens about every 10% and, at 80%, gives it the checklist for closing with a handoff. `/relevio:handoff` writes one and `/relevio:kickoff` starts the next session from the latest. There is also an optional encrypted archive that keeps a copy of every conversation outside `~/.claude`.
 
 ```
 /plugin marketplace add compota334/relevio

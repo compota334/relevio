@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -60,6 +61,25 @@ func (m marks) once(name string) bool {
 }
 
 func (m marks) said(name string) bool { return isFile(m.file(name)) }
+
+// bandMark is the mark of a report on the window: a band and the window it was
+// measured against, or a count of tokens.
+var bandMark = regexp.MustCompile(`^(i[0-9]+|soft|hard|g[0-9]+)-[0-9]+$|^i0$|^k[0-9]+$`)
+
+// forgetBands makes the reports start again after a summary, which emptied the
+// window: with the old marks the next handoff request would never come.
+func forgetBands(session string) {
+	m, ok := openMarks(session)
+	if !ok {
+		return // the meter says so, on each tool call
+	}
+	entries, _ := os.ReadDir(m.dir)
+	for _, e := range entries {
+		if name, mine := strings.CutPrefix(m.dir+"/"+e.Name(), m.file("")); mine && bandMark.MatchString(name) {
+			_ = os.Remove(m.dir + "/" + e.Name())
+		}
+	}
+}
 
 // prune removes the files of a folder that are over that many whole days old.
 func prune(dir string, days int) {

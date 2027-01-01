@@ -2,9 +2,11 @@ package handoff
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -95,6 +97,12 @@ func parseState(content string) *projectState {
 	section, header, fence := "", false, false
 	seen := map[string]bool{}
 	for i, line := range splitLines(content) {
+		for _, f := range base.Hidden(line) {
+			bad(i, "%s. Nobody can see it, and it can hide text: delete from that word to the next one and type it again", f)
+		}
+		if hasControl(line) {
+			bad(i, "a control character, which can hide text: type the line again")
+		}
 		line = strings.TrimSpace(line)
 		if fenceLine.MatchString(line) {
 			fence = !fence
@@ -188,14 +196,14 @@ func (r *repo) readState() (*projectState, error) {
 }
 
 func (r *repo) stateContent() (content string, there bool, err error) {
-	b, err := readRegular(r.file(stateFile))
+	b, err := r.readOwn(stateFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}
 	if err != nil {
 		return "", false, base.Failf("%s could not be read: %v", stateFile, err)
 	}
-	return strings.TrimPrefix(string(b), "\ufeff"), true, nil
+	return strings.TrimPrefix(string(b), byteOrderMark), true, nil
 }
 
 // leads says whether the state names a session as the one in charge.
@@ -309,6 +317,10 @@ func (r *repo) behind(s *projectState) (*review, error) {
 			continue
 		}
 		there, err := r.handoffExists(name)
+		if errors.Is(err, errLink) {
+			v.add("it says to read %s, which is a link or a device and not a file: do not open it, and tell the user", name)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -367,8 +379,13 @@ func handoffNames(cell string) []string {
 	return names
 }
 
+var errLink = errors.New("it is a link")
+
 func (r *repo) handoffExists(name string) (bool, error) {
-	if _, err := os.Lstat(r.file(folder + "/" + name)); err == nil {
+	if info, err := os.Lstat(r.file(folder + "/" + name)); err == nil {
+		if !info.Mode().IsRegular() {
+			return false, errLink
+		}
 		return true, nil
 	}
 	// Most of them are on the main branch, which goes first; the rest in one go.
@@ -608,7 +625,7 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 	for n, p := range fresh {
 		name := p.name()
 		switch {
-		case !accepted(name):
+		case !accepted(name) || r.linked[p.blob]:
 			strange++
 		case n > 0 && fresh[n-1].path == p.path: // said with the one before
 		case n+1 < len(fresh) && fresh[n+1].path == p.path:
@@ -618,7 +635,7 @@ func (r *repo) reviewTaken(v *review, s *projectState) error {
 		}
 	}
 	if strange > 0 {
-		v.note("%d handoff(s) have a name relevio does not accept, so they are not named here. Tell the user, and do not open them", strange)
+		v.note("%d handoff(s) are links or have a name relevio does not accept, so they are not named here. Tell the user, and do not open them", strange)
 	}
 	return nil
 }
@@ -702,25 +719,17 @@ func (r *repo) lastOf(session string) (string, error) {
 	return written[last], nil
 }
 
-// lastWritten is which of some handoffs, by path, a commit's history changed last. The
-// ones git does not have yet, in a folder it names whole, go by their names.
+// lastWritten is which of some handoffs, by path, was written last, in a commit's history.
 func (r *repo) lastWritten(commit string, paths map[string]string) (string, error) {
-	if commit != "" && len(paths) > 1 {
-		out, err := log(r.top, "--format=", "--name-only", commit, "--", ":(top,literal)"+folder)
-		if err != nil {
-			return "", base.Failf("git could not say which handoff came last: %v", err)
-		}
-		for path := range strings.Lines(out) {
-			if path = strings.TrimSpace(path); paths[path] != "" {
-				return path, nil
-			}
-		}
+	names := slices.Sorted(maps.Keys(paths))
+	if len(names) < 2 {
+		return strings.Join(names, ""), nil
 	}
-	last := ""
-	for path := range paths {
-		last = max(last, path)
+	at, err := r.written(names, []string{commit})
+	if err != nil {
+		return "", err
 	}
-	return last, nil
+	return slices.MaxFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(at[a], at[b]), strings.Compare(a, b)) }), nil
 }
 
 // items are the points of a list, without their numbers and with the lines that go on
@@ -968,7 +977,7 @@ func (t taken) String() string {
 }
 
 func (r *repo) writeTaken(out *bufio.Writer, content string, t taken, left int) error {
-	if err := r.ownDocs(); err != nil {
+	if err := r.ownFolder("docs"); err != nil {
 		return err
 	}
 	lines := strings.SplitAfter(content, "\n")
@@ -985,20 +994,15 @@ func (r *repo) writeTaken(out *bufio.Writer, content string, t taken, left int) 
 	return base.Failf("%s has no %q line under Now", stateFile, takenIn+":")
 }
 
-// ownDocs: through a link, the state would be written outside the project.
-func (r *repo) ownDocs() error {
-	if info, err := os.Lstat(r.file("docs")); err == nil && !info.IsDir() {
-		return base.Failf("docs is not a folder of this project, so relevio does not write in it.")
-	}
-	return nil
-}
-
 // stateOnMain is the main branch's state, for a branch that never had it, or "".
 func (r *repo) stateOnMain() (string, error) {
 	if r.mainID == "" {
 		return "", nil
 	}
 	got, err := r.objects.get(r.mainID + ":" + stateFile)
+	if got.tooBig {
+		return "", base.Failf("%s is too big on %s to be a state", stateFile, base.Safe(r.main))
+	}
 	if err != nil || got.kind != "blob" || !isState(string(got.data)) {
 		return "", err
 	}
@@ -1036,7 +1040,7 @@ func (r *repo) initState(out *bufio.Writer) error {
 	case there:
 		return base.Failf("this project has a %s of its own, and relevio does not touch it. To use relevio's, the user has to decide first what happens with that one.", stateFile)
 	}
-	if err := r.ownDocs(); err != nil {
+	if err := r.ownFolder("docs"); err != nil {
 		return err
 	}
 	// A branch cut before the project had a state would begin a second one.
@@ -1145,16 +1149,18 @@ func (o *opening) whoLeads(s *projectState) error {
 		o.line("  you are the session in charge")
 		return nil
 	}
-	for id := range openSessions(base.ConfigDir()) {
-		if s.leads(id) {
-			o.line("  the session in charge is open on this computer: it leads, and you do not")
-			return nil
-		}
+	open := false
+	for id := range o.openNow() {
+		open = open || s.leads(id)
 	}
 	name, wentOn, err := o.handedOff(s)
 	switch {
 	case err != nil:
 		return err
+	case open && (name == "" || wentOn):
+		o.line("  the session in charge is open on this computer: it leads, and you do not, unless the user or that session passed you the control")
+	case open: // a window often stays open after the close
+		o.line("  the session in charge wrote its handoff (%s) and its window is still open: take over if the user or that session passed you the control. If nobody did, you do not lead: ask only if your task is to lead", name)
 	case name == "":
 		o.line("  the session in charge is not open on this computer, and it left no handoff: it may be on another one, or have stopped halfway. Ask the user before you take over")
 	case wentOn:

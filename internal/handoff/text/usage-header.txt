@@ -28,6 +28,7 @@ printed here because every way of closing a session passes through this script.
 
 Usage: relevio-header.sh <session-id> [--since <date>]
        relevio-header.sh --no-session-id [--since <date>]
+       relevio-header.sh --closed <session-id>
   <session-id>     the id relevio gave at session start, on the line
                    beginning "SESSION ID"
   --no-session-id  the session has no id to record (it began before relevio
@@ -35,6 +36,9 @@ Usage: relevio-header.sh <session-id> [--since <date>]
   --since <date>   when the session began, in any form git accepts ("2026-10-15
                    09:30", "3 hours ago"); needed only when relevio holds no
                    start record for the session
+  --closed         the last check of a session that closes, after its handoff:
+                   exit 2 names the processes that it or its agents left
+                   running (Linux only)
 
 Exit 0 prints the header and the outline. Exit 2 names what is missing and how to supply it;
 nothing is ever filled in with a guess.

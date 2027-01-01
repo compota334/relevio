@@ -32,8 +32,8 @@ var (
 )
 
 const (
-	headerMax  = 20
-	hiddenText = "contains an invisible or bidirectional Unicode character, which can hide text from a human reader"
+	headerMax = 20
+	hiddenMax = 20 // places named in one file
 )
 
 // parseHeader reads the header of the handoff at a path. Handoffs are written by
@@ -52,6 +52,10 @@ func parseHeader(file, content string) (record, error) {
 	if !safeName.MatchString(name) {
 		return refuse("filename: only letters, digits, '.', '_' and '-' are allowed after the date (rename the file)")
 	}
+	// First and all of them, wherever they are: whoever cleans the file does it once.
+	if list := hiddenIn(content); len(list) > 0 {
+		return refuse("%s", whereHidden(list))
+	}
 	values := map[string]string{}
 	body := false
 	for i, raw := range splitLines(content) {
@@ -59,9 +63,6 @@ func parseHeader(file, content string) (record, error) {
 		line := strings.TrimRight(raw, " \t\r") // blanks at the end carry no meaning
 		// The body is not parsed, but the next agent reads it just the same.
 		if body {
-			if hides(line) {
-				return refuse("line %d %s", n, hiddenText)
-			}
 			if hasControl(line) {
 				return refuse("line %d contains a control character", n)
 			}
@@ -73,9 +74,6 @@ func parseHeader(file, content string) (record, error) {
 		}
 		if n > headerMax {
 			return refuse("header block not terminated by a blank line within %d lines", headerMax)
-		}
-		if hides(line) {
-			return refuse("line %d %s", n, hiddenText)
 		}
 		m := headerLine.FindStringSubmatch(line)
 		if m == nil {
@@ -174,7 +172,35 @@ func splitLines(content string) []string {
 	return strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 }
 
-func hides(s string) bool { return strings.ContainsFunc(s, base.Hidden) }
+// inLine is something hidden, and its line.
+type inLine struct {
+	line int
+	base.Found
+}
+
+func hiddenIn(content string) []inLine {
+	var list []inLine
+	for i, line := range splitLines(content) {
+		for _, f := range base.Hidden(line) {
+			list = append(list, inLine{i + 1, f})
+		}
+	}
+	return list
+}
+
+// whereHidden tells somebody who may not be a programmer what to look for and what to do.
+func whereHidden(list []inLine) string {
+	var b strings.Builder
+	b.WriteString("has characters that nobody can see, and they can hide text from whoever reviews it:\n")
+	for _, f := range list[:min(hiddenMax, len(list))] {
+		fmt.Fprintf(&b, "      line %d, %s\n", f.line, f)
+	}
+	if more := len(list) - hiddenMax; more > 0 {
+		fmt.Fprintf(&b, "      ... and %d more\n", more)
+	}
+	b.WriteString("      What to do: in each place, delete from that word to the next one and type it again. If somebody else wrote the file, ask them to do it")
+	return b.String()
+}
 
 // hasControl: a tab and a carriage return are the only control characters a text
 // file has a reason to carry.

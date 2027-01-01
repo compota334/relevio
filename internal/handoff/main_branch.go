@@ -36,7 +36,7 @@ func (r *repo) resolveMain(arg string) error {
 
     git config relevio.main main
 
-  (if it was recorded before, 'git config --unset relevio.main' clears it).`, r.main)
+  (if it was recorded before, 'git config --unset relevio.main' clears it).`, base.Safe(r.main))
 	}
 	var full string
 	if err := each(2, func(i int) (err error) {
@@ -47,7 +47,7 @@ func (r *repo) resolveMain(arg string) error {
 		full, _ = base.Git(r.top, "rev-parse", "--symbolic-full-name", r.main)
 		return nil
 	}); err != nil {
-		return base.Failf("integration branch '%s' does not resolve to a commit. It came from %s.", r.main, source)
+		return base.Failf("integration branch '%s' does not resolve to a commit. It came from %s.", base.Safe(r.main), source)
 	}
 	r.mainName = r.main // a tag or a commit: no branch carries that name
 	if name, is := strings.CutPrefix(full, localRefs); is {

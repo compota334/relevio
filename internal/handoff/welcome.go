@@ -12,6 +12,7 @@ import (
 	"github.com/compota334/relevio/internal/alone"
 	"github.com/compota334/relevio/internal/archive"
 	"github.com/compota334/relevio/internal/base"
+	"github.com/compota334/relevio/internal/settings"
 	"github.com/compota334/relevio/internal/welcome"
 )
 
@@ -35,8 +36,18 @@ func runWelcome(out *bufio.Writer, args []string) error {
 		return err // before all: with no repository nothing is due, and nothing was shown
 	}
 	defer r.close()
+	decide, wrong := r.toDecide()
 	if due {
-		if kind, seen = welcome.Due(r.top); kind == welcome.Nothing {
+		kind, seen = welcome.Due(r.top)
+		if kind == welcome.Nothing && wrong != nil {
+			return wrong
+		}
+		// Shown now, it would count as seen, and the questions would never come up.
+		if decide.away != "" && (kind != welcome.Nothing || decide.held) {
+			fmt.Fprintf(out, "relevio-welcome: it waits for the user: %s. %s If not, say nothing about it and go on.\n", decide.away, ifBack)
+			return nil
+		}
+		if kind == welcome.Nothing && len(decide.old) == 0 {
 			out.WriteString("relevio-welcome: the user was already shown this version. Say nothing about it.\n")
 			return nil
 		}
@@ -45,6 +56,10 @@ func runWelcome(out *bufio.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	if wrong != nil {
+		facts.todo = append(facts.todo, wrong.Error())
+	}
+	facts.lines = append(facts.lines, decide.lines...)
 	fmt.Fprintf(out, `SHOW THE USER what is between the lines, now, as your own message:
 - In their language, with the same layout, signs and order, inside a block of code so that it keeps its shape. Translate also what
   they can say, and nothing else changes: do not add, explain or promise.
@@ -52,6 +67,9 @@ func runWelcome(out *bufio.Writer, args []string) error {
 ----------------------------------------------------------------------
 `)
 	switch kind {
+	case welcome.Nothing: // only what an older relevio did with the settings
+		decide.ask = nil
+		fmt.Fprintf(out, "  ●━━━▶●   relevio %s\n", base.Version)
 	case welcome.Update:
 		fmt.Fprintf(out, "  ●━━━▶●   relevio went from %s to %s\n", base.Safe(seen), base.Version)
 		changes := welcome.Since(seen)
@@ -79,7 +97,7 @@ func runWelcome(out *bufio.Writer, args []string) error {
 				fmt.Fprintf(out, "  ... and %d more, of older versions\n", more)
 			}
 		}
-		if len(facts.todo) == 0 {
+		if len(facts.todo)+len(decide.ask) == 0 {
 			out.WriteString("\n  The update asks nothing of you.\n")
 		}
 		fmt.Fprintf(out, "\n  RIGHT NOW\n%s\n", facts.archive)
@@ -91,14 +109,36 @@ func runWelcome(out *bufio.Writer, args []string) error {
 		facts.write(out)
 		out.WriteString("\n  TRY SAYING\n  \"how are we doing?\"  ·  \"find the conversation about ...\"\n")
 	}
+	decide.write(out, r.top)
 	out.WriteString("----------------------------------------------------------------------\n")
-	out.WriteString(strings.ReplaceAll(text("welcome-routes.txt"), "{scripts}", base.ScriptsDir()))
-	if !due {
-		return nil // asked for, so what is due still is
+	if len(decide.ask) > 0 {
+		out.WriteString(strings.ReplaceAll(text("welcome-ask.txt"), "{scripts}", base.ScriptsDir()))
 	}
+	if decide.held {
+		fmt.Fprintf(out, "NOT ASKED HERE, what relevio has to ask about Claude Code's settings: %s. %s\n", decide.away, ifBack)
+	}
+	out.WriteString(strings.ReplaceAll(text("welcome-routes.txt"), "{scripts}", base.ScriptsDir()))
 	// Only what got out counts as shown.
 	if err := out.Flush(); err != nil {
 		return err
+	}
+	if len(decide.old) > 0 {
+		err := settings.Change(r.top, func(states []settings.State) error {
+			for _, s := range states {
+				if s.Old {
+					if err := s.Told(); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if !due || wrong != nil || decide.late {
+		return nil // it was asked for, or the questions could not be: what is due still is
 	}
 	if err := welcome.Shown(r.top); err != nil {
 		return base.Failf("relevio could not write down that this was shown, so it may come up again: %v", err)
@@ -158,7 +198,7 @@ func (r *repo) setup(all bool) (*setup, error) {
 	}
 	s.archive = s.lines[len(s.lines)-1]
 	if r.isOn(alone.Setting) {
-		s.add(on, "Working alone", "on for every session of this project")
+		s.add(on, "Working alone", "on for every session of this project, 12 hours each time")
 	} else if os.Getenv("CLAUDE_CODE_SESSION_ID") != "" { // only Claude Code has the mode
 		s.add(off, "Working alone", "when you leave, say \"I'm leaving, go on alone\"")
 	}
