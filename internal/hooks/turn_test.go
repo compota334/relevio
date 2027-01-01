@@ -197,7 +197,7 @@ func TestWorkingAloneEnds(t *testing.T) {
 
 	// Another session of the project is stopped by the same file.
 	mode(now-10, now+3600)
-	write(t, project+"/.git/relevio/alone-stopped", num(now)+"\n")
+	write(t, project+"/.git/relevio/alone-stopped", "1 "+num(now)+"\n")
 	is("stopped", call(contextWarn, tool), `"continue": false`)
 	is("and it stays so", call(contextWarn, tool), `"continue": false`)
 	is("its subagents too", call(contextWarn, `"agent_id":"x",`+tool), `"continue": false`)
@@ -215,11 +215,31 @@ func TestWorkingAloneEnds(t *testing.T) {
 			t.Fatalf("%v\n%s", err, out)
 		}
 	}
-	write(t, file, "on "+num(now+1)+" "+num(now+3600)+"\n")
+	write(t, file, "on "+num(now)+" "+num(now+3600)+" 1\n")
 	write(t, side+"/sub/f", "x")
 	for _, dir := range []string{project, side, side + "/sub"} {
 		if got := alone.Glance(dir, "s-1").Mode; got != alone.On {
 			t.Errorf("from %s the mode is %q", dir, got)
 		}
+	}
+}
+
+// The next session often begins when the last turn of the one before is over.
+func TestTheLimitOutlivesTheLastTurn(t *testing.T) {
+	project := sandbox(t) + "/project"
+	if out, err := exec.Command("git", "init", "-q", project).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	now := time.Now().Unix()
+	write(t, project+"/.git/relevio/alone/s-1", "ended "+num(now-10)+" "+num(now+50)+"\n")
+	if err := turnEnd(parsePayload([]byte(`{"session_id":"s-1","transcript_path":"/t/s-1.jsonl","background_tasks":[],"session_crons":[]}`)), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	s, err := alone.Of(project, "s-2")
+	if err == nil {
+		err = s.Begin(project, time.Time{})
+	}
+	if err != nil || s.Until != now+50 || s.From != "s-1" {
+		t.Errorf("until %d from %q (%v), want %d", s.Until, s.From, err, now+50)
 	}
 }

@@ -66,6 +66,11 @@ const (
 	Stopped = "stopped" // the user stopped every session from a terminal
 )
 
+// done is written for a session that ended and whose last turn is over. For itself it
+// is Off: the next to write in it is the user. For the others its time still counts:
+// the one that takes over often begins after that.
+const done = "done"
+
 // State is the mode of one session.
 type State struct {
 	file    string
@@ -75,6 +80,11 @@ type State struct {
 	// Since and Until are when it was turned on and its limit, in seconds. They are
 	// times of day and not a count, so a restart of the computer changes nothing.
 	Since, Until int64
+	// From is the session whose time this one was just given, or "".
+	From    string
+	done    bool
+	stopped bool
+	stops   int64 // how many stops there had been when it was turned on
 	// Seen is what the project looked like the last time a turn ended with
 	// nothing but a clock.
 	Seen string
@@ -100,6 +110,10 @@ func Of(dir, session string) (State, error) {
 	if always, _ := base.Git(dir, "config", "--type=bool", "--get", Setting); always == "true" {
 		now := time.Now()
 		s.begin(state, now, now.Add(Default))
+		if openedBeforeStop(state, session) {
+			s.stops--
+			s.Mode = Stopped
+		}
 		// The first is the one with most time left. When all are over, this is a new
 		// absence and not their successor: the setting is the user's standing order.
 		if all := others(state, session); len(all) > 0 && all[0].going() {
@@ -162,11 +176,13 @@ func read(state, session string) State {
 	if err != nil {
 		return s
 	}
-	f := append(base.Words(string(content)), "", "", "", "")
+	f := append(base.Words(string(content)), "", "", "", "", "")
 	s.Since, _ = strconv.ParseInt(f[1], 10, 64)
 	s.Until, _ = strconv.ParseInt(f[2], 10, 64)
-	s.Seen = f[3]
-	if f[0] != On && f[0] != Ended {
+	s.stops, _ = strconv.ParseInt(f[3], 10, 64)
+	s.Seen = f[4]
+	s.done = f[0] == done
+	if f[0] != On && f[0] != Ended && !s.done {
 		s.kept = true
 		return s
 	}
@@ -177,14 +193,17 @@ func read(state, session string) State {
 	if s.Until < s.Since || s.Until > s.Since+int64(Max/time.Second) {
 		s.Until = s.Since + int64(Default/time.Second)
 	}
-	s.kept, s.Mode = true, f[0]
-	now := time.Now().Unix()
+	s.kept = true
+	count, _ := stops(state)
+	s.stopped = s.stops < count
 	switch {
-	case s.Since <= stoppedAt(state):
+	case s.done:
+	case s.stopped:
 		s.Mode = Stopped
-	// A clock set back to before the beginning cannot measure the limit.
-	case s.Mode == On && (now >= s.Until || now < s.Since-60):
+	case f[0] == On && !s.timeLeft():
 		s.Mode = Over
+	default:
+		s.Mode = f[0]
 	}
 	return s
 }
@@ -192,10 +211,32 @@ func read(state, session string) State {
 // Save writes the state down.
 func (s State) Save() error {
 	mode := s.Mode
-	if mode == Over || mode == Stopped {
+	switch {
+	case mode == Over, mode == Stopped:
 		mode = On
+	case mode == Off && s.done:
+		mode = done
 	}
-	return base.ReplaceWith(s.file, 0o644, []byte(strings.TrimSpace(fmt.Sprintf("%s %d %d %s", mode, s.Since, s.Until, s.Seen))+"\n"))
+	return base.ReplaceWith(s.file, 0o644, []byte(strings.TrimSpace(fmt.Sprintf("%s %d %d %d %s", mode, s.Since, s.Until, s.stops, s.Seen))+"\n"))
+}
+
+// LastTurn is for a session that ended, when its last turn is over.
+func (s *State) LastTurn() error {
+	s.Mode, s.done = Off, true
+	return s.Save()
+}
+
+// TurnOff is for when the user is back in this session.
+func (s *State) TurnOff(dir string) error {
+	state, err := base.StateDir(dir)
+	if err != nil {
+		return err
+	}
+	s.Mode, s.kept, s.done, s.stopped, s.Seen = Off, true, false, false, ""
+	if err := s.Save(); err != nil {
+		return err
+	}
+	return base.ReplaceWith(hereFile(state), 0o644, []byte(strconv.FormatInt(time.Now().Unix(), 10)+"\n"))
 }
 
 // Begin turns the mode on, until the time the user gave, or with none (zero) until
@@ -211,18 +252,19 @@ func (s *State) Begin(dir string, until time.Time) error {
 	now := time.Now()
 	from := *s // whose time it is
 	if !s.kept {
-		if all := others(state, s.Session); len(all) > 0 {
+		if all := before(state, s.Session); len(all) > 0 {
 			from = all[0]
 		}
+		from.stopped = from.stopped || openedBeforeStop(state, s.Session)
 	}
 	switch {
-	case from.Mode == Off: // nobody's: a new time
+	case from.Mode == Off && !from.done && !from.stopped: // nobody's: a new time
 		if until.IsZero() {
 			until = now.Add(Default)
 		}
 		s.begin(state, now, until)
 		return nil
-	case from.Mode == Stopped:
+	case from.stopped:
 		return base.Failf("the user stopped the sessions of this project that worked alone, from a terminal." + again)
 	case !from.going():
 		return base.Failf("the time the user gave for working alone ended on %s, and a new session does not start it again: put away what there is and stop.%s", from.Limit(), again)
@@ -236,18 +278,52 @@ func (s *State) Begin(dir string, until time.Time) error {
 		return nil
 	}
 	s.begin(state, now, until)
+	if from.Session != s.Session {
+		s.From = from.Session
+	}
 	return nil
 }
 
 func (s *State) begin(state string, now, until time.Time) {
-	// Turned on in the very second of a stop, it is still after it.
-	s.Mode, s.Since, s.Until, s.Seen = On, max(now.Unix(), stoppedAt(state)+1), until.Unix(), ""
-	s.kept = true
+	s.Mode, s.Since, s.Until, s.Seen = On, now.Unix(), until.Unix(), ""
+	s.stops, _ = stops(state)
+	s.kept, s.done, s.stopped = true, false, false
 }
 
 // going says whether there is time left for whoever takes over.
 func (s State) going() bool {
-	return s.Mode == On || s.Mode == Ended && time.Now().Unix() < s.Until
+	return !s.stopped && s.Mode != Over && s.timeLeft()
+}
+
+// timeLeft is false too when the clock was set back to before the beginning: then it
+// cannot measure the limit.
+func (s State) timeLeft() bool {
+	now := time.Now().Unix()
+	return now < s.Until && now >= s.Since-60
+}
+
+// before are the others whose time may be the one this session takes over. Not an
+// absence that had ended when the user was last here, if this session opened later:
+// somebody closed it, so it is over for good.
+func before(state, me string) []State {
+	opened, here := number(filepath.Join(state, "sessions", me)), number(hereFile(state))
+	_, stop := stops(state)
+	return slices.DeleteFunc(others(state, me), func(s State) bool {
+		ended := s.Until
+		if s.stopped {
+			ended = min(ended, stop)
+		}
+		return opened > here && here >= ended
+	})
+}
+
+// openedBeforeStop says that the user's stop was for this session too, even if it had
+// not turned the mode on yet. A stop from the future was written with a wrong clock,
+// and says nothing about when a session opened.
+func openedBeforeStop(state, session string) bool {
+	opened := number(filepath.Join(state, "sessions", session))
+	_, stop := stops(state)
+	return opened > 0 && opened <= stop && stop <= time.Now().Unix()
 }
 
 // Others are the other sessions of the project that were left working alone and were
@@ -267,7 +343,7 @@ func others(state, me string) []State {
 		if e.Name() == me || !base.SessionID.MatchString(e.Name()) {
 			continue
 		}
-		if s := read(state, e.Name()); s.Mode != Off {
+		if s := read(state, e.Name()); s.Mode != Off || s.done {
 			all = append(all, s)
 		}
 	}
@@ -284,26 +360,38 @@ func others(state, me string) []State {
 }
 
 // The stop is one file for the whole project, not a change in each session's: a
-// session that is writing its own at that moment cannot undo it.
+// session that is writing its own at that moment cannot undo it. It counts the stops,
+// and a session keeps the count it began with, so no clock decides who was stopped.
 func stopFile(state string) string { return filepath.Join(state, "alone-stopped") }
 
-func stoppedAt(state string) int64 {
+// hereFile keeps when the user was last back, in any session.
+func hereFile(state string) string { return filepath.Join(state, "alone-here") }
+
+// stops is how many there were, and when the last one was.
+func stops(state string) (count, at int64) {
 	content, _ := os.ReadFile(stopFile(state))
-	at, _ := strconv.ParseInt(strings.TrimSpace(string(content)), 10, 64)
-	return at
+	f := append(base.Words(string(content)), "", "")
+	count, _ = strconv.ParseInt(f[0], 10, 64)
+	at, _ = strconv.ParseInt(f[1], 10, 64)
+	return count, at
 }
 
-// Stop ends the mode for every session of the project that is in it now.
+// number is the first word of a file, or 0.
+func number(file string) int64 {
+	content, _ := os.ReadFile(file)
+	n, _ := strconv.ParseInt(append(base.Words(string(content)), "")[0], 10, 64)
+	return n
+}
+
+// Stop ends the mode for every session of the project that is in it now, or that
+// was opened to take over and has not turned it on yet.
 func Stop(dir string) error {
 	state, err := base.StateDir(dir)
 	if err != nil {
 		return err
 	}
-	at := time.Now().Unix()
-	for _, s := range others(state, "") {
-		at = max(at, s.Since) // the clock may have been set back
-	}
-	return base.ReplaceWith(stopFile(state), 0o644, []byte(strconv.FormatInt(at, 10)+"\n"))
+	count, _ := stops(state)
+	return base.ReplaceWith(stopFile(state), 0o644, []byte(fmt.Sprintf("%d %d\n", count+1, time.Now().Unix())))
 }
 
 // ParseLimit reads what the user said: "3h" or "90m" for how long, "09:00" (the next

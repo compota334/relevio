@@ -3,6 +3,9 @@ package alone
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -189,5 +192,208 @@ func TestTheTexts(t *testing.T) {
 	s.Mode = Over
 	if text := s.Close(); !strings.Contains(text, "start no session") || strings.Contains(text, "pass it on") {
 		t.Errorf("over, and it still passes work on: %s", text)
+	}
+}
+
+func put(t *testing.T, file string, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Every order of up to three of the things that can happen around a handover, with
+// the next session trying to begin at the end and the app closing wherever it ends.
+func TestEveryOrderOfAHandover(t *testing.T) {
+	dir := project(t)
+	state := filepath.Join(dir, ".git", "relevio")
+	limit := time.Now().Add(time.Hour).Unix()
+	change := func(mode string) func() {
+		return func() {
+			s := read(state, "a")
+			if s.Mode == On || s.Mode == Over {
+				s.Mode = mode
+				save(t, s)
+			}
+		}
+	}
+	steps := map[string]func(){
+		"end": change(Ended),
+		"turn": func() {
+			if s := read(state, "a"); s.Mode == Ended {
+				if err := s.LastTurn(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+		"stop": func() {
+			if err := Stop(dir); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"off": func() {
+			s := read(state, "a")
+			if err := s.TurnOff(dir); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"on": func() {
+			s := read(state, "a")
+			if s.Begin(dir, time.Time{}) == nil {
+				save(t, s)
+			}
+		},
+		"passes": func() { // the time
+			if s := read(state, "a"); s.Since > 0 {
+				s.Since, s.Until = s.Since-7200, time.Now().Unix()-1
+				save(t, s)
+			}
+		},
+		"opens": func() { put(t, filepath.Join(state, "sessions", "b"), num(time.Now().Unix())) },
+	}
+	orders := 0
+	var walk func(done []string)
+	walk = func(done []string) {
+		orders++
+		if err := os.RemoveAll(state); err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(state, "alone", "a"), "on "+num(time.Now().Unix()-5)+" "+num(limit)+" 0\n")
+		for _, name := range done {
+			steps[name]()
+		}
+		if !slices.Contains(done, "opens") {
+			steps["opens"]()
+		}
+		b := read(state, "b")
+		err := b.Begin(dir, time.Time{})
+		at := func(name string) int { return slices.Index(done, name) }
+		// Nobody but the user, with off, gives a new time or takes back a stop.
+		if at("off") < 0 {
+			if err == nil && (b.Until > limit || at("passes") >= 0) {
+				t.Errorf("%v: it gets until %s", done, b.Limit())
+			}
+			if err == nil && at("stop") >= 0 {
+				t.Errorf("%v: it begins after a stop", done)
+			}
+			if at("stop") < 0 && at("passes") < 0 && (err != nil || b.Until != limit) {
+				t.Errorf("%v: it does not take over: %v", done, err)
+			}
+		}
+		if err == nil && at("opens") >= 0 && at("opens") < at("stop") {
+			t.Errorf("%v: it was open when the user stopped everything, and it begins", done)
+		}
+		if err == nil {
+			save(t, b)
+			if got := read(state, "b"); got.Mode != On {
+				t.Errorf("%v: on, and then %s", done, got.Mode)
+			}
+			if err := Stop(dir); err != nil {
+				t.Fatal(err)
+			}
+			if got := read(state, "b"); got.Mode != Stopped {
+				t.Errorf("%v: stopped, and it is %s", done, got.Mode)
+			}
+		}
+		// The user is here, in b: it always works, with a new time.
+		b = read(state, "b")
+		if err := b.TurnOff(dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Begin(dir, time.Time{}); err != nil || b.Until < time.Now().Add(Default-time.Minute).Unix() {
+			t.Errorf("%v: the user asked, and it is %v until %s", done, err, b.Limit())
+		}
+		for name := range steps {
+			if len(done) < 3 && !slices.Contains(done, name) {
+				walk(append(slices.Clone(done), name))
+			}
+		}
+	}
+	walk(nil)
+	t.Logf("%d orders", orders)
+}
+
+func num(n int64) string { return strconv.FormatInt(n, 10) }
+
+// A session that opens after the user closed an old absence owes it nothing.
+func TestAnOldAbsenceIsNotForEver(t *testing.T) {
+	dir := project(t)
+	state := filepath.Join(dir, ".git", "relevio")
+	now := time.Now().Unix()
+	put(t, filepath.Join(state, "alone", "a"), "done "+num(now-9000)+" "+num(now-5000)+" 0\n")
+	put(t, filepath.Join(state, "sessions", "b"), num(now-10))
+	begin := func() error { b := read(state, "b"); return b.Begin(dir, time.Time{}) }
+	if begin() == nil {
+		t.Error("nobody said that the user is back, and it begins")
+	}
+	put(t, hereFile(state), num(now-5100))
+	if begin() == nil {
+		t.Error("the user was here before the end, not after")
+	}
+	put(t, hereFile(state), num(now-100))
+	if err := begin(); err != nil {
+		t.Error(err)
+	}
+	put(t, filepath.Join(state, "sessions", "b"), num(now-200))
+	if begin() == nil {
+		t.Error("it was already open then: it may be the one that takes over")
+	}
+}
+
+// The clock was far ahead when the user stopped, and is right again.
+func TestAStopWithAWrongClock(t *testing.T) {
+	dir := project(t)
+	state := filepath.Join(dir, ".git", "relevio")
+	now := time.Now().Unix()
+	put(t, filepath.Join(state, "alone", "a"), "on "+num(now-10)+" "+num(now+3600)+" 0\n")
+	put(t, stopFile(state), "1 "+num(now+7_000_000)+"\n")
+	a := read(state, "a")
+	if a.Mode != Stopped {
+		t.Errorf("not stopped: %s", a.Mode)
+	}
+	if err := a.TurnOff(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Begin(dir, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	save(t, a)
+	if got := read(state, "a"); got.Mode != On {
+		t.Errorf("on, and then %s until %s", got.Mode, got.Limit())
+	}
+}
+
+// With the setting, a session that was open at the stop is stopped too, also when
+// nothing had been written down for it.
+func TestAStopReachesTheSetting(t *testing.T) {
+	dir := project(t)
+	if out, err := exec.Command("git", "-C", dir, "config", Setting, "true").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	state := filepath.Join(dir, ".git", "relevio")
+	put(t, filepath.Join(state, "sessions", "a"), num(time.Now().Unix()-5))
+	if err := Stop(dir); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(state, "sessions", "b"), num(time.Now().Unix()+1))
+	if a, a2, b := of(t, dir, "a"), of(t, dir, "a"), of(t, dir, "b"); a.Mode != Stopped || a2.Mode != Stopped || b.Mode != On {
+		t.Errorf("open before: %s, then %s; opened after: %s", a.Mode, a2.Mode, b.Mode)
+	}
+}
+
+// The command that opens the next session can end after the stop.
+func TestASessionOpenedJustAfterAStopDoesNotTakeOver(t *testing.T) {
+	dir := project(t)
+	state := filepath.Join(dir, ".git", "relevio")
+	now := time.Now().Unix()
+	put(t, filepath.Join(state, "alone", "a"), "done "+num(now-10)+" "+num(now+3600)+" 0\n")
+	put(t, stopFile(state), "1 "+num(now-5)+"\n")
+	put(t, filepath.Join(state, "sessions", "b"), num(now-4))
+	b := read(state, "b")
+	if err := b.Begin(dir, time.Time{}); err == nil || !strings.Contains(err.Error(), "the user stopped") {
+		t.Errorf("it begins, or does not say why: %v until %s", err, b.Limit())
 	}
 }

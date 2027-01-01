@@ -82,7 +82,9 @@ func runAlone(out *bufio.Writer, args []string) error {
 			return err
 		}
 	case "off":
-		s.Mode, s.Seen = alone.Off, ""
+		if err := s.TurnOff("."); err != nil {
+			return base.Failf("the mode could not be written down: %v", err)
+		}
 	case "end":
 		if s.Mode != alone.On && s.Mode != alone.Over {
 			return base.Failf("this session is not working alone, so it has nothing to end here.")
@@ -96,7 +98,7 @@ func runAlone(out *bufio.Writer, args []string) error {
 		}
 		s.Mode, s.Seen = alone.Ended, ""
 	}
-	if do != "status" {
+	if do == "on" || do == "end" {
 		if err := s.Save(); err != nil {
 			return base.Failf("the mode could not be written down: %v", err)
 		}
@@ -104,6 +106,9 @@ func runAlone(out *bufio.Writer, args []string) error {
 	switch {
 	case s.Mode == alone.On:
 		out.WriteString(s.Text("on"))
+		if s.From != "" {
+			fmt.Fprintf(out, "\nITS LIMIT is the one the user gave to session %s, which you take over from. If instead the user asked you here, in their own words, run off and then on again: that gives a new one.\n", s.From)
+		}
 		return inCharge(out, session)
 	case s.Mode == alone.Over, s.Mode == alone.Stopped:
 		out.WriteString(s.Text(s.Mode))
@@ -243,6 +248,9 @@ func stopAll(out *bufio.Writer) error {
 		}
 	}
 	fmt.Fprintf(out, "relevio-alone: STOPPED. Sessions of this project that worked alone: %d.\n", n)
+	if len(all) > n {
+		out.WriteString("One that was opened to take over and has not begun yet cannot begin either.\n")
+	}
 	if n > 0 {
 		out.WriteString("Each one is cut when the command it is running ends. To cut one at this moment, close its window. Nothing it did is undone. To go on with one, write in it.\n")
 	}
