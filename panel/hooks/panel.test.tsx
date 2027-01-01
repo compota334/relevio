@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 
 import type { Panel } from '../types'
 
@@ -23,7 +24,7 @@ const pane = (surface: 'terminal' | 'desktop' | 'vscode' | 'mobile', bodyRows: n
 } as const)
 const result = (stdout: string, stderr = '', exitCode = 0) => ({ value: { stdout, stderr, exitCode, isStdoutTruncated: false, isStderrTruncated: false } })
 
-type On = Parameters<Parameters<typeof test>[1]>[1]
+type On = Parameters<TestBody>[1]
 function engine(on: On, answers: { isPlaced?: boolean; files: string[]; run: (argv: readonly string[]) => ReturnType<typeof result> }) {
   const seen = { fill: '', draft: '', mode: '' as string | undefined, runs: [] as string[], sessions: [] as (string | undefined)[], clock: mock.clock(on) }
   on('command.register', () => ({ value: { command: 'relevio-panel' } }))
@@ -33,7 +34,7 @@ function engine(on: On, answers: { isPlaced?: boolean; files: string[]; run: (ar
   on('prompt.read', () => ({ value: { text: seen.draft, cursor: 0 } }))
   on('fs.exists', (_, e) => ({ value: answers.files.includes(e.path) }))
   on('fs.read', () => ({ value: '/plugin/scripts\n' }))
-  on('ui.open', () => ({ value: { isPlaced: answers.isPlaced ?? true } }))
+  on('ui.open', () => ({ value: (answers.isPlaced ?? true) ? { isPlaced: true as const } : { isPlaced: false as const, reason: 'no room' } }))
   on('tool.call', () => ({ result: {} }))
   on('process.run', (_, e) => {
     if (e.argv[0] === 'bash') {
@@ -49,6 +50,8 @@ function engine(on: On, answers: { isPlaced?: boolean; files: string[]; run: (ar
   })
   return seen
 }
+// The person typed it at the prompt of a terminal with room for a pane.
+const asked = { command: 'relevio-panel', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } } as const
 const inProject = ['/p/.claude/scripts/relevio-panel.sh']
 
 test('it draws what relevio measured on every surface, and an answer is written but not sent', async ($, on) => {
@@ -56,7 +59,7 @@ test('it draws what relevio measured on every surface, and an answer is written 
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'ls' })
   expect(seen.runs).toEqual([]) // nobody opened it: it costs nothing
-  await $.command.run({ command: 'relevio-panel', args: '' })
+  await $.command.run(asked)
   expect(seen.runs).toEqual(['bash /p/.claude/scripts/relevio-panel.sh --json'])
   expect(seen.sessions).toEqual(['s-1'])
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
@@ -80,7 +83,7 @@ test('it draws what relevio measured on every surface, and an answer is written 
 test('an answer never sticks to what the person was writing', async ($, on) => {
   const seen = engine(on, { files: inProject, run: () => result(JSON.stringify(some)) })
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
-  await $.command.run({ command: 'relevio-panel', args: '' })
+  await $.command.run(asked)
   const ui = await $.ui.mount(pane('terminal', 30))
   for (const [draft, want] of [['fix this', '\nPublish? Yes'], ['fix this\n', 'Publish? Yes'], ['', 'Publish? Yes']] as const) {
     seen.draft = draft
@@ -95,7 +98,7 @@ test('it looks again by itself and after tools once it was opened', async ($, on
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
   await seen.clock.advance(60_000)
   expect(seen.runs.length).toBe(0)
-  await $.command.run({ command: 'relevio-panel', args: '' })
+  await $.command.run(asked)
   expect(seen.runs.length).toBe(1)
   await seen.clock.advance(30_000)
   expect(seen.runs.length).toBe(2)
@@ -118,7 +121,7 @@ test('relevio as a plugin is found where its session start wrote', async ($, on)
     run: argv => (argv[0] === 'git' ? result('/g\n') : result(JSON.stringify(some))),
   })
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
-  await $.command.run({ command: 'relevio-panel', args: '' })
+  await $.command.run(asked)
   expect(seen.runs.at(-1)).toBe('bash /plugin/scripts/relevio-panel.sh --json')
 })
 
@@ -128,7 +131,7 @@ test('what goes wrong is said, and not drawn as an empty panel', async ($, on) =
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
   for (const [there, words] of [[[], /older than its panel/], [inProject, /no program/]] as const) {
     files = [...there]
-    await $.command.run({ command: 'relevio-panel', args: '' })
+    await $.command.run(asked)
     const ui = await $.ui.mount(pane('desktop', 30))
     expect(await ui.find({ type: 'Text', text: words })).toBeDefined()
     await ui.unmount()
@@ -139,6 +142,6 @@ test('where there is no pane, the chat gets the text without what is for the age
   const line = '-'.repeat(70)
   engine(on, { isPlaced: false, files: inProject, run: argv => (argv.includes('--json') ? result(JSON.stringify(some)) : result(`SHOW THE USER\n${line}\n╭─ Now\n${line}\n`)) })
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
-  const said = await $.command.run({ command: 'relevio-panel', args: '' })
+  const said = await $.command.run(asked)
   expect('text' in said ? said.text : '').toBe('╭─ Now')
 })
