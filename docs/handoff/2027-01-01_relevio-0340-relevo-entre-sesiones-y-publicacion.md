@@ -38,6 +38,7 @@ Todo de NICO, 1 de enero de 2027, en esta sesión.
 - **Suponer que la ventana abierta significa que la sesión sigue.** Casi siempre quedan abiertas después de cerrar. Cuenta si escribió su handoff.
 - **Preferir siempre la ausencia del mismo proyecto.** Le ganaba una jefa ya cerrada. El orden es: con tiempo, sin cerrar, mismo proyecto, más tiempo.
 - **Creerle a la batería si `go vet` falló antes en la misma línea.** El programa no se arma y se prueba el anterior. Pasó en esta sesión.
+- **Confiar en "no existe" en Windows.** Responde eso también cuando un archivo ocupa el lugar de la carpeta: relevio creía que nadie se había ido. Lo encontró el CI, y se arregló en `noMarks` (`internal/alone/away.go`).
 - **Partir la batería por cualquier caso.** Cada bloque usa funciones del anterior: cortar en "10d" dio 17 fallas falsas.
 
 ## Not verified

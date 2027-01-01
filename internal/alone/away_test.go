@@ -275,7 +275,7 @@ func TestAnEndDoesNotMove(t *testing.T) {
 	state, now := filepath.Join(dir, ".git", "relevio"), time.Now().Unix()
 	a := State{file: filepath.Join(state, "alone", "a"), Session: "a", Since: now - 9000, Until: now + 90_000, done: true, Mode: Off}
 	save(t, a)
-	put(t, filepath.Join(marksDir(), "a"), "away "+num(now-9000)+" "+num(now-9000)+" "+num(now+90_000)+" "+num(now-5000)+" "+state+"\n")
+	put(t, filepath.Join(marksDir(), "a"), "away "+num(now-9000)+" "+num(now-9000)+" "+num(now+90_000)+" "+num(now-5000)+" "+base.Slash(state)+"\n")
 	put(t, filepath.Join(marksDir(), "here"), "back "+num(now-4000)+" "+num(now-4000)+" 0 0\n")
 	for range 2 {
 		if who, err := Away("d", now-3000, []string{state}); err != nil || who != "" {

@@ -47,10 +47,20 @@ var ErrUnmarked = errors.New("relevio could not keep in Claude Code's folder whe
 
 func marksDir() string { return filepath.Join(base.ConfigDir(), "relevio-alone") }
 
+// noMarks says whether an error means that there are none. Windows says the same, "not found",
+// when something else took the place of the folder: then nobody knows who is away.
+func noMarks(err error) bool {
+	if !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	info, err := os.Stat(marksDir())
+	return err != nil && errors.Is(err, fs.ErrNotExist) || err == nil && info.IsDir()
+}
+
 // marks are those of every session. One that says nothing clear is an absence.
 func marks() (map[string]mark, error) {
 	entries, err := os.ReadDir(marksDir())
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil && !noMarks(err) {
 		return nil, fmt.Errorf("%w: %v", ErrUnmarked, err)
 	}
 	all := map[string]mark{}
@@ -72,7 +82,7 @@ func marks() (map[string]mark, error) {
 // readMark is the mark of one session, with no kind when there is none.
 func readMark(session string) (mark, error) {
 	content, err := os.ReadFile(filepath.Join(marksDir(), session))
-	if errors.Is(err, fs.ErrNotExist) {
+	if err != nil && noMarks(err) {
 		return mark{session: session}, nil
 	}
 	if err != nil {
