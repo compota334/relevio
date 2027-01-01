@@ -34,6 +34,7 @@ type opening struct {
 	project   *projectState       // nil when it keeps none
 	resumes   []resume            // of every handoff, nil until asked for
 	live      map[string]bool     // memo of openSessions
+	talks     map[string]string   // memo of transcripts
 	private   map[string][]string // memo of privateOf, nil until keepsPrivate looked
 	ignores   bool                // what keepsPrivate found
 	broken    map[string]bool     // folders already named because they could not be read
@@ -95,6 +96,11 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if dismissed != "" {
 		return r.dismiss(out, dismissed)
 	}
+	isNo := slices.Equal(tidied, []string{"no"})
+	if tidied != nil && !isNo {
+		return r.noteTidied(out, tidied, "archived")
+	}
+	offline = offline || isNo // it is about what an opening just showed
 	o := &opening{repo: r, out: out, dirty: map[string][]change{}, tops: map[string]string{}}
 
 	latest := make(chan string, 1)
@@ -107,11 +113,11 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if err := o.gather(mainArg); err != nil {
 		return err
 	}
-	if tidied != nil {
-		return o.noteTidied(out, tidied)
+	if isNo {
+		return o.declineTidy(out)
 	}
 	if tidy {
-		return o.tidy(true)
+		return o.listTidy()
 	}
 	var why error
 	if o.project, why = o.readState(); why != nil {
@@ -145,8 +151,8 @@ func runOpen(out *bufio.Writer, args []string) error {
 	if err := o.fork(); err != nil {
 		return err
 	}
-	if err := o.tidy(false); err != nil {
-		return err
+	if err := o.offerTidy(); err != nil { // an offer never costs the opening
+		o.notice("relevio could not see which sessions are over: %v", err)
 	}
 	if !offline {
 		if last := <-latest; last == "" {
@@ -164,6 +170,19 @@ func runOpen(out *bufio.Writer, args []string) error {
 	return nil
 }
 
+// note is what the user answered about a session, in a file of its own inside .git.
+func (r *repo) note(kind, id, content string) error {
+	dir := filepath.Join(r.state, kind)
+	err := os.MkdirAll(dir, 0o755)
+	if err == nil {
+		err = base.ReplaceWith(filepath.Join(dir, id), 0o644, []byte(content))
+	}
+	if err != nil {
+		return base.Failf("the note could not be written: %v", err)
+	}
+	return nil
+}
+
 const dismissedFor = 60 * 24 * time.Hour
 
 // dismiss leaves a note inside .git: that session is not named again.
@@ -171,14 +190,10 @@ func (r *repo) dismiss(out *bufio.Writer, id string) error {
 	if !sessionID.MatchString(id) {
 		return base.Failf("that is not a session id.")
 	}
+	if err := r.note("dismissed", id, ""); err != nil {
+		return err
+	}
 	dir := filepath.Join(r.state, "dismissed")
-	err := os.MkdirAll(dir, 0o755)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(dir, id), nil, 0o644)
-	}
-	if err != nil {
-		return base.Failf("the note could not be written: %v", err)
-	}
 	notes, _ := os.ReadDir(dir)
 	for _, note := range notes {
 		if info, err := note.Info(); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > dismissedFor {
@@ -282,6 +297,13 @@ func (o *opening) openNow() map[string]bool {
 	return o.live
 }
 
+func (o *opening) conversations() map[string]string {
+	if o.talks == nil {
+		o.talks = transcripts(base.ConfigDir())
+	}
+	return o.talks
+}
+
 // recorded says whether a session began in this project.
 func (o *opening) recorded(id string) bool {
 	if !sessionID.MatchString(id) {
@@ -298,7 +320,6 @@ const openMax = 5
 // say so. The ones that work alone have their own notice.
 func (o *opening) alsoOpen() error {
 	me := os.Getenv("CLAUDE_CODE_SESSION_ID")
-	var talks map[string]string
 	type one struct{ id, end, branch string }
 	var found []one
 	working := map[string]bool{}
@@ -322,13 +343,11 @@ func (o *opening) alsoOpen() error {
 		if c.vouched != "" {
 			continue
 		}
-		if talks == nil {
-			talks = transcripts(base.ConfigDir())
-		}
-		if talks[id] == "" {
+		talk := o.conversations()[id]
+		if talk == "" {
 			continue // a window where nobody wrote yet
 		}
-		tail, _ := tailOf(talks[id])
+		tail, _ := tailOf(talk)
 		found = append(found, one{id, lastTime(tail), lastField(tail, "gitBranch")})
 	}
 	if len(found) == 0 {
@@ -345,7 +364,7 @@ func (o *opening) alsoOpen() error {
 			line += ", on " + base.Safe(s.branch)
 		}
 		o.line("%s", line)
-		if name := nameLine(talks[s.id]); name != "" {
+		if name := nameLine(o.conversations()[s.id]); name != "" {
 			o.line("%s", name)
 		}
 	}

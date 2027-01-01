@@ -19,8 +19,8 @@ block that is missing means there is nothing to say about it:
               may lead, or have stopped halfway
   FORK        two real ways to go on, the recommended one first
   TIDY        sessions that are over, to offer the user to archive them: only when
-              the project has many conversations (relevio.tidySessions, 15) or one
-              that closed long ago (relevio.tidyDays, 14), and not after a no
+              the project has many conversations (relevio.tidySessions, {many}) or one
+              that closed long ago (relevio.tidyDays, {old}), and not after a no
   NOTICE      something is wrong: relevio out of date, no network, a handoff
               that cannot be read
   NEXT        what to run before the first edit

@@ -59,7 +59,7 @@ func Run(name string, args []string) int {
 	out := bufio.NewWriter(os.Stdout)
 	err := run(out, args)
 	if errors.Is(err, errHelp) {
-		out.WriteString(text("usage-" + name + ".txt"))
+		out.WriteString(withNumbers(text("usage-" + name + ".txt")))
 		err = nil
 	}
 	if flushed := out.Flush(); err == nil && flushed != nil {

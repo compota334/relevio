@@ -117,7 +117,7 @@ func runWelcome(out *bufio.Writer, args []string) error {
 	if decide.held {
 		fmt.Fprintf(out, "NOT ASKED HERE, what relevio has to ask about Claude Code's settings: %s. %s\n", decide.away, ifBack)
 	}
-	out.WriteString(strings.ReplaceAll(text("welcome-routes.txt"), "{scripts}", base.ScriptsDir()))
+	out.WriteString(strings.ReplaceAll(withNumbers(text("welcome-routes.txt")), "{scripts}", base.ScriptsDir()))
 	// Only what got out counts as shown.
 	if err := out.Flush(); err != nil {
 		return err

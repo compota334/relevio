@@ -19,7 +19,7 @@ them, in a terminal that you open for them with the line ready.
   Claude Code, "Archive inactive sessions"): before they turn that on, tell them that it asks nobody, and that it can delete,
   with the worktree of a session, the files that git ignores (results, a local database)
 - "offer it later", "from 30 sessions", "after a month": git config relevio.tidySessions <n> and relevio.tidyDays <n>, which come
-  as 15 and 14; with --global, for all their projects. "Never offer it": git config relevio.tidy never
+  as {many} and {old}; with --global, for all their projects. "Never offer it": git config relevio.tidy never
 - "how are we doing?": relevio-recap.sh, with --since for another period ("the last three weeks"). "Find the conversation
   about ...": relevio's revisit command. "Who touched this file?", "is anybody working on this?": relevio-trace.sh <path>
 - "show me the team board", "every open branch": relevio-index.sh, and read the file it names
