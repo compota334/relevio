@@ -389,6 +389,10 @@ if [ -f "$CONFIG/relevio.json" ]; then
   echo "Kept: $CONFIG/relevio.json (your answers about Claude Code's settings, shared by every"
   echo "project). Delete it once no project of yours uses relevio."
 fi
+if [ -d "$CONFIG/relevio-alone" ]; then
+  echo "Kept: $CONFIG/relevio-alone (which sessions you left working alone, shared by every"
+  echo "project). Delete it once no project of yours uses relevio."
+fi
 # What relevio set and was left is said, and not taken away in silence: that would turn
 # Claude Code's deletion and its summaries back on.
 if [ "$SETTINGS_TOO" = keep ] && [ -n "$CHANGED" ]; then

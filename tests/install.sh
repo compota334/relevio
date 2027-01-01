@@ -1510,6 +1510,10 @@ out="$( (cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash "$UNINSTALLER" --keep-settings
 check "uninstall: ... and --keep-settings goes on, and says that it does not know what stays" \
   "$(contains "$out" 'could not read which ones'):$(exists "$d/.claude"):$([ "$(sum "$cfg/settings.json")" = "$kept" ] && echo same)" "yes:no:same"
 rm "$cfg/relevio.json"
+ins >/dev/null; echo '{}' > "$cfg/settings.json"; mkdir "$cfg/relevio-alone"; echo x > "$cfg/relevio-alone/s-1"
+out="$( (cd "$d" && CLAUDE_CONFIG_DIR="$cfg" bash "$UNINSTALLER") 2>&1 )"
+check "uninstall: which sessions work alone, in any project, is kept and named" \
+  "$(cat "$cfg/relevio-alone/s-1"):$(contains "$out" "Kept: $cfg/relevio-alone ")" "x:yes"
 for fine in '' '\357\273\277{}'; do  # Claude Code's own start, and the mark of some Windows editors
   # shellcheck disable=SC2059  # the text is the format
   printf "$fine" > "$cfg/settings.json"; ins >/dev/null
