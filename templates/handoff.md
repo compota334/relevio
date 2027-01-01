@@ -241,7 +241,7 @@ charge, and the user has nothing to chase.
 2. Open the new one, in the user's list, never as a subagent, with the kickoff
    command, the branch and the handoff. If the user prefers to open it, or your
    host cannot, give them that first message, and find it in the list yourself. Name
-   it for what it leads, if your host lets you ("Leads: <topic>"), so that nobody
+   it for what it leads, in their language, if your host lets you, so that nobody
    writes to another `/kickoff`. The dated name is only for the close.
    Write to it: it takes the control, and it answers when it has it.
 3. Until it answers, keep your clock and your name. Nobody else is looking. If it

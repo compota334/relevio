@@ -286,7 +286,7 @@ func (m *meter) report(p payload) string {
 		top = "hard"
 	case alone:
 		top = "alone"
-	case closing && top == "g90":
+	case closing && (top == "g90" || top == "g95"):
 		top = "g85" // the one that asks for the handoff
 	}
 	return m.band(top, pct, softText, hardText)

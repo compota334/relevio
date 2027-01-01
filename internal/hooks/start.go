@@ -94,6 +94,8 @@ func sessionStart(p payload, out io.Writer) error {
 		last := "Recommend closing this session and opening a fresh one with " + o.kickoff + "."
 		if workingAlone(o.host, o.project, o.session) {
 			last = away + " Then put this session away: relevio-alone.sh close says how, and how to pass on what is left."
+		} else if by := alone.OpenedBy(o.session); isClaude(o.host) && by != "" {
+			last = underOne(by)
 		}
 		return o.say("relevio: auto-compact just happened in this conversation: the fine-grained detail before this point has been summarized away. Tell the user. Then:\n1. " + closeAgents + "\n2. If no handoff has been written for this session yet, write one now (docs/handoff/YYYY-MM-DD_<short-title>.md, then run relevio-index.sh, which checks its header) with whatever detail remains.\n3. " + last + "\n" + where + id + " " + subagent)
 	}
@@ -106,7 +108,7 @@ func (o *opening) restarted() string {
 	if !machine.RestartedSince(transcriptEnd(o.transcript)) {
 		return ""
 	}
-	return " THE COMPUTER RESTARTED after the last message of this conversation, so nothing it had running survived: background commands, agents, timers, local servers, and maybe the files in temporary folders. If there was unfinished work, do not wait for any of them: check what is really there (git, the files, the remote) before you go on, start again only what is still needed, and tell the user in one line what was lost."
+	return " THE COMPUTER RESTARTED after the last message of this conversation, so nothing it had running survived: background commands, agents, timers, local servers, and maybe the files in temporary folders. If there was unfinished work, do not wait for any of them: check what is really there (git, the files, the remote) before you go on, start again only what is still needed (the host may have brought back a clock that repeats: look at its list before you set another), and tell the user in one line what was lost."
 }
 
 // underOne is for a session that another one, left alone, may have opened: it went quiet,

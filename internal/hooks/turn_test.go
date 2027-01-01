@@ -294,6 +294,10 @@ func TestAJumpOverTheMarkThatCloses(t *testing.T) {
 	if got := at("here", 91); !strings.Contains(got, "If NO handoff exists yet, write it NOW") {
 		t.Errorf("here, a jump to 91%%: %s", got)
 	}
+	at("far", 79)
+	if got := at("far", 96); !strings.Contains(got, "If NO handoff exists yet, write it NOW") {
+		t.Errorf("here, a jump to 96%%: %s", got)
+	}
 	if got := at("here", 99); !strings.Contains(got, "explicit confirmation") {
 		t.Errorf("here, at 99%%: %s", got)
 	}

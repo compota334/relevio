@@ -301,6 +301,9 @@ func (o *opening) alsoOpen() error {
 		if talks == nil {
 			talks = transcripts(base.ConfigDir())
 		}
+		if talks[id] == "" {
+			continue // a window where nobody wrote yet
+		}
 		tail, _ := tailOf(talks[id])
 		found = append(found, one{id, lastTime(tail), lastField(tail, "gitBranch")})
 	}
