@@ -3,30 +3,32 @@
 
 ## Now
 
-Updated: 2027-01-01
+Updated: 2027-01-02
 Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. Qué es y cómo se usa: `README.md`
-Goal: la 0.34.0 de seguridad, confianza y trabajo con varias sesiones, publicada. Después, los niveles de autonomía y el panel
-In charge: 01-01-27 relevio 0340 relevo entre sesiones y publicacion (claude --resume 47506619-9784-4148-ab71-25742ee3a7b1)
-Read first: 2027-01-01_relevio-0340-relevo-entre-sesiones-y-publicacion.md
-Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-confianza-y-seguridad.md@7d955cae6a7b, 2027-01-01_relevio-0340-tres-ataques-y-el-relevo.md@d2aa2d5b43a7, 2027-01-01_relevio-0340-relevo-entre-sesiones-y-publicacion.md@1f7a2747285f
+Goal: publicar la 0.35.0, que está lista. Después, la copia cifrada prendida, Cursor y los niveles de autonomía
+In charge: prueba de la 0.35.0 con NICO (claude --resume d7093fe2-2367-43c9-b15e-81da4d0f78ac)
+Read first: 2027-01-02_relevio-0350-lista-para-publicar.md
+Taken in: 04838ad3f23e78f89f0636dae3ae9b95754de481, 2027-01-01_relevio-panel-tablero-colores-y-archivado.md@ebc3e6159b0e, 2027-01-02_relevio-0350-lista-para-publicar.md@8751a0bc1ce9
 
 ## Open work
 
 | ID | What | Owner | Branch | Next step | Due | Read |
 |---|---|---|---|---|---|---|
 | R-31 | Proteger el repo: reglas para `main` y versiones inmutables | quien tenga el mando | - | Pedir el OK. NICO confirma la verificación en dos pasos | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
-| R-32 | Difundir: dev.to, awesome-claude-code y Hacker News | NICO, con textos del agente | - | Ya se puede: la 0.34.0 existe | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
-| R-25 | Entrar al directorio de plugins de Claude. Primero, retirar el envío viejo de julio y usar "Validate" en el portal, que no envía nada | quien tenga el mando | - | Poner los textos al día con la 0.34.0. Después, NICO abre el portal | - | 2027-01-01_relevio-idiomas-confianza-y-seguridad.md |
-| R-21 | Codex y ZCode: probarlos de verdad y achicar lo que falta ahí; un modo básico para cualquier agente con AGENTS.md | nadie | - | Codex primero. Diseño en el handoff | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
+| R-21 | Relevio en otras plataformas: Cursor, Codex y ZCode, probado de verdad en cada una; un modo básico para cualquier agente con AGENTS.md | quien tenga el mando | - | Próxima versión. En el ZCode de NICO está instalada una versión vieja, la 0.25.3, así que la 0.35.0 no se probó ahí | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-16 | Avisar antes de borrar algo que el proyecto usa, `relevio check` para el CI, e índice publicado en todo el equipo | nadie | - | Diseño en la sección 4 del blueprint | - | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
-| R-02 | Panel en el chat y al costado, con datos medidos | quien tenga el mando | panel | Hecho, revisado y subido. Traerle la 0.34.0. Falta que NICO lo pruebe. | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
+| R-02 | Publicar la 0.35.0: panel como tablero, oferta de archivar, logo, sitio y video | quien tenga el mando | release-0.35.0 | En el PR 42, con el OK de NICO. Comprobar que la versión, el PR y el sitio quedaron publicados, y borrar esta fila | - | 2027-01-02_relevio-0350-lista-para-publicar.md |
 | R-03 | Sueño chico: rescatar pendientes, marcar contradicciones y podar, solo con handoffs nuevos | orquestador | - | Después de R-02 | - | - |
 | R-04 | Línea de la computadora en macOS y Windows | nadie | - | Ver qué se puede leer sin permisos de administrador | - | - |
-| R-05 | GIF nuevo del README: la bienvenida y el modo equipo | NICO | - | Abrir `claude` una vez en `tools/demo/shop-api`; después `tools/demo/make-gif.sh` | - | 2026-12-31_relevio-0330-lista-panel-idiomas-y-articulos.md |
 | R-06 | Una noche entera de trabajo solo, con varias sesiones | NICO | - | El pase entre dos orquestadores ya se probó en la app. Falta una noche con la 0.34.0 | - | 2027-01-01_relevio-0340-relevo-entre-sesiones-y-publicacion.md |
 | R-11 | Cerrar la etapa 0: una sesión larga con subagentes de varios modelos que llegue al 80% | nadie | - | Esta llegó al 70% con porcentajes sin saltos, y subagentes de un solo modelo | - | - |
-| R-35 | Niveles de autonomía (prudente, normal, amplio), para que alcance con "me voy, seguí solo" | quien tenga el mando | - | Una propuesta corta, sin código | - | 2027-01-01_relevio-0340-relevo-entre-sesiones-y-publicacion.md |
+| R-35 | Niveles de autonomía, para que alcance con "me voy, seguí solo" | quien tenga el mando | - | NICO aprobó cuatro niveles, ofrecidos en una tabla. Falta la propuesta exacta y el código | - | 2027-01-01_relevio-panel-tablero-colores-y-archivado.md |
 | R-36 | Cinco límites conocidos de la 0.34.0 con varias sesiones | nadie | - | Están en Detail del handoff. Ninguno pierde trabajo | - | 2027-01-01_relevio-0340-relevo-entre-sesiones-y-publicacion.md |
+| R-46 | Que una fila de preguntas pueda traer sus propias respuestas en `docs/STATE.md` | nadie | - | Hoy relevio deduce la contraria solo si la recomendación empieza con sí o no | - | 2027-01-01_relevio-panel-tablero-colores-y-archivado.md |
+| R-47 | Que la copia cifrada venga prendida, con las claves en el llavero de la computadora | quien tenga el mando | - | Próxima versión. Falta el diseño: avisar en la primera sesión, cómo apagarla, el espacio en disco, y qué pasa sin llavero | - | - |
+| R-38 | Probar con NICO la oferta de archivar y los pedidos hablados | quien tenga el mando | - | El tablero y el panel de la terminal ya los probó | - | 2027-01-02_relevio-0350-lista-para-publicar.md |
+| R-41 | La bienvenida no sale sola si quedó una marca vieja de "trabajando solo" | nadie | - | El defecto sigue en el código. Se destraba diciendo "volví" | - | 2027-01-01_relevio-panel-tablero-colores-y-archivado.md |
+| R-43 | Mejoras de estructura del panel: medir solo la vista que se mira, y traducciones que fallen al faltar | nadie | - | Después de la 0.35.0 | - | 2027-01-01_relevio-panel-tablero-colores-y-archivado.md |
 
 ## Waiting for the user
 
@@ -34,7 +36,7 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-c
 |---|---|---|---|---|
 | R-33 | ¿Unimos en un solo lugar dónde se guarda que el usuario se fue? Hoy son dos, el repo y la carpeta de Claude | No por ahora: la prueba independiente no encontró fallas por eso | Quedan los dos, y andan | 2027-01-01 |
 | R-18 | ¿Agrego un comando `/relevio`, además de poder preguntar "¿qué es relevio?"? | Sí | Sin comando | 2026-12-31 |
-| R-19 | ¿Te gusta el panel, probado con datos reales? ¿Se abre solo cuando hay un orquestador? | Sí a todo | Está en la rama panel | 2026-12-31 |
+| R-19 | ¿Te gusta el panel? ¿Se abre solo cuando hay un orquestador? | Sí a todo | NICO vio el de la terminal y dijo que le gustó. Falta su respuesta formal y la segunda pregunta | 2026-12-31 |
 | R-22 | ¿Alguien que hable chino, japonés, coreano, ruso o ucraniano puede leer su traducción? | Sí, antes de difundirla | Revisadas por otro agente, no por una persona | 2026-12-31 |
 | R-28 | ¿Cuándo sube el agente los handoffs a internet? | Guarda siempre; sube solo a ramas propias, y para la principal o un repo público pregunta una vez | Sube con el trabajo, como hoy | 2027-01-01 |
 | R-29 | ¿El mensaje principal empieza por los chats que se borran a los 30 días? | Sí, con la memoria compartida en segundo lugar | Queda como está | 2027-01-01 |
@@ -42,7 +44,7 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-c
 | R-26 | ¿Cambio el nombre "modo equipo"? Confunde: "equipo" suena a personas y es de agentes | Sí, "modo orquestador", junto con el panel | La página ya lo separa y lo aclara | 2026-12-31 |
 | R-07 | ¿Borro las 44 ramas de GitHub que ya están en main? | Sí: no se pierde ningún cambio. Quedarían main, positioning, panel y ci-probe, que tiene 2 commits propios | Quedan | 2026-12-30 |
 | R-08 | Un proyecto sin remoto y con varias ramas propone como principal la rama en la que uno está, aunque exista `main`. ¿Tomo `main`? | Sí | Queda como está | 2026-12-30 |
-| R-37 | ¿Activo en la app "Archivar sesiones inactivas"? Vale para todos los proyectos, y puede borrar de las carpetas de trabajo lo que git ignora | Sí, a los 14 días | Está en "Nunca" | 2027-01-01 |
+| R-44 | Si el panel no encuentra la nota dentro de `.git`, ¿usa el script de la carpeta del proyecto? | - | No lo usa. El control de seguridad lo dejó como decisión de producto | 2027-01-01 |
 
 ## In force
 
@@ -63,3 +65,12 @@ Taken in: b7a4f7319bde8603f6e2318cf7dfd15d7fa7b3e5, 2027-01-01_relevio-idiomas-c
 | Una sesión cerrada contesta siempre al usuario: para eso se cierra al 80% | 2027-01-01 | NICO: "quiero poder habalr con unsa sesion ya cerrada" |
 | Un trabajo propio va en una sesión que el usuario ve en su lista, no en un subagente escondido | 2027-01-01 | NICO: "no me gusta esas cosas ais,, donde el suario no ve o no peude etenr el control" |
 | Bienvenida y panel van dentro del chat, sin página ni localhost | 2026-12-31 | 2026-12-31_relevio-0311-0320-y-bienvenida-listas.md |
+| El tablero lo dibuja Claude dentro del chat con una guía, ni archivo ni página. Dirección "tablero" | 2027-01-01 | NICO: "Dibujo dentro del chat, se abre dentro dle proio chat y es mas facil de ver" y "A, tablero" |
+| Colores propios: oscuro "Grafito y ámbar" por defecto, claro "Papel y tinta" a elección, también en el sitio y los artículos | 2027-01-01 | NICO: "elijo el 4 y el 2. el 2 es dark mode y el otro light" |
+| No se activa el archivado automático de la app. relevio ofrece archivar desde 15 conversaciones o 14 días, números que el usuario puede cambiar, y si dice que no, se anota y no se insiste | 2027-01-01 | NICO: "una archivada automatica no es una buena idea" y "las 15 sesione sy los 14 dias dbenes ser el defualt epro ser configurables por el usuario" |
+| Todo se puede pedir hablando: el usuario no necesita saber ningún comando. relevio se diseña para el público en general | 2027-01-01 | NICO: "que no necesite saber ningun comando" y "no lo pienses solo para mi" |
+| Logo: la palabra en minúsculas, con la v en dos trazos y el segundo de color. | 2027-01-01 | NICO: "Logo: 3A, Limpia" |
+| Relevio va con mayúscula cuando empieza una frase, y en minúscula en el logo | 2027-01-01 | NICO: "it start a new farse with relevio withn no capitla lettre at the begining" |
+| La copia cifrada tiene que venir prendida | 2027-01-01 | NICO: "i wnat it to be unabled by default" |
+| Publicar la 0.35.0: subir, unir el PR 42 y sacar la versión | 2027-01-02 | NICO: "luego hace push y hagamos el pr el merge y el release" |
+| Lo de marketing no va a git: se guarda en relevos locales | 2027-01-02 | NICO: "las cosas de amrketing se gith ignoran" |
