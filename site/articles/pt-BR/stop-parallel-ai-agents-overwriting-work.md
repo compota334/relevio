@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md dbab20a70f18. If they differ, the English one is right. -->
+<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md 501160545590. If they differ, the English one is right. -->
 ---
 title: "Como impedir que agentes de IA em paralelo sobrescrevam o trabalho alheio"
 published: false

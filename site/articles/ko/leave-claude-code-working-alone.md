@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/leave-claude-code-working-alone.md 8d620e15f896. If they differ, the English one is right. -->
+<!-- Translated from site/articles/leave-claude-code-working-alone.md 859a578dc3be. If they differ, the English one is right. -->
 ---
 title: "Claude Code 혼자 작업 시키기: 멈추지 않고 끝내게 하는 법"
 published: false
@@ -74,7 +74,7 @@ canonical_url: https://compota334.github.io/relevio/ko/articles/leave-claude-cod
 
 ## 자주 이렇게 한다면
 
-제가 만드는 무료 Claude Code 플러그인 [relevio](https://compota334.github.io/relevio/ko/)에는 이를 위한 모드가 있습니다. "나 이제 나갈게, 혼자 계속 진행해 줘"라고 말하면, 에이전트는 예상되는 질문은 물어보고 나중에 생기는 질문은 적어 두라는 지시를 받습니다. 에이전트를 다시 깨울 만한 것이 아무것도 실행되지 않는 상태로 턴이 끝났는데 세션이 마무리되지 않았다면, relevio가 턴마다 한 번씩 에이전트를 다시 작업으로 돌려보냅니다. 그래도 멈추겠다고 고집하면 멈춥니다. relevio는 그 세션을 명시한 핸드오프가 커밋되기 전까지는 세션을 종료된 것으로 표시하지 않습니다. 위의 deny 규칙을 쓰면, 그 핸드오프는 직접 푸시할 때까지 내 컴퓨터에 남습니다. 이 모드는 에이전트에게 새 권한을 주지 않고, 절전 모드에 들어간 컴퓨터를 깨울 수 없으며, Claude Code에서만 작동합니다.
+제가 만드는 무료 Claude Code 플러그인 [relevio](https://compota334.github.io/relevio/ko/)에는 이를 위한 모드가 있습니다. "나 이제 나갈게, 혼자 계속 진행해 줘"라고 말하면, 에이전트는 예상되는 질문은 물어보고 나중에 생기는 질문은 적어 두라는 지시를 받습니다. 에이전트를 다시 깨울 만한 것이 아무것도 실행되지 않는 상태로 턴이 끝났는데 세션이 마무리되지 않았다면, relevio가 턴마다 한 번씩 에이전트를 다시 작업으로 돌려보냅니다. 그래도 멈추겠다고 고집하면 멈춥니다. Relevio는 그 세션을 명시한 핸드오프가 커밋되기 전까지는 세션을 종료된 것으로 표시하지 않습니다. 위의 deny 규칙을 쓰면, 그 핸드오프는 직접 푸시할 때까지 내 컴퓨터에 남습니다. 이 모드는 에이전트에게 새 권한을 주지 않고, 절전 모드에 들어간 컴퓨터를 깨울 수 없으며, Claude Code에서만 작동합니다.
 
 ```
 /plugin marketplace add compota334/relevio

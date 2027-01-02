@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/leave-claude-code-working-alone.md 8d620e15f896. If they differ, the English one is right. -->
+<!-- Translated from site/articles/leave-claude-code-working-alone.md 859a578dc3be. If they differ, the English one is right. -->
 ---
 title: "让 Claude Code 无人值守自动干活，回来时已完成而不是卡住"
 published: false
@@ -74,7 +74,7 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/leave-claud
 
 ## 如果经常这么做
 
-[relevio](https://compota334.github.io/relevio/zh-hans/) 是我做的一个免费 Claude Code 插件，它为此提供了一个模式。你说一句“我先走了，你自己继续”，智能体就被要求把能预见的问题先问出来，并把之后出现的问题记下来留给你。如果某一轮结束时没有任何正在运行、能唤醒智能体的东西，而会话又没有收尾，relevio 会让它回去接着做，每轮一次。如果它坚持停下，那就停下。在提交一份写明该会话的交接文档之前，relevio 不会把会话标记为已结束。配合上面的拒绝规则，这份交接文档会留在你的电脑上，直到你自己推送。这个模式不给智能体任何新权限，无法唤醒已经睡眠的电脑，并且只支持 Claude Code。
+[Relevio](https://compota334.github.io/relevio/zh-hans/) 是我做的一个免费 Claude Code 插件，它为此提供了一个模式。你说一句“我先走了，你自己继续”，智能体就被要求把能预见的问题先问出来，并把之后出现的问题记下来留给你。如果某一轮结束时没有任何正在运行、能唤醒智能体的东西，而会话又没有收尾，relevio 会让它回去接着做，每轮一次。如果它坚持停下，那就停下。在提交一份写明该会话的交接文档之前，relevio 不会把会话标记为已结束。配合上面的拒绝规则，这份交接文档会留在你的电脑上，直到你自己推送。这个模式不给智能体任何新权限，无法唤醒已经睡眠的电脑，并且只支持 Claude Code。
 
 ```
 /plugin marketplace add compota334/relevio

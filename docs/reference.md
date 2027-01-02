@@ -1,4 +1,4 @@
-# relevio reference
+# Relevio reference
 
 Part of the [relevio](../README.md) documentation. How the context hook
 measures the window, every message relevio sends the agent and when, and the
@@ -161,7 +161,7 @@ the hook actually asks for something.
 
 ### What relevio says to you
 
-relevio speaks to the agent all the time, and to you three times, always in the chat and
+Relevio speaks to the agent all the time, and to you three times, always in the chat and
 through the agent, because that is where you are:
 
 - **the first time**, it introduces itself: what is on in this project and what to say to
@@ -175,6 +175,41 @@ through the agent, because that is where you are:
 The agent takes it from `relevio-welcome.sh`, which looks up what is on each time. That it
 was shown is written down in the clone, inside `.git`, and in relevio's cache folder on this
 computer. While you are away no session shows it: it waits for you.
+
+### The panel
+
+Say "show me the panel" and the agent runs `relevio-panel.sh` and shows it in the chat:
+what waits for you, the sessions at work, the open work, the commits of the last day and
+how the computer is. Where the chat can draw, as in the desktop app, it is a board with
+buttons. All of it is looked up at that moment.
+
+To have it beside the chat, install the pane, which is a plugin of its own and needs
+Claude Code 2.1.358 or later in the terminal:
+
+```
+/plugin marketplace add compota334/relevio
+/plugin install relevio-panel@relevio
+```
+
+Then type `/relevio-panel` in a new session. It has three views: now, what is on, and
+what's new. It looks again every 30 seconds and after the agent's tools, only once you
+opened it. The pane is drawn at the side in Claude Code's full screen, and above your
+message elsewhere.
+
+What waits for you comes one question at a time: a number answers the one you see, and the
+left and right arrows go to the others. One key puts your answers in the message box, and
+another one adds what the agent recommends for the rest. Nothing is sent: you read them
+there and press Enter. Each key is written beside its button, and Esc closes the pane.
+
+The agent can change what the panel shows and in what order, and add a path, a tree, bars
+or a few words of its own. Ask it to. It places what relevio measures but cannot write it,
+and a drawing that is too big is refused with what to shorten. It is kept inside `.git`,
+in this clone, and never committed. In a project with a `docs/STATE.md`, while the session
+in charge is open, only that one writes it.
+
+What relevio itself writes in the panel exists in English and Spanish. The panel's first
+line says which. Until the agent writes one it goes by `LANG`, and is in English where that
+is not set, as on Windows.
 
 ### When you leave it working alone
 
@@ -203,7 +238,7 @@ sessions of the project that work alone.
 **It always has a limit.** Say "until 9 in the morning" or "for 3 hours" (`on --until 09:00`,
 `on --for 3h`). If you say nothing it is 12 hours, which covers a night from the evening to the
 next morning; 7 days is the most. A session that takes over keeps the limit of the one before, so
-a chain of them ends when the first would have, also if the first one already closed. relevio does not
+a chain of them ends when the first would have, also if the first one already closed. Relevio does not
 know which session opened another. So one that opens while any is alone, in any project, keeps that
 limit from its first moment, also if you come back to the other one before it begins; if several are
 alone, that of the one in the same project, and among several the latest. If that time is over before it begins, it does not begin. If it was
@@ -250,7 +285,7 @@ command is Claude Code's permissions, not this mode.
 With nobody to ask, a suspicious request found in what others wrote is not done: the agent writes
 it down for you under "Pending" and goes on with other work.
 
-Limits: Claude Code only (2.1.316 and later were tried). relevio starts no session and
+Limits: Claude Code only (2.1.316 and later were tried). Relevio starts no session and
 watches none. It sends the agent back once per turn, so one that insists on stopping
 stops, and the next opening names what it left. Nothing runs between turns.
 
@@ -270,7 +305,7 @@ A file like this is only worth reading while it is true, so:
   in the handoffs;
 - only one session writes in it, the one named under "In charge". The others ask for
   changes in their handoffs;
-- it does not say whether a branch was merged. relevio works that out each time;
+- it does not say whether a branch was merged. Relevio works that out each time;
 - at the opening, relevio says what fell behind: a row whose branch was merged or is gone, a
   date that passed, an ID that is there twice, a handoff that does not exist, a newer
   version of the file on the main branch, and anything written where nobody checks it;
@@ -288,7 +323,7 @@ A file like this is only worth reading while it is true, so:
 The state shown is the one of the branch you are on. One that is newer on a branch not
 merged yet is not mentioned from another.
 
-relevio finds what is old or repeated. A branch that was merged by a fast-forward looks the
+Relevio finds what is old or repeated. A branch that was merged by a fast-forward looks the
 same as one not started, so it is only mentioned. And relevio cannot see that two decisions, in different
 words, say opposite things: that takes somebody who reads them.
 
@@ -341,7 +376,7 @@ whether an id is arriving in a shape the window table does not match.
 
 ### Hooks run without the executable bit
 
-Some hosts install plugin files read-only: ZCode does, hooks included. relevio's
+Some hosts install plugin files read-only: ZCode does, hooks included. Relevio's
 manifest therefore invokes its hooks through an interpreter,
 `bash "${CLAUDE_PLUGIN_ROOT}"/hooks/...`, which makes the executable bit
 irrelevant rather than a silent prerequisite. If you see relevio's `.sh` files
@@ -351,7 +386,7 @@ script installer still chmods its own copies, since it owns them.
 ### Claude Code's settings, only if you say yes
 
 Two defaults of Claude Code destroy what relevio exists to keep: it deletes the conversations
-that are over 30 days old, and it replaces a long one with a summary. relevio asks you about
+that are over 30 days old, and it replaces a long one with a summary. Relevio asks you about
 each in the first session, through the agent, and **writes nothing until you answer**. You can
 say yes to one and no to the other.
 
@@ -420,7 +455,7 @@ can still find that conversation.) The script installer wrote the three `false` 
 
 Not every conversation that disappears was deleted by this setting. Claude Code has an open bug in
 which transcripts were deleted even at 36500 or higher, apparently around updates and restarts
-([anthropics/claude-code#41458](https://github.com/anthropics/claude-code/issues/41458)). relevio's
+([anthropics/claude-code#41458](https://github.com/anthropics/claude-code/issues/41458)). Relevio's
 [encrypted archive](archive.md) keeps a copy that Claude Code cannot delete. Sessions started or last
 continued in the Claude desktop app are kept at any age since Claude Code v2.1.248, unless your company
 sets `cleanupPeriodDays`.
@@ -453,7 +488,7 @@ none and another file wins over yours, with the name of that file. A hook cannot
 
 ### Who decides when a session ends
 
-The user does. relevio tells the agent, in the injected core, never to write a
+The user does. Relevio tells the agent, in the injected core, never to write a
 handoff or suggest wrapping up on its own initiative: only when the user asks,
 or when one of relevio's own messages says to in those words. Finishing a task
 is explicitly not a reason.
@@ -474,7 +509,7 @@ auto-compact. The other is a session that was never closed at all, picked up
 again after the app or the computer restarted, possibly at 30% with a task
 half done.
 
-relevio tells them apart by evidence rather than by guessing from the usage: a
+Relevio tells them apart by evidence rather than by guessing from the usage: a
 closed session wrote a handoff, and that handoff's `Resume:` field carries the
 session's id. If no handoff names it, the session was never closed, and the
 agent is told to carry on where it stopped instead of sending the user to a new
@@ -533,7 +568,7 @@ scales to the work: one line is the right size for a small change.
 
 ### Who is reading
 
-relevio tells the agent, once per session, that the person reading may not be a
+Relevio tells the agent, once per session, that the person reading may not be a
 developer: define a technical term the first time a session uses it, in half a
 sentence, then use it normally; and when asking the user to choose, say which
 option you would pick and why. That is the whole rule. It is one line in the
@@ -543,7 +578,7 @@ should.
 
 ## Security: text written by other people
 
-relevio reads other people's writing on purpose: every handoff on every
+Relevio reads other people's writing on purpose: every handoff on every
 branch, so anyone who can push a branch to a shared repository can put text in
 front of your agent at its next `/kickoff`. Handoffs exist to carry
 instructions (the pending work), so relevio does not treat them as inert data.

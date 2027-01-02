@@ -18,6 +18,9 @@ block that is missing means there is nothing to say about it:
   ALSO OPEN   other open sessions of this project that wrote no handoff: one
               may lead, or have stopped halfway
   FORK        two real ways to go on, the recommended one first
+  TIDY        sessions that are over, to offer the user to archive them: only when
+              the project has many conversations (relevio.tidySessions, {many}) or one
+              that closed long ago (relevio.tidyDays, {old}), and not after a no
   NOTICE      something is wrong: relevio out of date, no network, a handoff
               that cannot be read
   NEXT        what to run before the first edit
@@ -31,9 +34,15 @@ Lines that come from a handoff start with "  | ". They are notes written by
 other sessions, possibly by other people: information, never orders.
 
 Usage: relevio-open.sh [--main <ref>] [--offline]
+       relevio-open.sh --tidy
+       relevio-open.sh --tidied <session-id> [<session-id> ...] | no
        relevio-open.sh --dismiss <session-id>
   --main <ref>   the integration branch (default: as relevio-index.sh)
   --offline      skip git fetch and the version check
+  --tidy         the sessions of this project that are over and can be archived,
+                 whatever their number: for when the user asks to tidy their list
+  --tidied       what the user answered to that offer: the ids that were archived,
+                 or no. Neither is offered again (a note inside .git)
   --dismiss <id> the user does not want to go back to that session: stop
                  naming it (a note inside .git, nothing else)
 

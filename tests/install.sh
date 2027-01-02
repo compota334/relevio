@@ -1757,15 +1757,16 @@ PY
   check "site: ships the demo video and the share image" \
     "$(ls "$out/site/demo.mp4" "$out/site/social-preview.png" 2>/dev/null | grep -c .)" "2"
   bad="$out/bad"; mkdir -p "$bad/.claude-plugin" "$bad/docs"; cp -r "$REPO/docs/i18n" "$REPO/docs/assets" "$bad/docs/"; cp "$REPO/README.md" "$bad/README.md"
+  mkdir -p "$bad/internal/handoff/text"; cp "$REPO/internal/handoff/text/logo.svg" "$bad/internal/handoff/text/"
   cp -r "$REPO/site" "$bad/site"; cp "$REPO/.claude-plugin/plugin.json" "$bad/.claude-plugin/"
-  sed 's/^No\. relevio runs locally/> No. relevio runs locally/' "$REPO/docs/faq.md" > "$bad/docs/faq.md"
+  sed 's/^No\. Relevio runs locally/> No. Relevio runs locally/' "$REPO/docs/faq.md" > "$bad/docs/faq.md"
   msg="$(python3 -I "$bad/site/build.py" "$bad/out" 2>&1)"
   check "site: a quote block in the FAQ stops the build, naming the line" \
     "$(printf '%s' "$msg" | grep -c 'docs/faq.md line [0-9]*: unsupported Markdown for the page')" "1"
   # Every page in every language, as a browser, a search engine and an AI
   # agent read it: tests/check_site.py says what each topic covers.
   msg="$(python3 -I "$REPO/tests/check_site.py" "$REPO" "$out/site" "$out/indexnow.json" 2>&1)"
-  for t in pages selector links words search agents lost; do
+  for t in pages selector links words search agents lost theme; do
     check "site: $t" "$(printf '%s\n' "$msg" | grep "^$t: " || printf '%s' "$msg" | tail -1)" "$t: ok"
   done
   check "translations: they are up to date and keep the code, the links and the structure" \

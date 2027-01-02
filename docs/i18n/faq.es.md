@@ -1,4 +1,4 @@
-<!-- Translated from docs/faq.md df1a12b7a7e2. If they differ, the English one is right. -->
+<!-- Translated from docs/faq.md 111aaa42992a. If they differ, the English one is right. -->
 # Preguntas frecuentes sobre relevio
 
 Parte de la documentación de [relevio](README.es.md). El sitio web usa esta página tal como está.
@@ -46,7 +46,7 @@ de 1M), relevio adelanta sus avisos para que lleguen antes del resumen
 Con la compactación automática activada, Claude Code reemplaza la conversación por un
 resumen, y se pierde el detalle fino del trabajo (qué se probó, qué falló, qué quedó a
 medias). El agente no puede ver qué tan llena está su propia ventana, así que puede empezar
-un cambio grande al 85% y quedarse sin espacio a la mitad. relevio le informa al agente cuántos
+un cambio grande al 85% y quedarse sin espacio a la mitad. Relevio le informa al agente cuántos
 tokens lleva usados más o menos cada 10%, y al 80% le hace cerrar la sesión
 con un handoff escrito mientras todavía hay espacio para hacerlo bien.
 
@@ -75,16 +75,16 @@ datos privados que un agente leyó en el camino, así que relevio no la publica.
 
 ### ¿Funciona con ZCode o con modelos GLM?
 
-Sí. relevio funciona como plugin en [ZCode](../install.md#zcode-zai-support), y reconoce los
+Sí. Relevio funciona como plugin en [ZCode](../install.md#zcode-zai-support), y reconoce los
 modelos GLM conectados a Claude Code con el tamaño real de su ventana.
 
 ### ¿Envía mi código o mis conversaciones a algún lado?
 
-No. relevio corre localmente en tu proyecto y no envía código ni conversaciones a
+No. Relevio corre localmente en tu proyecto y no envía código ni conversaciones a
 ningún lado. Tal como viene, abrir una sesión hace dos llamadas de red: un `git
 fetch` de los remotos de tu propio proyecto, y la lectura en GitHub del número de
 la última versión publicada de relevio, para avisarte cuando hay una actualización. La
 primera sesión de cada versión también descarga el programa de relevio desde su release de
 GitHub. La copia cifrada se queda en `~/.relevio/`, salvo que elijas guardar otra
 fuera de la máquina o actives los sellos de tiempo (que solo envían huellas, nunca el
-contenido). relevio es gratis y de código abierto, bajo la licencia [MIT](../../LICENSE).
+contenido). Relevio es gratis y de código abierto, bajo la licencia [MIT](../../LICENSE).

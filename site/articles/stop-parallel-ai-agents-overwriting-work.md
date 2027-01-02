@@ -79,7 +79,7 @@ It is an instruction and not a lock, so an agent can skip it. It sees only what 
 
 ## If you want that check done for you
 
-[relevio](https://compota334.github.io/relevio/), a free plugin that I build for Claude Code, gives the agent a script for that check and tells it to run it before the first edit. It lists the open branches with commits that change the same files, and who is on them if they left a handoff. It compares the changes and not the commit ids, so a branch merged with a rebase normally raises no false alarm. One merged with a squash still can. It is also an instruction, so it blocks nothing, and it cannot see work that nobody committed, or two agents on the same branch.
+[Relevio](https://compota334.github.io/relevio/), a free plugin that I build for Claude Code, gives the agent a script for that check and tells it to run it before the first edit. It lists the open branches with commits that change the same files, and who is on them if they left a handoff. It compares the changes and not the commit ids, so a branch merged with a rebase normally raises no false alarm. One merged with a squash still can. It is also an instruction, so it blocks nothing, and it cannot see work that nobody committed, or two agents on the same branch.
 
 ```
 /plugin marketplace add compota334/relevio

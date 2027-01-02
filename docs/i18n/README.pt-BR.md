@@ -1,16 +1,16 @@
-<!-- Translated from README.md 0c2fbbf522e2. If they differ, the English one is right. -->
-# relevio
+<!-- Translated from README.md 6bb589c0e289. If they differ, the English one is right. -->
+# <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Memória compartilhada para o Claude Code.** No fim de cada sessão, o agente escreve o que foi
 feito, o que falta e por quê, no seu repositório. A próxima sessão parte dali: a sua, a de alguém da sua
 equipe ou a de outro agente. O relevio também avisa quando duas branches mudam os mesmos arquivos,
-e guarda todas as conversas, com um backup criptografado se você quiser.
+e guarda todas as conversas, e pode fazer um backup criptografado que só você abre.
 
 [English](../../README.md) · [Español](README.es.md) · Português · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 
 [![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](../../LICENSE)
 
-![Uma sessão real do Claude Code que começa com /kickoff: ela lê a anotação da sessão anterior, diz o que está pendente e pergunta por onde continuar](../assets/demo.gif)
+![Uma sessão real do Claude Code: o relevio se apresenta, /kickoff lê a nota da sessão anterior e corrige a primeira pendência, e o painel faz três perguntas que se respondem com uma tecla](../assets/demo.gif)
 
 ## Por quê
 

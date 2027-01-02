@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md e57fb7d211f4. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md 1a860a2d724f. If they differ, the English one is right. -->
 ---
 title: "Claude Code 跨会话记忆怎么办：8 款记忆与交接工具对比"
 published: false
@@ -33,7 +33,7 @@ canonical_url: https://compota334.github.io/relevio/zh-hans/articles/claude-code
 | **cc-handoff** | 智能体，在你输入 `/handoff` 时 | `~/.claude/handoffs/<project>/` |
 | **auto-handoff** | 智能体，闲置 50 分钟后 | `docs/handoffs/`，不提交 |
 | **handover** | 智能体，在你输入 `/handover` 时 | 单个文件 `.claude/handover.md` |
-| **relevio** | 智能体，会话结束时 | `docs/handoff/`，提交进 git |
+| **Relevio** | 智能体，会话结束时 | `docs/handoff/`，提交进 git |
 
 利益声明：relevio 是我做的。为求公平，下面每段介绍都出自各工具自己的 README 或文档，查阅日期为 2026 年 12 月 3 日（relevio 部分更新于 12 月 30 日）。star 数取自 GitHub API，时间为 2026 年 12 月。
 
@@ -83,7 +83,7 @@ handover 不是每个会话一个文件，而是维护一份持续更新的文�
 
 安装方法是让 Claude 从仓库安装它，或把技能文件复制到 `.claude/skills/`。按 README 所述，为 MIT 许可证。
 
-## relevio
+## Relevio
 
 这是我自己的，阅读时请把这一点考虑进去（[README](https://github.com/compota334/relevio)）。每个会话以一份书面交接文档结束，每个会话一个带日期的文件，放在 `docs/handoff/`，提交进 git。文件头（日期、分支、提交范围、涉及区域、`claude --resume` 命令）由 git 计算得出，而不是模型写的；另有一个自动生成、不进入你提交的索引，列出每个分支上的每份交接文档。
 
@@ -93,11 +93,11 @@ handover 不是每个会话一个文件，而是维护一份持续更新的文�
 
 ## 什么时候不该选 relevio
 
-- 你想搜索过去的会话。relevio 没有语义搜索或全文搜索；`/relevio:revisit` 通过交接文档索引查找会话。claude-mem 有关键词和语义搜索。
-- 你想要不用管、自动写好的记忆。relevio 只在会话结束时写交接文档，触发条件是你开口要求，或 80% 提醒促使智能体去写。自动记忆、claude-mem 和 claude-remember 则是边做边记。
-- 你的工作目录不是 git 仓库。relevio 的交接文档存在 git 里。
-- 你希望长会话自己一直跑下去。relevio 建议关闭压缩；关闭后，填满窗口的会话会停下来，而不是被总结（[原因](https://compota334.github.io/relevio/zh-hans/articles/claude-code-disable-auto-compact/)）。
-- 你用 Cursor、OpenCode 或 Claude Code 与 ZCode 之外的其他智能体。relevio 对 Codex 的支持是实验性的：在 Linux 上的真实 Codex 里用模拟模型试过，尚未用于日常工作，而且加密备份不保存 Codex 的对话。claude-mem 覆盖 Codex、Cursor、OpenCode 等。
+- 你想搜索过去的会话。Relevio 没有语义搜索或全文搜索；`/relevio:revisit` 通过交接文档索引查找会话。claude-mem 有关键词和语义搜索。
+- 你想要不用管、自动写好的记忆。Relevio 只在会话结束时写交接文档，触发条件是你开口要求，或 80% 提醒促使智能体去写。自动记忆、claude-mem 和 claude-remember 则是边做边记。
+- 你的工作目录不是 git 仓库。Relevio 的交接文档存在 git 里。
+- 你希望长会话自己一直跑下去。Relevio 建议关闭压缩；关闭后，填满窗口的会话会停下来，而不是被总结（[原因](https://compota334.github.io/relevio/zh-hans/articles/claude-code-disable-auto-compact/)）。
+- 你用 Cursor、OpenCode 或 Claude Code 与 ZCode 之外的其他智能体。Relevio 对 Codex 的支持是实验性的：在 Linux 上的真实 Codex 里用模拟模型试过，尚未用于日常工作，而且加密备份不保存 Codex 的对话。claude-mem 覆盖 Codex、Cursor、OpenCode 等。
 
 ## 组合使用
 

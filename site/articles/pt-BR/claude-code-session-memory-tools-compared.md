@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md e57fb7d211f4. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md 1a860a2d724f. If they differ, the English one is right. -->
 ---
 title: "Memória entre sessões no Claude Code: 8 ferramentas comparadas"
 published: false
@@ -33,7 +33,7 @@ As oito lado a lado:
 | **cc-handoff** | O agente, quando você digita `/handoff` | `~/.claude/handoffs/<project>/` |
 | **auto-handoff** | O agente, depois de 50 minutos de inatividade | `docs/handoffs/`, sem commit |
 | **handover** | O agente, quando você digita `/handover` | Um arquivo, `.claude/handover.md` |
-| **relevio** | O agente, quando a sessão termina | `docs/handoff/`, com commit no git |
+| **Relevio** | O agente, quando a sessão termina | `docs/handoff/`, com commit no git |
 
 Transparência: fui eu que criei o relevio. Para que a comparação seja justa, cada descrição abaixo vem do README ou da documentação da própria ferramenta, lidos em 3 de dezembro de 2026 (a do relevio foi atualizada em 30 de dezembro). As contagens de estrelas vêm da API do GitHub, em dezembro de 2026.
 
@@ -83,7 +83,7 @@ Em vez de um arquivo por sessão, o handover mantém um único documento vivo, `
 
 Instale pedindo ao Claude que o instale a partir do repositório, ou copie os arquivos da skill para `.claude/skills/`. MIT, segundo o README.
 
-## relevio
+## Relevio
 
 É meu, então leia este com isso em mente ([README](https://github.com/compota334/relevio)). Toda sessão termina com um handoff por escrito, um arquivo datado por sessão em `docs/handoff/`, com commit no git. O cabeçalho (data, branch, intervalo de commits, áreas tocadas, o comando `claude --resume`) é calculado a partir do git em vez de ser escrito pelo modelo, e um índice gerado, mantido fora dos seus commits, lista todos os handoffs de todas as branches.
 

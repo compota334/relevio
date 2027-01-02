@@ -35,7 +35,7 @@ func text(name string) string {
 var commands = map[string]func(out *bufio.Writer, args []string) error{
 	"open": runOpen, "index": runIndex, "trace": runTrace,
 	"areas": runAreas, "recap": runRecap, "header": runHeader, "migrate": runMigrate,
-	"alone": runAlone, "state": runState, "welcome": runWelcome, "settings": runSettings,
+	"alone": runAlone, "state": runState, "welcome": runWelcome, "settings": runSettings, "panel": runPanel,
 }
 
 var (
@@ -59,7 +59,7 @@ func Run(name string, args []string) int {
 	out := bufio.NewWriter(os.Stdout)
 	err := run(out, args)
 	if errors.Is(err, errHelp) {
-		out.WriteString(text("usage-" + name + ".txt"))
+		out.WriteString(withNumbers(text("usage-" + name + ".txt")))
 		err = nil
 	}
 	if flushed := out.Flush(); err == nil && flushed != nil {

@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/leave-claude-code-working-alone.md 8d620e15f896. If they differ, the English one is right. -->
+<!-- Translated from site/articles/leave-claude-code-working-alone.md 859a578dc3be. If they differ, the English one is right. -->
 ---
 title: "Cómo dejar a Claude Code trabajando solo y que no se trabe"
 published: false
@@ -74,7 +74,7 @@ Si al final no hay ninguna nota, da el trabajo por sin terminar y parte del últ
 
 ## Si esto lo haces seguido
 
-[relevio](https://compota334.github.io/relevio/es/), un plugin gratuito para Claude Code que desarrollo yo, tiene un modo para esto. Dices "me voy, sigue por tu cuenta", y al agente se le indica que pregunte lo que pueda prever y que te anote las preguntas que surjan después. Si un turno termina sin nada en marcha que vaya a despertar al agente y la sesión no se cerró, relevio lo manda de vuelta, una vez por turno. Si insiste en parar, para. relevio no marca la sesión como terminada hasta que hay en un commit un handoff que la nombre. Con la regla de denegación de arriba, ese handoff se queda en tu computadora hasta que tú hagas push. El modo no le da permisos nuevos al agente, no puede despertar una computadora que se suspendió y solo funciona en Claude Code.
+[Relevio](https://compota334.github.io/relevio/es/), un plugin gratuito para Claude Code que desarrollo yo, tiene un modo para esto. Dices "me voy, sigue por tu cuenta", y al agente se le indica que pregunte lo que pueda prever y que te anote las preguntas que surjan después. Si un turno termina sin nada en marcha que vaya a despertar al agente y la sesión no se cerró, relevio lo manda de vuelta, una vez por turno. Si insiste en parar, para. Relevio no marca la sesión como terminada hasta que hay en un commit un handoff que la nombre. Con la regla de denegación de arriba, ese handoff se queda en tu computadora hasta que tú hagas push. El modo no le da permisos nuevos al agente, no puede despertar una computadora que se suspendió y solo funciona en Claude Code.
 
 ```
 /plugin marketplace add compota334/relevio

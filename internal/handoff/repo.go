@@ -44,6 +44,7 @@ type repo struct {
 	main     string // the integration branch as it was given, "" when there is none
 	mainID   string
 	mainName string // the bare branch name behind it
+	badMain  string // what the panel found set as main and is not a branch
 	unborn   bool   // no commits at all
 
 	lanes   map[string]lane

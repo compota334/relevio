@@ -9,7 +9,7 @@ A pull request in either language is fine.
 
 ## Before you write code
 
-Open an issue first if the change is more than a small fix. relevio leaves some things out on
+Open an issue first if the change is more than a small fix. Relevio leaves some things out on
 purpose, and it would be a pity if you built one of them.
 [docs/STATE.md](docs/STATE.md) says what is open and what was decided.
 

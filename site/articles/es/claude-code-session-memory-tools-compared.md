@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md e57fb7d211f4. If they differ, the English one is right. -->
+<!-- Translated from site/articles/claude-code-session-memory-tools-compared.md 1a860a2d724f. If they differ, the English one is right. -->
 ---
 title: "Memoria de Claude Code entre sesiones: 8 herramientas comparadas"
 published: false
@@ -33,7 +33,7 @@ Las ocho, lado a lado:
 | **cc-handoff** | El agente, cuando escribes `/handoff` | `~/.claude/handoffs/<project>/` |
 | **auto-handoff** | El agente, tras 50 minutos de inactividad | `docs/handoffs/`, sin commit |
 | **handover** | El agente, cuando escribes `/handover` | Un solo archivo, `.claude/handover.md` |
-| **relevio** | El agente, cuando termina la sesión | `docs/handoff/`, con commit en git |
+| **Relevio** | El agente, cuando termina la sesión | `docs/handoff/`, con commit en git |
 
 Aclaración: relevio es mío. Para que la comparación sea justa, todas las descripciones de abajo salen del README o la documentación de cada herramienta, leídos el 3 de diciembre de 2026 (la de relevio se actualizó el 30 de diciembre). Las cantidades de estrellas son de la API de GitHub, diciembre de 2026.
 
@@ -83,7 +83,7 @@ En lugar de un archivo por sesión, handover mantiene un solo documento vivo, `.
 
 Se instala pidiéndole a Claude que lo instale desde el repositorio, o copiando los archivos de la skill en `.claude/skills/`. MIT, según el README.
 
-## relevio
+## Relevio
 
 Es mío, así que lee esta parte teniéndolo en cuenta ([README](https://github.com/compota334/relevio)). Cada sesión termina con un handoff escrito, un archivo fechado por sesión en `docs/handoff/`, con commit en git. El encabezado (fecha, rama, rango de commits, áreas tocadas y el comando `claude --resume`) se calcula a partir de git, no lo escribe el modelo, y un índice generado, que queda fuera de tus commits, lista todos los handoffs de todas las ramas.
 
@@ -93,10 +93,10 @@ Para empezar, `/relevio:kickoff` lee el último handoff de tu rama y sigue desde
 
 ## Cuándo relevio no es la opción correcta
 
-- Quieres buscar en sesiones pasadas. relevio no tiene búsqueda semántica ni de texto completo; `/relevio:revisit` encuentra sesiones a través del índice de handoffs. claude-mem tiene búsqueda por palabras clave y semántica.
-- Quieres una memoria que se escriba sola. relevio escribe un handoff solo cuando termina una sesión, cuando lo pides o cuando su aviso del 80% empuja al agente a hacerlo. La memoria automática, claude-mem y claude-remember van registrando sobre la marcha.
+- Quieres buscar en sesiones pasadas. Relevio no tiene búsqueda semántica ni de texto completo; `/relevio:revisit` encuentra sesiones a través del índice de handoffs. claude-mem tiene búsqueda por palabras clave y semántica.
+- Quieres una memoria que se escriba sola. Relevio escribe un handoff solo cuando termina una sesión, cuando lo pides o cuando su aviso del 80% empuja al agente a hacerlo. La memoria automática, claude-mem y claude-remember van registrando sobre la marcha.
 - No estás en un repositorio de git. Los handoffs de relevio viven en git.
-- Quieres que las sesiones largas sigan solas. relevio te aconseja desactivar la compactación, y entonces una sesión que llena su ventana se detiene en lugar de resumirse ([por qué](https://compota334.github.io/relevio/es/articles/claude-code-disable-auto-compact/)).
+- Quieres que las sesiones largas sigan solas. Relevio te aconseja desactivar la compactación, y entonces una sesión que llena su ventana se detiene en lugar de resumirse ([por qué](https://compota334.github.io/relevio/es/articles/claude-code-disable-auto-compact/)).
 - Usas Cursor, OpenCode u otro agente aparte de Claude Code y ZCode. El soporte de relevio para Codex es experimental: se probó dentro de un Codex real en Linux con un modelo simulado, todavía no en el trabajo diario, y la copia cifrada no guarda las conversaciones de Codex. claude-mem cubre Codex, Cursor, OpenCode y otros.
 
 ## Combinarlas

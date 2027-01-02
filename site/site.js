@@ -18,6 +18,24 @@ document.querySelectorAll('.copy').forEach(function (b) {
   });
 });
 
+// The button says the theme it goes to. Dark is the one of a page that nobody chose for.
+var theme = document.querySelector('.theme');
+if (theme) {
+  var root = document.documentElement;
+  var say = function () {
+    theme.title = root.dataset.theme === 'light' ? theme.dataset.dark : theme.dataset.light;
+    theme.setAttribute('aria-label', theme.title);
+  };
+  say();
+  theme.hidden = false;
+  theme.addEventListener('click', function () {
+    if (root.dataset.theme === 'light') delete root.dataset.theme;
+    else root.dataset.theme = 'light';
+    say();
+    try { localStorage.setItem('relevio-theme', root.dataset.theme || 'dark'); } catch (e) { /* only for this page, then */ }
+  });
+}
+
 var menu = document.querySelector('.langs');
 if (menu) {
   document.addEventListener('click', function (e) { if (!menu.contains(e.target)) menu.open = false; });

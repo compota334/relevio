@@ -1,16 +1,16 @@
-<!-- Translated from README.md 0c2fbbf522e2. If they differ, the English one is right. -->
-# relevio
+<!-- Translated from README.md 6bb589c0e289. If they differ, the English one is right. -->
+# <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo-light.svg" alt="relevio" height="52"></picture>
 
 **Memoria compartida para Claude Code.** Al final de cada sesión, el agente escribe en tu repo
 qué se hizo, qué falta y por qué. La siguiente parte de ahí: la tuya, la de alguien de tu
-equipo o la de otro agente. relevio además avisa cuando dos ramas cambian los mismos archivos,
-y conserva todas las conversaciones, con una copia cifrada si la quieres.
+equipo o la de otro agente. Relevio además avisa cuando dos ramas cambian los mismos archivos,
+y conserva todas las conversaciones, y puede guardar una copia cifrada que solo tú puedes abrir.
 
 [English](../../README.md) · Español · [Português](README.pt-BR.md) · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 
 [![Tests](https://github.com/compota334/relevio/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/compota334/relevio/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/compota334/relevio)](https://github.com/compota334/relevio/releases/latest) [![License: MIT](https://img.shields.io/github/license/compota334/relevio)](../../LICENSE)
 
-![Una sesión real de Claude Code que empieza con /kickoff: lee la nota de la sesión anterior, dice qué falta y pregunta por dónde seguir](../assets/demo.gif)
+![Una sesión real de Claude Code: Relevio se presenta, /kickoff lee la nota de la sesión anterior y arregla lo primero que falta, y el panel hace tres preguntas que se contestan con una tecla](../assets/demo.gif)
 
 ## Por qué
 
@@ -44,9 +44,9 @@ y conserva todas las conversaciones, con una copia cifrada si la quieres.
 - **Trabajo que sigue cuando te vas.** Di "me voy, sigue por tu cuenta". El agente no recibe
   permisos nuevos, así que un permiso que tenga que pedir todavía puede detenerlo.
 - **Un agente que dirige a otros agentes** (modo equipo). Un archivo más dice cómo está el proyecto
-  completo: qué sigue abierto, quién dirige, qué se decidió y qué depende de ti. relevio te dice
+  completo: qué sigue abierto, quién dirige, qué se decidió y qué depende de ti. Relevio te dice
   qué líneas están desactualizadas. Aquí el equipo son los agentes, no las personas. [Dos formas de trabajar](#dos-formas-de-trabajar).
-- **Un agente que sabe cuánto espacio le queda.** No puede verlo por sí mismo. relevio
+- **Un agente que sabe cuánto espacio le queda.** No puede verlo por sí mismo. Relevio
   se lo dice, para que no empiece algo grande sin espacio para terminarlo.
 
 ## Cómo es un handoff
@@ -71,7 +71,7 @@ Puedes leerlo, corregirlo y revisarlo en un pull request como cualquier otro arc
 | **Conversaciones completas** | En tu computadora, donde Claude Code las guarda | Tú | No |
 | **Copia cifrada** (opcional) | En tu computadora, y en tu propia nube si quieres | Solo alguien con tus claves | Sí. En tu computadora, una lista con nombres y tamaños de carpetas no lo está |
 
-relevio no comparte conversaciones entre personas: tu equipo recibe el handoff, que puede
+Relevio no comparte conversaciones entre personas: tu equipo recibe el handoff, que puede
 citar lo que decidiste, y no el chat. No tiene servidor ni cuenta, y no le envía tu código ni tus conversaciones a nadie. Tal como viene, se conecta
 a internet solo para hacer fetch de tus propios remotos, para ver si hay una versión nueva y para descargar su
 programa una vez por versión. [Más](faq.es.md#envía-mi-código-o-mis-conversaciones-a-algún-lado).
@@ -99,7 +99,7 @@ Si esta carpeta no es un repositorio de git, explica qué es eso y ofrece conver
    /plugin install relevio@relevio
    ```
 
-2. Abre una **sesión nueva** y saluda. relevio se presenta en tu idioma: qué está activo
+2. Abre una **sesión nueva** y saluda. Relevio se presenta en tu idioma: qué está activo
    en este proyecto y qué decir para activar el resto.
 3. Trabaja como siempre. Cuando termines, di "escribe el handoff". La próxima vez, abre una
    sesión con `/relevio:kickoff` y sigue desde ahí.
@@ -125,7 +125,7 @@ para usarlo en ZCode o Codex: [docs/install.md](../install.md).
   que los deja fuera de git con unas líneas en `.gitignore`. Nunca los dos en un mismo proyecto.
 - **Para quitarlo:** primero di "deshaz los ajustes de relevio" en una sesión, y luego
   `claude plugin uninstall relevio@relevio`. Tus handoffs y tu copia cifrada se quedan:
-  [qué más se queda](../install.md#uninstall). relevio es gratis y de código abierto, bajo la licencia MIT.
+  [qué más se queda](../install.md#uninstall). Relevio es gratis y de código abierto, bajo la licencia MIT.
 
 ## Cómo se compara
 
@@ -147,8 +147,8 @@ para usarlo en ZCode o Codex: [docs/install.md](../install.md).
 | **Qué agrega** | Un handoff por sesión, en `docs/handoff/` | Un archivo más, `docs/STATE.md`, que relevio revisa para que no quede desactualizado |
 
 La instalación es la misma para los dos, y puedes cambiar de opinión: si borras `docs/STATE.md`,
-termina el modo equipo. relevio no lanza agentes ni les da órdenes. Eso queda en tus manos,
-en las de Claude Code o en las de la herramienta que ya uses. relevio evita que se pierda lo que saben.
+termina el modo equipo. Relevio no lanza agentes ni les da órdenes. Eso queda en tus manos,
+en las de Claude Code o en las de la herramienta que ya uses. Relevio evita que se pierda lo que saben.
 [Más sobre el modo equipo](../reference.md#team-mode-a-project-led-by-one-agent).
 
 ## Dónde funciona
@@ -179,7 +179,7 @@ en las de Claude Code o en las de la herramienta que ya uses. relevio evita que 
 - [Preguntas](faq.es.md)
 - [Cómo se midió la adaptación a ZCode](../2026-08-26_zcode-investigation.md)
 
-relevio se desarrolla con relevio: sus propios [handoffs](../handoff/) y su [estado](../STATE.md)
+Relevio se desarrolla con relevio: sus propios [handoffs](../handoff/) y su [estado](../STATE.md)
 están en este repositorio, en español.
 
 ## Guías

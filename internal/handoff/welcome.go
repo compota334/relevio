@@ -52,7 +52,7 @@ func runWelcome(out *bufio.Writer, args []string) error {
 			return nil
 		}
 	}
-	facts, err := r.setup(kind != welcome.Update)
+	facts, err := r.setup(english, kind != welcome.Update)
 	if err != nil {
 		return err
 	}
@@ -117,7 +117,7 @@ func runWelcome(out *bufio.Writer, args []string) error {
 	if decide.held {
 		fmt.Fprintf(out, "NOT ASKED HERE, what relevio has to ask about Claude Code's settings: %s. %s\n", decide.away, ifBack)
 	}
-	out.WriteString(strings.ReplaceAll(text("welcome-routes.txt"), "{scripts}", base.ScriptsDir()))
+	out.WriteString(strings.ReplaceAll(withNumbers(text("welcome-routes.txt")), "{scripts}", base.ScriptsDir()))
 	// Only what got out counts as shown.
 	if err := out.Flush(); err != nil {
 		return err
@@ -151,11 +151,18 @@ const newsMax = 6
 
 // setup is what is on in this project, one line each, and what waits for the user.
 type setup struct {
+	in          language
 	lines, todo []string
+	parts       []setupPart
 	archive     string // the line of the encrypted copy, which is the one people ask about
 }
 
+// setupPart is one of those lines in pieces, for the panel.
+type setupPart struct{ sign, name, text string }
+
 func (s *setup) add(sign, name, text string) {
+	name = s.in.say(name)
+	s.parts = append(s.parts, setupPart{sign, name, text})
 	s.lines = append(s.lines, fmt.Sprintf("  %s %-16s %s", sign, name, text))
 }
 
@@ -166,57 +173,59 @@ func (s *setup) write(out *bufio.Writer) {
 	}
 }
 
+const on, off, wrong, advised = "✅", "○ ", "⚠️", "👉"
+
 // setup measures it. all is false for the news, which do not show whether several work here.
-func (r *repo) setup(all bool) (*setup, error) {
-	const on, off, wrong, advised = "✅", "○ ", "⚠️", "👉"
-	s := &setup{}
+func (r *repo) setup(in language, all bool) (*setup, error) {
+	s := &setup{in: in}
+	say := in.say
 	names, _, err := r.localHandoffs()
 	if err != nil {
 		return nil, err
 	}
 	switch n := len(names); n {
 	case 0:
-		s.add(on, "Handing over", "on. Before you close a session say \"write the handoff\"")
+		s.add(on, "Handing over", say("on. Before you close a session say \"write the handoff\""))
 	case 1:
-		s.add(on, "Handing over", "on, with 1 session kept")
+		s.add(on, "Handing over", say("on, with 1 session kept"))
 	default:
-		s.add(on, "Handing over", fmt.Sprintf("on, with %d sessions kept", n))
+		s.add(on, "Handing over", say("on, with %d sessions kept", n))
 	}
 	const name = "Encrypted copy"
 	switch a := archive.Know(); {
 	case a.Wrong != "":
 		s.add(wrong, name, a.Wrong)
-		s.todo = append(s.todo, "The encrypted copy of your conversations needs attention. Say \"look at the encrypted copy\"")
+		s.todo = append(s.todo, say("The encrypted copy of your conversations needs attention. Say \"look at the encrypted copy\""))
 	case a.On && a.Away:
-		s.add(on, name, fmt.Sprintf("on, %d Claude Code conversations, here and elsewhere. Nothing to do", a.Kept))
+		s.add(on, name, say("on, %d Claude Code conversations, here and elsewhere. Nothing to do", a.Kept))
 	case a.On:
-		s.add(on, name, fmt.Sprintf("on, %d Claude Code conversations, only on this computer. Say \"keep a copy elsewhere\"", a.Kept))
+		s.add(on, name, say("on, %d Claude Code conversations, only on this computer. Say \"keep a copy elsewhere\"", a.Kept))
 	case a.Off:
-		s.add(off, name, "turned off. Say \"turn the encrypted copy back on\"")
+		s.add(off, name, say("turned off. Say \"turn the encrypted copy back on\""))
 	default:
-		s.add(off, name, "off: nothing is encrypted yet. Say \"set up the encrypted copy\"")
+		s.add(off, name, say("off: nothing is encrypted yet. Say \"set up the encrypted copy\""))
 	}
 	s.archive = s.lines[len(s.lines)-1]
 	if r.isOn(alone.Setting) {
-		s.add(on, "Working alone", "on for every session of this project, 12 hours each time")
+		s.add(on, "Working alone", say("on for every session of this project, 12 hours each time"))
 	} else if os.Getenv("CLAUDE_CODE_SESSION_ID") != "" { // only Claude Code has the mode
-		s.add(off, "Working alone", "when you leave, say \"I'm leaving, go on alone\"")
+		s.add(off, "Working alone", say("when you leave, say \"I'm leaving, go on alone\""))
 	}
 	const team = "Team mode"
 	if state, err := r.readState(); err != nil {
-		s.add(wrong, team, stateFile+" could not be read")
+		s.add(wrong, team, say("%s could not be read", stateFile))
 	} else if state != nil && len(state.wrong) > 0 {
-		s.add(wrong, team, stateFile+" has something to correct. Say \"look at the team mode\"")
+		s.add(wrong, team, say("%s has something to correct. Say \"look at the team mode\"", stateFile))
 	} else if state != nil {
-		s.add(on, team, "on, in "+stateFile)
-	} else if why := r.manyAtWork(all); why != "" {
-		s.add(advised, team, "RECOMMENDED here: "+why+". Say \"turn on team mode\"")
+		s.add(on, team, say("on, in %s", stateFile))
+	} else if why := r.manyAtWork(in, all); why != "" {
+		s.add(advised, team, say("RECOMMENDED here: %s. Say \"turn on team mode\"", why))
 	} else {
-		s.add(off, team, "for several agents in one project. Say \"turn on team mode\"")
+		s.add(off, team, say("for several agents in one project. Say \"turn on team mode\""))
 	}
 	// Measured, and not told by version: it only matters where it happens.
 	if _, inGit := r.oldIndex(); inGit {
-		s.todo = append(s.todo, publishedIndex+" is in git and no longer updated. Do you want to go on publishing it, or remove it?")
+		s.todo = append(s.todo, say("%s is in git and no longer updated. Do you want to go on publishing it, or remove it?", publishedIndex))
 	}
 	return s, nil
 }
@@ -226,7 +235,7 @@ var byBot = regexp.MustCompile(`^(dependabot|renovate|snyk-)`)
 
 // manyAtWork says why a project would gain from team mode, or "" when one session at a
 // time works on it: there the last handoff is enough, and a file more is only work.
-func (r *repo) manyAtWork(look bool) string {
+func (r *repo) manyAtWork(in language, look bool) string {
 	if !look {
 		return ""
 	}
@@ -240,10 +249,10 @@ func (r *repo) manyAtWork(look bool) string {
 		}
 	}
 	if sessions > 1 {
-		return fmt.Sprintf("%d sessions are open", sessions)
+		return in.say("%d sessions are open", sessions)
 	}
 	// Without a main branch nothing says which work is still open.
-	if r.loadRefs() != nil || r.resolveMain("") != nil {
+	if r.known() != nil || r.mainID == "" {
 		return ""
 	}
 	names, err := r.recent(recapDays)
@@ -260,7 +269,7 @@ func (r *repo) manyAtWork(look bool) string {
 		}
 	}
 	if branches > 1 {
-		return fmt.Sprintf("%d branches have open work from this week", branches)
+		return in.say("%d branches have open work from this week", branches)
 	}
 	return ""
 }

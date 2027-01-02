@@ -1,0 +1,41 @@
+HOW TO WRITE THE PANEL
+The user sees it in the pane beside the chat (/relevio-panel, if they installed the panel) or here, when they ask for it. You decide
+what it has and in what order. Write it whole, and only like this, since a drawing that does not fit is refused with what to shorten:
+
+  bash "{scripts}/relevio-panel.sh" set <<'PANEL'
+  <!-- language: es -->
+
+  ## Te espera a vos
+  {{waiting}}
+
+  ## En qué estoy
+  Reviso la 0.33.0
+
+  ## Camino a la 0.33.0
+  ```path
+  - [x] Unir
+  - [>] Revisar
+  - [ ] Publicar
+  ```
+  PANEL
+
+The first line is the user's language, en or es: write your own words in it too.
+
+WHAT RELEVIO MEASURES, one to a line. You choose where it goes, and never write it yourself
+  {{waiting}}   the questions of docs/STATE.md, with buttons: the answer you recommend (its own words, up to 24
+                characters), the contrary when it begins with yes or no, and one for the user's own words
+  {{working}}   the open sessions of this project and what each left running
+  {{open}}      the open work of docs/STATE.md, or the branches that are not on the main one
+  {{finished}}  the commits of the last day
+  {{computer}}  battery, processor, memory and disk
+
+WHAT YOU DRAW, in a block that begins with ``` and its name
+  path       up to 5 steps:      - [x] name                 x done, > going on, ! blocked, a space for not begun
+  tree       up to 8 rows, 2 levels (two spaces go in):     - [>] name · detail
+  bars       up to 8:            - tests · 640/944
+  questions  up to 5:            - Do I publish it? | Yes | No       up to 3 answers. In a project with a state, they go there
+
+LIMITS: 24 characters for a name, a detail or an answer; 40 for a title; 280 for a free text; 8 sections; one path or tree in all.
+
+Update it when what you are doing changes, not after every step. Take out what is over: an old panel is worse than none.
+relevio-panel.sh reset puts relevio's own panel back.

@@ -48,6 +48,26 @@ func TestWhatASessionLeftRunning(t *testing.T) {
 	if line := lines[0]; !strings.Contains(line, "process "+strconv.Itoa(task)+", sh") || strings.Contains(line, "secret-value") {
 		t.Error(line)
 	}
+
+	// The panel has it under its session.
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	t.Chdir(dir)
+	t.Setenv("CLAUDE_CODE_SESSION_ID", id)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	if err := os.MkdirAll(".git/relevio/sessions/"+id, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r, err := openRepo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := r.working(english)
+	if err != nil || len(p.Items) != 2 || p.Items[1].Depth != 1 || !strings.HasPrefix(p.Items[1].Label, "sh") {
+		t.Errorf("the panel: %v, %+v", err, p.Items)
+	}
 }
 
 // The window of an open session keeps the names it had, and the session each one

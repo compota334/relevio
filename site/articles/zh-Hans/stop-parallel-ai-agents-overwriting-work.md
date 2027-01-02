@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md dbab20a70f18. If they differ, the English one is right. -->
+<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md 501160545590. If they differ, the English one is right. -->
 ---
 title: "如何防止并行的多个 AI 编程智能体互相覆盖代码"
 published: false
@@ -79,7 +79,7 @@ git 比较的是文本行，不是含义。下面这些情况都能干净地合�
 
 ## 如果想让工具替你检查
 
-[relevio](https://compota334.github.io/relevio/zh-hans/) 是我为 Claude Code 做的免费插件，它给智能体一个做这项检查的脚本，并要求它在首次编辑前运行。脚本列出那些有提交改动了相同文件的未合并分支，如果对方留有交接文档，还会显示是谁在上面工作。它比较的是改动内容而不是提交 ID，所以经 rebase 合并的分支通常不会误报；经 squash 合并的仍可能误报。它同样只是指令，因此不会阻止任何操作，也看不到没人提交的工作，或同一分支上的两个智能体。
+[Relevio](https://compota334.github.io/relevio/zh-hans/) 是我为 Claude Code 做的免费插件，它给智能体一个做这项检查的脚本，并要求它在首次编辑前运行。脚本列出那些有提交改动了相同文件的未合并分支，如果对方留有交接文档，还会显示是谁在上面工作。它比较的是改动内容而不是提交 ID，所以经 rebase 合并的分支通常不会误报；经 squash 合并的仍可能误报。它同样只是指令，因此不会阻止任何操作，也看不到没人提交的工作，或同一分支上的两个智能体。
 
 ```
 /plugin marketplace add compota334/relevio

@@ -1,0 +1,7 @@
+  Archiving hides a session from the list and can delete its folder with the files that git ignores. Archive ONLY the ones marked ready.
+{held}  With a tool of your host that archives a session, use it for the ones they chose; with none, tell them how (Claude Code: /resume, then Ctrl+E on the session).
+  Then write down what they answered, so that nobody asks again:
+    bash "{scripts}/relevio-open.sh" --tidied <id> [<id> ...]    the ones that were archived
+    bash "{scripts}/relevio-open.sh" --tidied no                  they said no to all, or to the rest: run it after the one above
+    git config relevio.tidy never                          they never want the offer. They can still say "tidy my sessions"
+  It is offered from {many} conversations, or when one that is over closed {old} days ago. If they want other numbers: git config relevio.tidySessions <n>, git config relevio.tidyDays <n> (with --global, for all their projects).

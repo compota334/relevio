@@ -14,7 +14,7 @@ body:
     attributes:
       label: Version of relevio
       description: Ask your agent "what is relevio?", and it tells you.
-      placeholder: 0.34.0
+      placeholder: 0.35.0
     validations:
       required: true
   - type: dropdown

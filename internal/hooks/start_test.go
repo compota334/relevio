@@ -45,6 +45,10 @@ func TestTheSessionStartAsksForTheWelcomeOnce(t *testing.T) {
 	if got := start("a-1"); !strings.Contains(got, ask) || strings.Contains(got, "ARCHIVE NOT SET UP") {
 		t.Errorf("the first session does not ask for it, or says twice how the archive is: %s", got)
 	}
+	// The pane beside the chat finds relevio here.
+	if got, _ := os.ReadFile(filepath.Join(project, ".git", "relevio", "scripts")); strings.TrimSpace(string(got)) != filepath.ToSlash(filepath.Join(dir, "scripts")) {
+		t.Errorf("where the scripts are was not written down: %q", got)
+	}
 	if left, _ := filepath.Glob(filepath.Join(dir, "cfg", "*")); len(left) != 0 {
 		t.Errorf("Claude Code's settings were written with nobody asked: %v", left)
 	}

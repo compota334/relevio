@@ -1,4 +1,4 @@
-<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md dbab20a70f18. If they differ, the English one is right. -->
+<!-- Translated from site/articles/stop-parallel-ai-agents-overwriting-work.md 501160545590. If they differ, the English one is right. -->
 ---
 title: "並列AIエージェントの上書き・競合を防ぐ方法"
 published: false

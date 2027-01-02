@@ -67,10 +67,10 @@ func (r Reading) Line() string {
 		add("processor %s", load)
 	}
 	if r.MemFree >= 0 && r.MemTotal > 0 {
-		add("%s of %s GB of memory free", gb(r.MemFree), gb(r.MemTotal))
+		add("%s of %s GB of memory free", GB(r.MemFree), GB(r.MemTotal))
 	}
 	if r.DiskFree >= 0 {
-		add("%s GB of disk free", gb(r.DiskFree))
+		add("%s GB of disk free", GB(r.DiskFree))
 	}
 	if len(parts) == 0 {
 		return ""
@@ -78,8 +78,8 @@ func (r Reading) Line() string {
 	return "COMPUTER: " + strings.Join(parts, "; ") + "."
 }
 
-// gb rounds down, so that it never promises room there is not.
-func gb(bytes int64) string {
+// GB rounds down, so that it never promises room there is not.
+func GB(bytes int64) string {
 	const one = 1_000_000_000
 	if bytes < 10*one {
 		return fmt.Sprintf("%d.%d", bytes/one, bytes%one/(one/10))

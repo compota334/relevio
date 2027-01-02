@@ -93,7 +93,7 @@ settings is relevio's own, downloaded again if it is not beside it.
 
 1. **One person** runs the installer above in the repo, commits `.claude/` and pushes. Nobody
    else installs anything.
-2. **The others** pull and open a new Claude Code session. relevio is on. The first session on
+2. **The others** pull and open a new Claude Code session. Relevio is on. The first session on
    each computer downloads its program, and asks that person about Claude Code's settings,
    which are their own and not the repo's. On Linux it needs `curl`, and on Windows, Git for Windows.
 3. **Everybody** works on a branch of their own, and says "write the handoff" at the end. The
@@ -181,6 +181,7 @@ that is simply wrong.
 | `.claude/scripts/relevio-alone.sh` | Turns on and off, for one session, working alone while you are away, until a limit. The agent runs it when you say you are leaving, and when you are back. You can run its `stop` and `status` in a terminal. |
 | `.claude/scripts/relevio-welcome.sh` | What the agent shows you the first time, after an update, or when you ask "what is relevio?": what is on in this project and what to say to turn on the rest. |
 | `.claude/scripts/relevio-settings.sh` | Shows, applies and undoes what relevio changes in [Claude Code's own settings](reference.md#claude-codes-settings-only-if-you-say-yes), after you said yes. |
+| `.claude/scripts/relevio-panel.sh` | The project's panel, measured each time: what waits for you, who is working, what is open and what was finished. Ask "show me the panel", or [see it beside the chat](reference.md#the-panel). |
 | `.claude/scripts/relevio-state.sh` | Team mode, for a project where one agent leads others, and only if it is asked for: keeps the project's state in `docs/STATE.md` and says what in it is old. |
 | `.claude/scripts/relevio-migrate.sh` | One-time conversion of pre-v0.22 handoff headers. Run once per repo when upgrading. |
 | `.claude/scripts/relevio-archive.sh` | The encrypted conversation archive: setup, backfill, status, list, restore, keys, forget, the copy off this machine and the timestamps. See [Archiving every conversation](archive.md). |
@@ -192,7 +193,7 @@ that is simply wrong.
 
 ## ZCode (Z.ai) support
 
-relevio also runs inside [ZCode](https://zcode.z.ai), Z.ai's agentic desktop
+Relevio also runs inside [ZCode](https://zcode.z.ai), Z.ai's agentic desktop
 environment, as a plugin. ZCode's plugin format is Claude Code-compatible
 (same manifest fallback, same `hooks/hooks.json` shape, same
 `CLAUDE_PLUGIN_ROOT` variable), so the same plugin works on both hosts.
@@ -233,7 +234,7 @@ the percentages need no table of models. What differs there:
   `codex resume <id>`.
 - Codex summarizes a conversation at 90% of its window and has no switch to turn
   that off. The handoff is asked for at 80%, before that.
-- relevio changes no setting of Codex, and the encrypted archive does not keep its
+- Relevio changes no setting of Codex, and the encrypted archive does not keep its
   conversations.
 - Codex does not list a plugin's commands. Ask for "the kickoff" or "a handoff" in
   plain words: the agent is told which file to follow.

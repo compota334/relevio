@@ -57,6 +57,13 @@ def file_of(kind, lang):
     return "%s/%s%s.md" % (ARTICLES, "" if lang == "en" else lang + "/", kind)
 
 
+def heading(lang):
+    """The first line of a README: relevio's logo, for a dark page and for a light one."""
+    folder = posixpath.relpath("docs/assets", posixpath.dirname(file_of("README", lang)) or ".")
+    return ('# <picture><source media="(prefers-color-scheme: dark)" srcset="{0}/logo-dark.svg">'
+            '<img src="{0}/logo-light.svg" alt="relevio" height="52"></picture>').format(folder)
+
+
 def fingerprint(source):
     return hashlib.sha256(read(source).encode()).hexdigest()[:12]
 
@@ -211,8 +218,8 @@ def problems(skip=()):
             bad += left_in_english(path, text_of(kind, lang), read(source)) + link_problems(kind, lang)
             if kind not in DOCS:
                 bad += article_problems(kind, lang)
-        if exists(file_of("README", lang)) and text_of("README", lang).split("\n")[0] != "# relevio":
-            bad.append(file_of("README", lang) + " does not start with '# relevio'")
+        if exists(file_of("README", lang)) and text_of("README", lang).split("\n")[0] != heading(lang):
+            bad.append(file_of("README", lang) + " does not start with " + heading(lang))
         # A translation of an article that is gone, or in a folder with another name.
         folder = os.path.join(ROOT, ARTICLES, lang)
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:

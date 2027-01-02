@@ -2,6 +2,13 @@ What changed for the person who uses relevio, newest first. "act" asks them for 
 "new" is good to know. One line each, in plain words: what they can do now, not how it works.
 Every version that is published has its entry.
 
+## 0.35.0
+- new: The panel is a board with relevio's own colors: drawn inside the chat in the desktop app, and beside the chat in the terminal. Say "show me the panel".
+- new: What waits for you has all its answers, and not only the recommended one. In the terminal it comes one question at a time, and one key takes everything the agent recommends. Nothing is sent without you.
+- new: When a project has many conversations, relevio offers to archive the ones that are over, and only those that lose nothing by it. Say "tidy my sessions", or "never offer it".
+- new: You can ask for everything in your own words, such as "who touched this file?" or "I'm back". You never need to know a command.
+- new: relevio has a logo. The website is dark, and a button in its menu makes it light.
+
 ## 0.34.0
 - new: relevio asks before it changes Claude Code's settings, remembers your answer, and puts back what was there if you change your mind or uninstall it. Say "what is relevio?".
 - new: One agent can pass the lead of the others to a new one by itself. Say "pass the lead to a new session".

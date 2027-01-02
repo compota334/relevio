@@ -7,7 +7,8 @@
 </head>
 <body>
 {{NAV}}
-<main id="content">
+<main id="content" class="front">
+<div class="hero">
 <header>
   <p class="kicker">{{T_KICKER}}</p>
   <h1>{{T_HEADLINE}}</h1>
@@ -19,8 +20,9 @@
 </header>
 
 <figure class="demo">
-  <video src="{{ROOT}}demo.mp4" width="800" height="558" autoplay muted loop playsinline controls aria-label="{{DEMO}}">{{DEMO}}</video>
+  <video src="{{ROOT}}demo.mp4" poster="{{ROOT}}demo.jpg" width="800" height="722" autoplay muted loop playsinline controls aria-label="{{DEMO}}">{{DEMO}}</video>
 </figure>
+</div>
 
 <h2 id="why">{{T_WHY}}</h2>
 {{WHY}}
@@ -42,7 +44,9 @@
 {{COMPARE}}
 
 <h2 id="faq">{{T_FAQ}}</h2>
+<div class="faq">
 {{FAQ}}
+</div>
 
 <h2 id="articles">{{T_ARTICLES}}</h2>
 <p>{{T_ARTICLES_INTRO}}</p>

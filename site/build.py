@@ -34,7 +34,7 @@ from config import GROUPS, HOST, LANGS, NAME, OWNER, PAGE, REPO, ROOT, SITE, VER
 from render import plain, slug  # noqa: E402
 from sources import PARTS, check_groups, check_guides, dates, read_article, read_home  # noqa: E402
 
-ASSETS = ["demo.mp4", "social-preview.png"]
+ASSETS = ["demo.mp4", "demo.jpg", "social-preview.png"]
 STATIC = ["site.js", "icon.svg"]
 # IndexNow key: public by design (published as <key>.txt), it only proves that
 # requests about pages under this site come from its owner.
@@ -47,6 +47,17 @@ NAV_ANCHORS = ["get", "install", "faq"]
 TOC_FROM = 4  # headings that an article needs to get a table of contents
 RELATED = 4
 esc = html.escape
+# Before the page is painted: a light page that flashes dark first is worse than either.
+THEME = ("<script>try{if(localStorage.getItem('relevio-theme')==='light')document.documentElement.dataset.theme='light'}"
+         "catch(e){}</script>")
+
+
+def logo():
+    """relevio's logo, inside the page: it takes the colors of the theme that the reader chose."""
+    text = translations.read("internal/handoff/text/logo.svg").strip()
+    for name, value in (("box", "4 6 282 68"), ("ground", ""), ("text", "var(--text)"), ("accent", "var(--accent)")):
+        text = text.replace("{%s}" % name, value)
+    return text
 
 
 def jsonld(obj):
@@ -95,6 +106,7 @@ class Site:
     def __init__(self, docs, posts):
         self.docs, self.posts = docs, posts
         self.style = open(os.path.join(SITE, "style.css"), encoding="utf-8").read()
+        self.logo = logo()
         self.seen = {}
 
     def languages(self, path):
@@ -110,12 +122,12 @@ class Site:
         langs = "".join('<a href="%s" lang="%s" hreflang="%s"%s>%s</a>' % (
             (root + home_of(one) + path) or "./", one, one, ' aria-current="true"' if one == lang else "", LANGS[one]["name"])
             for one in self.languages(path))
-        return ('<a class="skip" href="#content">%s</a>\n<nav class="top" aria-label="%s"><a class="home" href="%s">relevio<span>.</span></a>'
-                % (esc(LANGS[lang]["skip"]), esc(LANGS[lang]["menu"]), home or "./")
+        return ('<a class="skip" href="#content">%s</a>\n<nav class="top" aria-label="%s"><a class="home" href="%s">%s</a>'
+                % (esc(LANGS[lang]["skip"]), esc(LANGS[lang]["menu"]), home or "./", self.logo)
                 + "".join('<a href="%s#%s">%s</a>' % (home, a, esc(LANGS[lang][a])) for a in NAV_ANCHORS)
                 + '<a href="%s"%s>%s</a>' % (home + INDEX, ' aria-current="page"' if path == INDEX else "", esc(LANGS[lang]["articles"]))
-                + '<a href="%s">GitHub</a><details class="langs"><summary><span class="sr">%s: </span>%s</summary><div>%s</div></details></nav>'
-                % (REPO, esc(LANGS[lang]["language"]), LANGS[lang]["name"], langs))
+                + '<a href="%s">GitHub</a><span class="set"><button class="theme" type="button" data-light="%s" data-dark="%s" hidden></button><details class="langs"><summary><span class="sr">%s: </span>%s</summary><div>%s</div></details></span></nav>'
+                % (REPO, esc(LANGS[lang]["theme_light"]), esc(LANGS[lang]["theme_dark"]), esc(LANGS[lang]["language"]), LANGS[lang]["name"], langs))
 
     def page(self, template, lang, path, title, description, data, fills, article=None):
         """A whole page: the shared head and foot, with the stylesheet inlined,
@@ -135,11 +147,11 @@ class Site:
         return fill(template, dict(fills, **{
             "{{LANG}}": lang,
             "{{HEAD}}": fill("head.html", {
-                "{{TITLE}}": esc(title), "{{DESCRIPTION}}": esc(description), "{{CANONICAL}}": address(lang, path),
+                "{{TITLE}}": esc(title), "{{PICTURE}}": esc("relevio. " + LANGS[lang]["headline"]), "{{DESCRIPTION}}": esc(description), "{{CANONICAL}}": address(lang, path),
                 "{{ALTERNATES}}": "".join('<link rel="alternate" hreflang="%s" href="%s">\n' % one for one in self.alternates(path)),
                 "{{OGTYPE}}": "article" if article else "website", "{{PAGE}}": PAGE, "{{ROOT}}": root,
                 "{{OGMORE}}": "".join('<meta property="%s" content="%s">\n' % (k, esc(v)) for k, v in og),
-                "{{JSONLD}}": jsonld(data), "{{STYLE}}": self.style}),
+                "{{JSONLD}}": jsonld(data), "{{STYLE}}": self.style, "{{THEME}}": THEME}),
             "{{NAV}}": self.nav(root, lang, path),
             "{{FOOT}}": fill("foot.html", {"{{ROOT}}": root, "{{HOME}}": root + home_of(lang), "{{REPO}}": REPO,
                                            **words(lang, "foot", "foot_link", "markdown")}),
@@ -152,7 +164,7 @@ class Site:
     def crumbs(self, lang, path, title):
         """Where a page is: (for the page, for the structured data)."""
         ui, up = LANGS[lang], "../" * path.count("/")
-        steps = [("relevio", "", up)] + ([(ui["articles"], INDEX, "../")] if path != INDEX else [])
+        steps = [("Relevio", "", up)] + ([(ui["articles"], INDEX, "../")] if path != INDEX else [])
         shown = '<nav class="crumbs" aria-label="%s"><ol>%s</ol></nav>' % (esc(ui["crumbs"]), "".join(
             '<li><a href="%s">%s</a></li>' % (href, esc(name)) for name, _, href in steps))
         return shown, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
@@ -192,6 +204,10 @@ class Site:
              "author": {"@type": "Person", "name": OWNER, "url": "https://github.com/" + OWNER},
              "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
             {"@context": "https://schema.org", "@type": "WebPage", "url": address(lang), "name": ui["title"], "inLanguage": lang,
+             "about": {"@id": PAGE + "#relevio"}},
+            # What the page shows first, for a search engine that cannot watch it.
+            {"@context": "https://schema.org", "@type": "VideoObject", "name": ui["headline"], "description": doc["demo"], "inLanguage": lang,
+             "thumbnailUrl": PAGE + "demo.jpg", "contentUrl": PAGE + "demo.mp4", "uploadDate": dates("docs/assets/demo.mp4")[1],
              "about": {"@id": PAGE + "#relevio"}},
             {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": lang, "url": address(lang) + "#faq",
              "mainEntity": [{"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": text}}
@@ -259,7 +275,7 @@ class Site:
         """404.html, in every language: GitHub Pages has one for the whole site."""
         base = "/%s/" % NAME
         return fill("404.html", {
-            "{{TITLE}}": esc(LANGS["en"]["lost_title"]) + " - relevio", "{{BASE}}": base, "{{STYLE}}": self.style,
+            "{{TITLE}}": esc(LANGS["en"]["lost_title"]) + " - relevio", "{{BASE}}": base, "{{STYLE}}": self.style, "{{THEME}}": THEME, "{{LOGO}}": self.logo,
             "{{SECTIONS}}": "\n".join(
                 '<section lang="{0}"><h1>{1}</h1><p>{2}</p><div class="cta"><a class="btn primary" href="{3}">{4}</a>'
                 '<a class="btn" href="{3}{5}">{6}</a></div></section>'.format(

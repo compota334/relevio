@@ -21,8 +21,8 @@ const (
 	hot = 10
 	// short is the share of a minute that programs waited for memory.
 	short = 10
-	// fullDisk is room that a build, a test run or a push can use up by itself.
-	fullDisk = 2_000_000_000
+	// FullDisk is room that a build, a test run or a push can use up by itself.
+	FullDisk = 2_000_000_000
 
 	betweenLooks = time.Minute
 )
@@ -117,7 +117,7 @@ func (m memory) next(r Reading, now time.Time, low int) (memory, string) {
 	}
 	tell("h", share >= hot, fmt.Sprintf("the processor slowed itself down because of heat for %d%% of the time since the last look. Run heavy things (builds, test suites) one at a time and with few processors, and wait with the ones that can wait. What is heating it may not be yours: stop only what you started.", share))
 	tell("m", r.Stalled >= short, "programs are waiting because memory is short. Close what you started and no longer need, and start nothing big.")
-	tell("d", r.DiskFree >= 0 && r.DiskFree < fullDisk, fmt.Sprintf("only %s GB of disk are free where the project is. Builds, tests and commits can fail: tell the user, and delete nothing you did not create.", gb(r.DiskFree)))
+	tell("d", r.DiskFree >= 0 && r.DiskFree < FullDisk, fmt.Sprintf("only %s GB of disk are free where the project is. Builds, tests and commits can fail: tell the user, and delete nothing you did not create.", GB(r.DiskFree)))
 	if len(news) == 0 {
 		return is, ""
 	}

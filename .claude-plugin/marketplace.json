@@ -10,8 +10,8 @@
     {
       "name": "relevio",
       "source": "./",
-      "description": "Shared memory for Claude Code. At the end of each session, the agent writes down what was done, what is pending and why, in your repo. The next one starts from there: yours, a teammate's or another agent's. relevio also warns when two branches change the same files, and keeps every conversation, with an encrypted backup if you want it.",
-      "version": "0.34.0",
+      "description": "Shared memory for Claude Code. At the end of each session, the agent writes down what was done, what is pending and why, in your repo. The next one starts from there: yours, a teammate's or another agent's. Relevio also warns when two branches change the same files, keeps every conversation, and can make an encrypted backup only you can open.",
+      "version": "0.35.0",
       "icon": "https://raw.githubusercontent.com/compota334/relevio/main/icon.png",
       "author": {
         "name": "compota334",
@@ -34,6 +34,25 @@
         "context-window",
         "auto-compact",
         "hooks"
+      ]
+    },
+    {
+      "name": "relevio-panel",
+      "source": "./panel",
+      "description": "relevio's panel beside the chat: what waits for you, what is going on and what is on. Needs relevio in the project.",
+      "version": "0.1.0",
+      "author": {
+        "name": "compota334",
+        "email": "compota334@gmail.com",
+        "url": "https://github.com/compota334"
+      },
+      "homepage": "https://github.com/compota334/relevio",
+      "repository": "https://github.com/compota334/relevio",
+      "license": "MIT",
+      "keywords": [
+        "relevio",
+        "panel",
+        "sessions"
       ]
     }
   ]

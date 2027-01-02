@@ -9,7 +9,7 @@ Only the latest version gets fixes.
 
 ## The program that relevio downloads
 
-relevio's hooks are short shell scripts that run one program, written in Go. Its source is in
+Relevio's hooks are short shell scripts that run one program, written in Go. Its source is in
 this repository (`cmd/` and `internal/`). It is too big to keep in the repository once built, so
 `scripts/relevio.sh` downloads it from this repository's releases, once for each version, and
 keeps it only if its SHA-256 is the one in `scripts/relevio-checksums.txt`. That file travels
@@ -38,7 +38,7 @@ which shows no trust dialog. Two of relevio's can be set that way:
 - `RELEVIO_BIN` makes relevio run another program, and that one is not checked.
 - `RELEVIO_DOWNLOAD_URL` only changes where the download comes from: the fingerprint still has to match.
 
-relevio does not block the first. The same file can define hooks, which run any command
+Relevio does not block the first. The same file can define hooks, which run any command
 under the same conditions, so blocking it would protect nothing. Before you trust a folder, or use
 `claude -p` in it, read its `.claude/` folder. Claude Code does not let a project set `XDG_CACHE_HOME`,
 where the program is kept, and relevio refuses one that is not a full path.
