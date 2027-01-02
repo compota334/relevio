@@ -13,7 +13,10 @@ body{margin:0;background:var(--bg);color:var(--soft);font:17px/1.65 var(--sans);
 body:lang(zh-Hans),body:lang(ja){line-height:1.85;line-break:strict;text-autospace:normal}
 body:lang(ko){line-height:1.75;word-break:keep-all}
 a[lang]{font-family:var(--sans)}
-main,nav.top,.alone,footer{max-width:760px;margin:0 auto;padding-inline:20px}
+/* The page is as wide as the screen gives, up to where a table is hard to follow; a text stops before. */
+:root{--wide:1360px;--text-width:760px}
+main,nav.top,.alone,footer{max-width:var(--wide);margin:0 auto;padding-inline:clamp(20px,4vw,48px)}
+main>p,main>h1,.desc,.lost>section,.front>.term,.front>ol{max-width:var(--text-width)}
 main{padding-block:44px 40px}
 main:focus{outline:0}
 p,li{text-wrap:pretty}
@@ -62,6 +65,10 @@ nav.top .home{color:var(--text);margin-right:auto}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn:hover{border-color:var(--muted)}
 .demo{margin:40px 0 0}
+/* In columns and not in rows: the cards are of very different heights, and a row leaves holes. */
+.front>ul{list-style:none;padding:0;columns:3 340px;column-gap:16px}
+.front>ul>li{break-inside:avoid;margin:0 0 16px;padding:18px 20px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.faq{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:0 48px}
 .demo video{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
 
 /* The button is beside the code and not over it: on a phone it would cover the command. */
@@ -111,9 +118,9 @@ main .articles{padding:0}
 .articles a{color:var(--text);font-weight:600}
 .articles a:hover{color:var(--link)}
 .articles p{margin:4px 0 0;color:var(--muted)}
-.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-top:24px}
 .groups section{padding:16px 20px 8px;border:1px solid var(--line);border-radius:12px}
-.groups h3{margin:0;font-size:17px}
+.groups :is(h2,h3){margin:0;font-size:19px}
 .groups ul{margin:8px 0}
 .groups a{font-weight:400}
 .more{font-weight:600}
@@ -124,11 +131,19 @@ footer{padding-block:20px 48px;color:var(--muted);font-size:14px;border-top:1px 
 footer p{margin:6px 0}
 footer a{color:inherit}
 
-/* Beside the text when there is room, and in view all along the article. */
-@media (min-width:1280px){
-.toc{float:right;position:sticky;top:24px;width:225px;max-height:calc(100vh - 48px);overflow-y:auto;margin:0 -265px 20px 0;padding:2px 0 2px 18px;border:0;border-left:1px solid var(--line);border-radius:0;font-size:14px}
+/* The video beside the words, and the contents of an article beside its text and in view all along it. */
+@media (min-width:1040px){
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:56px;align-items:center}
+.hero .demo{margin:0}
+.hero h1{font-size:clamp(34px,3.6vw,50px)}
+article>*,main>.related,main>.about{max-width:var(--text-width)}
+article>.toc{float:right;position:sticky;top:24px;width:300px;max-height:calc(100vh - 48px);overflow-y:auto;margin:0 0 20px 40px;padding:2px 0 2px 20px;border:0;border-left:1px solid var(--line);border-radius:0}
 .toc a{color:var(--muted);text-decoration:none}
 .toc a:hover{color:var(--text);text-decoration:underline}
+}
+@media (max-width:1039px){
+article,main>.related,main>.about{max-width:var(--text-width);margin-inline:auto}
+main:has(article)>.crumbs{max-width:var(--text-width);margin-inline:auto}
 }
 @media (min-width:641px){
 nav.top{justify-content:flex-end}
