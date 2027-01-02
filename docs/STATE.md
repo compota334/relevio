@@ -8,7 +8,7 @@ Project: relevio hace que el trabajo con agentes siga de una sesión a la otra. 
 Goal: publicar la 0.35.0, que está lista. Después, la copia cifrada prendida, Cursor y los niveles de autonomía
 In charge: prueba de la 0.35.0 con NICO (claude --resume d7093fe2-2367-43c9-b15e-81da4d0f78ac)
 Read first: 2027-01-02_relevio-0350-lista-para-publicar.md
-Taken in: 04838ad3f23e78f89f0636dae3ae9b95754de481, 2027-01-01_relevio-panel-tablero-colores-y-archivado.md@ebc3e6159b0e, 2027-01-02_relevio-0350-lista-para-publicar.md@8751a0bc1ce9
+Taken in: 04838ad3f23e78f89f0636dae3ae9b95754de481, 2027-01-01_relevio-panel-tablero-colores-y-archivado.md@ebc3e6159b0e, 2027-01-02_relevio-0350-lista-para-publicar.md@e66c5835b9d5
 
 ## Open work
 
